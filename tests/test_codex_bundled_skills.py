@@ -58,6 +58,8 @@ def main():
         rows = {s["id"]: s for r in state["rows"] for s in r["skills"]}
         assert rows["p:p-setup"]["agents"] == ["Codex"], "다른 에이전트도 읽는 것처럼 보인다"
         assert not rows["p:p-setup"]["issues"], f"폴더 이름이 달라도 문제가 아니다: {rows['p:p-setup']['issues']}"
+        assert rows["p:p-setup"]["fixed"] == "codex-global" and "enabled" not in rows["p:p-setup"]
+        assert "fixed" not in rows["built-in"]
         assert not rows["p:p-setup"]["linkable"], "Codex 플러그인 스킬은 공유 대상이 아니다"
 
         # 설정에서 끈 플러그인은 세지 않는다

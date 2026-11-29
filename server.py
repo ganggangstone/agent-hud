@@ -2155,6 +2155,8 @@ def collect_skills(ctx):
             name, issues = hit["name"], [i for i in issues if i["code"] != "name_mismatch"]
         sk = decorate({"id": sid, "name": name, "desc": desc, "issues": issues,
                        "path": os.path.dirname(hit["path"])}, hit)
+        if any(root.startswith("Codex plugin ") for root in hit["roots"]):
+            sk["fixed"] = "codex-global"
         if "Claude Code" in sk["agents"]:
             sk["override"] = overrides.get(name) if overrides.get(name) in SKILL_OVERRIDE_VALUES else "on"
             sk["enabled"] = sk["override"] not in SKILL_HIDDEN
@@ -3345,6 +3347,8 @@ const T = {
     group_still_visible: 'Not in this Task Group, but these agents still read them:',
     group_more: n => `+${n} more`,
     group_codex_note: 'This command hides every skill outside the Task Group, including Codex plugins and built-ins, for that run only. Plain codex still reads them.',
+    fixed_codex: 'Codex global',
+    fixed_codex_tip: 'Codex plugin skills use global settings. To hide them for one run, apply a Task Group and copy its Codex command.',
     group_codex_copy: 'Copy Codex command',
     group_codex_copied: 'Copied',
     new_group: '+ create a new Task Group', new_group_tip: 'e.g. one for coding, one for video',
@@ -3515,6 +3519,8 @@ const T = {
     group_still_visible: 'Task Group에 없지만 이 에이전트들은 계속 읽습니다:',
     group_more: n => `외 ${n}개`,
     group_codex_note: '이 명령으로 실행하면 그 실행에서만 Codex가 Task Group 밖 스킬(Codex 플러그인과 내장 스킬 포함)을 읽지 않습니다. 그냥 codex를 실행하면 다시 읽습니다.',
+    fixed_codex: 'Codex 전역',
+    fixed_codex_tip: 'Codex 플러그인 스킬은 전역 설정을 따릅니다. 한 세션에서 숨기려면 Task Group을 적용하고 Codex 실행 명령을 복사하세요.',
     group_codex_copy: 'Codex 명령 복사',
     group_codex_copied: '복사됨',
     new_group: '+ 새 Task Group 만들기', new_group_tip: '예: 개발용, 영상제작용',
@@ -3931,6 +3937,32 @@ async function toggle(name, enable, dotEl){
   await tick();
 }
 // off가 먼저다. 머리말이 수동 전용이어도 off면 목록과 / 메뉴 어디에도 나오지 않는다(공식 문서).
+function fixedSkillHelp(row, skill){
+  if(skill.fixed !== 'codex-global') return null;
+  const button = document.createElement('button');
+  button.className = 'switch sw-manual';
+  button.textContent = t().fixed_codex;
+  button.title = t().fixed_codex_tip;
+  const box = document.createElement('div'); box.className = 'note help-box';
+  box.appendChild(document.createTextNode(t().fixed_codex_tip + ' '));
+  const link = document.createElement('a'); link.href = '?tab=Groups'; link.textContent = t().title_groups;
+  link.onclick = event => {
+    event.preventDefault();
+    activeTab = 'Groups';
+    localStorage.setItem('agent-hud-tab', activeTab);
+    renderTabs(); rerender();
+  };
+  box.appendChild(link);
+  const key = 'fixed:' + skill.id;
+  const display = () => {
+    box.style.display = helpOpen[key] ? '' : 'none';
+    button.ariaExpanded = String(!!helpOpen[key]);
+  };
+  button.onclick = event => { event.stopPropagation(); helpOpen[key] = !helpOpen[key]; display(); };
+  display();
+  row.appendChild(button);
+  return box;
+}
 function skillSwitch(s){
   const st = s.override === 'off' ? 'off' : s.manual_only || s.override === 'user-invocable-only' ? 'manual' : s.override === 'name-only' ? 'name_only' : s.enabled ? 'on' : 'off';
   return { st, next: { on: 'user-invocable-only', name_only: 'user-invocable-only', manual: 'off', off: 'on' }[st] };
@@ -4418,7 +4450,7 @@ async function tick(){
           mleft.appendChild(kind);
           if(m.mode){
             const mode = document.createElement('button');
-            mode.className = 'sw ' + (m.mode === 'manual' ? 'sw-manual' : 'sw-on');
+            mode.className = 'switch ' + (m.mode === 'manual' ? 'sw-manual' : 'sw-on');
             mode.textContent = t()[m.mode === 'manual' ? 'manual' : 'on'];
             mode.onclick = () => editGroup(m.mode === 'manual' ? 'always' : 'manual', g.name, m.name, m.kind);
             mleft.appendChild(mode);
@@ -4752,7 +4784,8 @@ async function tick(){
           if(hasSkills){
             for(const s of row.skills){
               const srow = document.createElement('div'); srow.className = 'row sub skill-row';
-              if(!isPlugin && s.enabled !== undefined){
+              const fixedHelp = fixedSkillHelp(srow, s);
+              if(!fixedHelp && !isPlugin && s.enabled !== undefined){
                 // 플러그인 밖 스킬만 스위치가 있다. 플러그인 스킬은 플러그인째 켜고 끈다.
                 const ssw = document.createElement('span');
                 // 켜짐 → 수동 → 꺼짐 → 켜짐. name-only 는 쓰는 사람이 드물어 스위치에 안 넣었다.
@@ -4817,6 +4850,7 @@ async function tick(){
                 srow.appendChild(share);
               }
               wrap.appendChild(srow);
+              if(fixedHelp) wrap.appendChild(fixedHelp);
               if(full.length > 40){
                 sdesc.classList.add('clickable');
                 sdesc.title = t().read_full_tip;

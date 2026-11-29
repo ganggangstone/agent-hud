@@ -198,6 +198,35 @@ def check_skill_switch(js):
     assert r.returncode == 0, r.stderr
 
 
+def check_fixed_skill(js):
+    head = WT_HARNESS.split("__T__")[0]
+    method = re.search(r"function fixedSkillHelp.*?\n}\n", js, re.S).group(0)
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    script = head + table + method + """
+const t = () => T.en;
+const helpOpen = {};
+const localStorage = {setItem(){}};
+let activeTab = 'Skills';
+function renderTabs(){}
+const row = new El('div');
+assert.strictEqual(fixedSkillHelp(row, {id:'ordinary'}), null);
+assert.strictEqual(row.children.length, 0);
+const help = fixedSkillHelp(row, {id:'plugin:skill', fixed:'codex-global'});
+const button = row.children[0];
+assert.strictEqual(button.className, 'switch sw-manual');
+assert.strictEqual(button.textContent, T.en.fixed_codex);
+assert.strictEqual(help.style.display, 'none');
+button.onclick({stopPropagation(){}});
+assert.strictEqual(help.style.display, '');
+assert.strictEqual(help.children[1].textContent, T.en.title_groups);
+help.children[1].onclick({preventDefault(){}});
+assert.strictEqual(activeTab, 'Groups');
+"""
+    assert "if(!fixedHelp && !isPlugin && s.enabled !== undefined)" in js
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -217,6 +246,7 @@ def main():
     check_worktrees(max(blocks, key=len))
     check_tokens(max(blocks, key=len))
     check_skill_switch(max(blocks, key=len))
+    check_fixed_skill(max(blocks, key=len))
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")
