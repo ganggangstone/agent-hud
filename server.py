@@ -4656,6 +4656,7 @@ async function tick(){
       }
     } else {
       // 위계: 상태 한 줄(토큰) → 스위치 뜻 세 줄(흐리게) → 본문 목록 → worktree(접힘, 맨 아래)
+      renderInstructionSync(c, d.panels.find(panel => panel.files) || {});
       renderTokens(c, p.tokens, p.agents);
       if(p.project_dir){
         const row = document.createElement('div'); row.style.textAlign = 'right';

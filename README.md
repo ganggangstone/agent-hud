@@ -53,7 +53,7 @@ To do it yourself:
    added for you. Agent HUD does not search your disk for projects. The sidebar lists only
    folders added one of these two ways, so projects you opened before adding the hook need
    "+ add a folder" once.
-3. To share instructions and skills between Codex and Claude Code, select the project and open **Agent instructions**. Click **Copy Codex and Claude Code setup request** and paste it into an agent chat. Review the proposed changes before approving them.
+3. To share instructions and skills between Codex and Claude Code, select the project and click **Copy Codex and Claude Code setup request** at the top of the default **Plugins & skills** tab. Paste it into an agent chat and review the proposed changes before approving them. The same button is available under **Agent instructions**.
 4. For a work-specific setup, create a Task Group and click **Apply to this project**.
 
 ## Install
