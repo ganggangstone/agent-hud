@@ -9,6 +9,7 @@ dashboard UI itself — no code change needed either way.
 import json, os, re, shlex, urllib.request, http.server, socketserver, threading, webbrowser, sys, time, subprocess, shutil, resource, struct, zlib
 from collections import deque
 from contextlib import contextmanager
+from typing import Literal
 import copy, stat, tempfile
 import fcntl
 
@@ -2444,27 +2445,38 @@ def modify_group(action, group, member, kind="plugin", source=None):
         return False, str(e)
 
 
-def _modify_group(action, group, member, kind, source):
+def _set_group_instructions(entry, instructions):
+    if not isinstance(instructions, str) or any(mark in instructions for mark in (GROUP_INSTRUCTION_START, GROUP_INSTRUCTION_END)):
+        raise ValueError("invalid task instructions")
+    if instructions.strip():
+        entry["instructions"] = instructions
+    else:
+        entry.pop("instructions", None)
+
+
+def _modify_group(action, group, member, kind, source, *, existing_only=False):
     group = group.strip() if isinstance(group, str) else ""
     if not group:
         return False, "set name required"
+    sets = read_sets()
+    if existing_only and group not in sets:
+        return False, "unknown Task Group"
     if action == "instructions":
-        if not isinstance(member, str) or any(mark in member for mark in (GROUP_INSTRUCTION_START, GROUP_INSTRUCTION_END)):
-            return False, "invalid task instructions"
-        sets = read_sets()
-        if member.strip():
-            sets.setdefault(group, {"plugins": [], "skills": []})["instructions"] = member
-        elif group in sets:
-            sets[group].pop("instructions", None)
+        entry = sets.get(group, {"plugins": [], "skills": []})
+        try:
+            _set_group_instructions(entry, member)
+        except ValueError as e:
+            return False, str(e)
+        if group in sets or "instructions" in entry:
+            sets[group] = entry
         return write_sets(sets)
     key = "skills" if kind == "skill" else "plugins"
-    if kind == "plugin" and member not in known_plugin_names():
+    if action == "add" and kind == "plugin" and member not in known_plugin_names():
         return False, "unknown plugin"
     if action == "add" and kind == "skill" and member not in skill_sources(PROJECT_DIR):
         return False, "unknown skill"
     if source and (kind != "skill" or source not in skill_candidates().get(member, [])):
         return False, "unknown skill source"
-    sets = read_sets()
     if action in ("manual", "always"):
         entry = sets.get(group, {})
         if kind != "skill" or member not in entry.get("skills", ()):
@@ -2495,7 +2507,7 @@ def _modify_group(action, group, member, kind, source):
                 sources.pop(member, None)
                 if not sources:
                     entry.pop("sources", None)
-            if not any(entry.values()) and group not in read_json(SETS_FILE, {}).values():
+            if not existing_only and not any(entry.values()) and group not in read_json(SETS_FILE, {}).values():
                 del sets[group]
     else:
         return False, "unknown action"
@@ -5199,6 +5211,55 @@ def _mcp_list_task_groups():
                              "has_instructions": bool(e.get("instructions"))} for name, e in read_sets().items()]}
 
 
+def _mcp_get_task_group(name):
+    name = name.strip()
+    entry = read_sets().get(name)
+    if entry is None:
+        raise ValueError("unknown Task Group")
+    return {"name": name, **entry}
+
+
+def _mcp_create_task_group(name, instructions=""):
+    name = name.strip()
+    if not name:
+        raise ValueError("set name required")
+    entry = {"plugins": [], "skills": []}
+    _set_group_instructions(entry, instructions)
+    with _group_transaction():
+        sets = read_sets()
+        if name in sets:
+            raise ValueError("Task Group already exists")
+        sets[name] = entry
+        ok, error = write_sets(sets)
+        if not ok:
+            raise ValueError(error)
+    return {"name": name, **entry}
+
+
+def _mcp_edit_task_group(name, action, member=None, kind=None, source=None, instructions=None):
+    name = name.strip()
+    if action == "instructions":
+        if instructions is None or any(v is not None for v in (member, kind, source)):
+            raise ValueError("Provide instructions only. Use an empty string to clear them.")
+        member = instructions
+    else:
+        if action not in ("add", "remove", "manual", "always"):
+            raise ValueError("unknown Task Group edit action")
+        if not member or instructions is not None:
+            raise ValueError("Provide the exact member name for this edit.")
+        if action in ("manual", "always") and kind is None:
+            kind = "skill"
+        if kind not in ("skill", "plugin"):
+            raise ValueError("Specify kind as skill or plugin.")
+        if source is not None and (action != "add" or kind != "skill" or not source):
+            raise ValueError("Provide a known source path only when adding a skill.")
+    with _group_transaction():
+        ok, error = _modify_group(action, name, member, kind, source, existing_only=True)
+        if not ok:
+            raise ValueError(error)
+        return _mcp_get_task_group(name)
+
+
 def _mcp_get_active_task_group(project):
     with _group_transaction():
         return _task_group_status(_registered_task_project(project))
@@ -5222,12 +5283,39 @@ def cli_mcp():
         print("Agent HUD MCP requires the optional 'mcp>=1.28,<2' SDK in this Python environment.", file=sys.stderr)
         return 1
 
-    mcp = FastMCP("Agent HUD", instructions="Read and switch Agent HUD Task Groups for registered projects.")
+    mcp = FastMCP("Agent HUD", instructions="Read and edit Agent HUD Task Group definitions, and apply them to registered projects.")
 
     @mcp.tool()
     def list_task_groups() -> dict:
         """List the Task Groups configured in Agent HUD."""
         return _mcp_list_task_groups()
+
+    @mcp.tool()
+    def get_task_group(name: str) -> dict:
+        """Get the saved instructions, plugins, skills and source paths of a named Task Group."""
+        return _mcp_get_task_group(name)
+
+    @mcp.tool()
+    def create_task_group(name: str, instructions: str = "") -> dict:
+        """On user request, create a new Task Group with optional Markdown instructions."""
+        return _mcp_create_task_group(name, instructions)
+
+    @mcp.tool()
+    def edit_task_group(
+        name: str,
+        action: Literal["instructions", "add", "remove", "manual", "always"],
+        member: str | None = None,
+        kind: Literal["skill", "plugin"] | None = None,
+        source: str | None = None,
+        instructions: str | None = None,
+    ) -> dict:
+        """On user request, edit an existing Task Group definition.
+
+        For instructions, set instructions to Markdown or an empty string to clear it.
+        For add or remove, give the exact member name and kind. Adding a skill can pin
+        a known source path. Manual and always change the invocation mode of a member skill.
+        """
+        return _mcp_edit_task_group(name, action, member, kind, source, instructions)
 
     @mcp.tool()
     def get_active_task_group(project: str) -> dict:

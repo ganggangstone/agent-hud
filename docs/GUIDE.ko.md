@@ -116,8 +116,13 @@ args = ["/Users/your-name/.claude/tools/agent-hud/server.py", "mcp"]
 기본 데이터 폴더는 `server.py`가 있는 곳입니다. 설치 방식에 따라 경로가 다르면 MCP 서버의 환경 변수 `AGENT_HUD_HOME`에 대시보드의 데이터 폴더를 지정합니다. 경로는 [데이터 위치 안내](../CONTRIBUTING.md#where-its-data-lives)에서 확인할 수 있습니다.
 
 - `list_task_groups()`로 Task Group 목록을 봅니다.
+- `get_task_group(name)`으로 저장된 지침, 구성원, 스킬 원본 경로를 봅니다.
+- `create_task_group(name, instructions="")`으로 새 이름의 Task Group을 만듭니다. 마크다운 지침은 선택 사항입니다.
+- `edit_task_group(name, action, ...)`으로 기존 정의를 편집합니다. `action="instructions"`일 때 `instructions`에 마크다운을 넣습니다. 지우려면 빈 문자열을 넣습니다. `add`와 `remove`에는 구성원 이름인 `member`와 종류인 `kind`(`skill` 또는 `plugin`)를 넣습니다. 스킬 추가 시 알려진 원본 경로를 `source`로 지정할 수 있습니다. `manual` 또는 `always`와 스킬 이름인 `member`를 전달하면 호출 방식을 바꿉니다.
 - `get_active_task_group(project)`로 프로젝트 배정, 지침 상태, 최근 적용 결과를 확인합니다.
 - `set_active_task_group(project, task_group)`은 사용자가 요청한 Task Group을 적용합니다. 적용을 풀 때는 `task_group`에 JSON `null`을 넣습니다.
+
+Task Group 생성과 편집은 사용자가 요청할 때 실행합니다. Task Group 정의는 프로젝트들이 공유합니다. 각 프로젝트에는 다음에 적용할 때 저장한 내용이 반영됩니다.
 
 `project`에는 Agent HUD에 등록된 프로젝트의 절대 경로를 넣습니다. Codex에서 도구 실행 확인이 뜨면 대상 프로젝트와 Task Group을 확인한 뒤 승인합니다. 실제 지침과 스킬은 새 세션을 열어 확인합니다.
 

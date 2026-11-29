@@ -14,7 +14,7 @@
 
 ## MCP
 
-선택 설치형 로컬 stdio 서버로 `list_task_groups()`, `get_active_task_group(project)`, `set_active_task_group(project, task_group)`을 제공한다. 명시한 등록 프로젝트 한 곳을 대상으로 하며 `task_group: null`은 해제다. 선택된 Task Group과 적용 결과를 구별하고 새 세션 확인을 안내한다. 기존 설치의 의존성은 늘리지 않는다.
+선택 설치형 로컬 stdio 서버로 `list_task_groups()`, `get_task_group(name)`, `create_task_group(name, instructions)`, `edit_task_group(name, action, ...)`을 제공한다. 생성과 편집은 저장된 정의에 적용한다. 지침과 구성원, 스킬 호출 상태를 편집할 수 있다. 기존 이름으로 생성하거나 없는 Task Group을 편집하면 거부한다. 프로젝트 적용은 명시한 등록 프로젝트의 `set_active_task_group(project, task_group)`으로 실행한다. `task_group: null`은 해제다. `get_active_task_group(project)`으로 선택된 Task Group과 적용 결과를 구별하고 새 세션에서 확인한다. 기존 설치에는 의존성을 추가하지 않는다.
 
 ## 이전과 검증
 
