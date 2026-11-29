@@ -2,6 +2,18 @@
 
 각 항목은 한국어 먼저, 영어 다음. Each entry is Korean first, then English.
 
+## v0.7.0
+
+- **Task Group.** 프로젝트에서 작업 지침, 스킬, 플러그인을 함께 전환한다. 해제하면 그룹이 바꾼 설정을 복원한다.
+- 스킬의 수동 호출 상태를 저장하고, 현재 스위치로 새 Task Group을 만들거나 같은 저장소의 워크트리에 일괄 적용할 수 있다. (#44, #45, #46)
+- MCP로 Task Group을 조회·생성·편집하고 프로젝트에 적용하거나 해제할 수 있다.
+- 기본 화면에서 Codex·Claude Code 공유 설정 요청을 복사할 수 있다. 화면 문구를 정리하고 활성 그룹에는 해제 버튼을 표시한다. (#47, #48)
+
+- **Task Groups.** Switch project instructions, skills, and plugins together. Clearing a group restores the settings it changed.
+- Save manual skill invocation, capture the current switches as a Task Group, and apply groups across repository worktrees. (#44, #45, #46)
+- Use MCP to inspect, create, edit, apply, and clear Task Groups.
+- Copy a Codex and Claude Code setup request from the default tab. The dashboard uses shorter copy and shows a Clear button on active groups. (#47, #48)
+
 ## v0.6.8
 
 **Codex 스킬 수가 실제와 맞는다.** Codex 플러그인과 내장 스킬을 Codex 집계에 넣었다. 플러그인 스킬은 `플러그인:이름`으로 표시한다.
