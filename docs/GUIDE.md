@@ -81,6 +81,12 @@ Repository-wide application starts from a checkout root and reports failures per
 
 Replace the placeholders in these prompts before sending them.
 
+**Share instructions and skills between Codex and Claude Code in one project.** Use this after installing HUD to align an existing project's setup.
+
+```text
+In <absolute project folder>, identify the instructions Codex and Claude Code load and the actual source folders for <skills to share>. Propose keeping common instructions in the root AGENTS.md and importing them with @AGENTS.md from the root CLAUDE.md. Preserve existing instructions and Claude-specific text. Flag AGENTS.override.md, exclusions, and same-name skills with different sources. Show how to use HUD to link each selected skill's original folder, including its references, into .agents/skills and .claude/skills. Keep global settings as they are and wait for my approval before editing files. After applying, verify the instructions and skills each agent loads in a new session.
+```
+
 **Load a skill body at Claude Code session start.** Use this when every new session in one project needs the full text.
 
 ```text
