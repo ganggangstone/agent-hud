@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo-ko.gif" alt="예시: app 그룹을 적용해 프로젝트가 불러오는 스킬 수를 60개에서 6개로 줄인다" width="880">
+  <img src="docs/images/demo-ko.gif" alt="예시: app Task Group을 적용해 프로젝트가 불러오는 스킬 수를 60개에서 6개로 줄인다" width="880">
 </p>
 
 코딩 에이전트는 세션을 시작할 때 읽을 수 있는 스킬의 이름과 설명을 컨텍스트에 넣는다.
@@ -28,7 +28,7 @@
 스킬이 아직 몇 개 읽히는지는 보이지 않는다.
 
 Agent HUD는 프로젝트마다 스킬이 몇 개 읽히는지 보여준다. 같이 쓰는 플러그인과 스킬을
-그룹으로 묶어두고 프로젝트마다 다른 그룹을 적용할 수 있다.
+Task Group으로 묶어두고 프로젝트마다 다른 Task Group을 적용할 수 있다.
 
 ## 빠른 시작 (macOS)
 
@@ -51,7 +51,7 @@ AI 코딩 에이전트를 쓰고 있다면 설치를 통째로 맡길 수 있다
    단계를 건너뛸 수 있다. 세션을 연 폴더가 알아서 들어간다. Agent HUD는 디스크를 뒤져 프로젝트를
    찾지 않는다. 사이드바에는 이 두 방법으로 들어온 폴더만 나오므로, 훅을 넣기 전에 열었던
    프로젝트는 "+ 폴더 추가"로 한 번 넣어야 한다.
-3. 그룹 탭에서 그룹을 만들고 "이 프로젝트에 적용"을 누른다.
+3. Task Group 탭에서 Task Group을 만들고 "이 프로젝트에 적용"을 누른다.
 
 ## 설치
 
@@ -77,13 +77,13 @@ git clone https://github.com/ganggangstone/agent-hud.git agent-hud && cd agent-h
 ## 화면 구성
 
 <p align="center">
-  <img src="docs/images/groups-ko.png" alt="그룹 탭" width="560">
+  <img src="docs/images/groups-ko.png" alt="Task Group 탭" width="560">
   <img src="docs/images/skills-ko.png" alt="플러그인 &amp; 스킬 탭: 스킬마다 에이전트 뱃지가 있다" width="560">
   <img src="docs/images/instructions-ko.png" alt="에이전트 지침 탭" width="560">
 </p>
 
-- **그룹**: 같이 쓰는 플러그인과 스킬을 묶은 목록. 프로젝트에 적용하면 그룹의 스킬을
-  그 프로젝트의 스킬 폴더에 연결하고, 그룹에 든 플러그인과 스킬만 켠다. 나머지 플러그인과
+- **Task Group**: 작업에 맞는 스킬, 플러그인, 지침을 한 번에 적용하는 구성. 프로젝트에 적용하면 Task Group의 스킬을
+  그 프로젝트의 스킬 폴더에 연결하고, Task Group에 든 플러그인과 스킬만 켠다. 나머지 플러그인과
   플러그인 밖 스킬은 Claude Code에서 꺼진다. 다른 프로젝트는 그대로 둔다.
 - **플러그인 & 스킬**: 설치된 스킬을 플러그인별로 보여준다. 선택한 프로젝트에서 그
   스킬을 읽을 수 있는 에이전트마다 뱃지가 붙는다. 플러그인과 플러그인 밖 스킬에는
@@ -146,7 +146,7 @@ python3 server.py tokens setup            # 저장소를 받았다면 그 폴더
 | [스킬](#스킬) | Agent Skills 표준을 따르는 모든 에이전트 |
 | [지침 파일](#지침-파일) | 에이전트마다 따로, 파일 이름도 다름 |
 | [플러그인](#플러그인) | Claude Code |
-| [그룹](#그룹) | Agent HUD |
+| [Task Group](#그룹) | Agent HUD |
 
 ### 스킬
 
@@ -177,44 +177,52 @@ Cursor 등은 `AGENTS.md`, Cursor는 `.cursor/rules/`, Copilot은
 설치한다. Agent HUD에서 켜고 끈 값은 선택한 프로젝트의 `.claude/settings.local.json`의
 `enabledPlugins`에만 적히므로, 다른 프로젝트는 바뀌지 않는다.
 
-### 그룹
+<a id="그룹"></a>
 
-같이 쓰는 플러그인과 스킬에 이름을 붙여 묶어둔 것이다. "글쓰기", "영상 편집" 같은
-이름으로 만든다. Agent HUD에만 있고 `modes.json`에 저장된다.
+### Task Group
 
-그룹에는 플러그인의 스킬, 사용자 스킬 폴더(`~/.claude/skills`, `~/.agents/skills` 등)의 스킬,
+글쓰기, 영상 편집처럼 작업별로 함께 쓰는 플러그인, 스킬, 지침을 묶는다.
+Agent HUD에만 있고 `modes.json`에 저장된다.
+
+Task Group에는 플러그인의 스킬, 사용자 스킬 폴더(`~/.claude/skills`, `~/.agents/skills` 등)의 스킬,
 그리고 사이드바에 있는 프로젝트 가운데 한 곳 안에만 있는 스킬을 넣을 수 있다. 프로젝트 안에만 있는 스킬은 다른 프로젝트에 그 폴더를 가리키는 링크로 걸리므로, 그 프로젝트를 옮기거나 지우면 링크가 끊긴다. 이름이 같고 내용이 다르면 목록에서 파일을 고른다.
 
-## 그룹 만들기
+<a id="그룹-만들기"></a>
 
-1. 그룹 탭에서 "+ 새 그룹 만들기"를 누른다.
-2. 이름을 적고 처음 넣을 플러그인을 고른다.
-3. 그룹 아래의 "+ 플러그인 또는 스킬 추가…"에서 더 넣는다.
-4. 사이드바에서 프로젝트를 고르고, 그룹 탭에서 "이 프로젝트에 적용"을 누른다.
+## Task Group 만들기
+
+1. Task Group 탭에서 "+ 새 Task Group 만들기"를 누른다.
+2. 이름을 적고 처음 넣을 플러그인이나 스킬을 고른다. 지침부터 넣으려면 선택을 비워 둔다.
+3. 스킬이나 플러그인을 더 넣거나 **작업 지침 편집**을 눌러 마크다운을 저장한다.
+4. 사이드바에서 프로젝트를 고르고, Task Group 탭에서 "이 프로젝트에 적용"을 누른다.
 
 ### 적용되는 에이전트
 
-그룹에 든 스킬은 지원하는 에이전트의 프로젝트 스킬 폴더에 연결된다. 그룹에 없는
+Task Group에 든 스킬은 지원하는 에이전트의 프로젝트 스킬 폴더에 연결된다. 작업 지침은 Codex가 읽는
+프로젝트 지침에 추가된다. Claude Code는 같은 파일을 이미 읽고 있으면 그 본문을 쓰고, 별도
+파일이 필요하면 프로젝트 규칙에서 읽는다. 공용 지침 파일은 다른 에이전트도 읽을 수 있다.
+저장한 지침을 반영하려면 Task Group을 다시 적용하고 새 세션을 연다. 적용을 풀면 Agent HUD가 관리한 지침을 걷어낸다.
+
 Agent HUD의 ON/OFF 스위치는 Claude Code 설정만 수정한다. 다른 에이전트의
-개별 스킬 활성화 설정은 관리하지 않는다. 다만 그룹을 바꾸면 프로젝트의 스킬 링크가
+개별 스킬 활성화 설정은 관리하지 않는다. 다만 Task Group을 바꾸면 프로젝트의 스킬 링크가
 추가되거나 삭제되므로 다른 에이전트가 찾는 스킬 목록도 달라질 수 있다.
 
-| | 그룹에 든 것 | 그룹에 없는 것 |
+| | Task Group에 든 것 | Task Group에 없는 것 |
 |---|---|---|
 | Claude Code | 켜진다 | 플러그인과 플러그인 밖 스킬이 꺼진다 |
 | Codex, Antigravity, Cursor, Copilot | 스킬을 읽는다 | 꺼지지 않는다 |
 
-적용한 그룹 아래에 그룹에 없는데 계속 읽히는 스킬을 에이전트별로 보여준다.
+적용한 Task Group 아래에 Task Group에 없는데 계속 읽히는 스킬을 에이전트별로 보여준다.
 Codex는 프로젝트 설정으로 전역 스킬을 끌 수 없어, 그 실행에서만 끄는 `codex -c ...` 명령을 복사하는 버튼을 함께 둔다.
 Codex 집계에는 Codex 플러그인과 내장 스킬도 들어간다.
 
-링크를 만들 폴더는 플러그인·스킬 탭에서 프로젝트마다 고른다. 고르지 않으면 `~/.claude`가 있을 때만 `.claude/skills`를 쓴다. `.claude/skills`를 빼면 그룹이 Claude Code 설정도 쓰지 않는다.
+링크를 만들 폴더는 플러그인·스킬 탭에서 프로젝트마다 고른다. 고르지 않으면 `~/.claude`가 있을 때만 `.claude/skills`를 쓴다. `.claude/skills`를 빼면 Task Group이 Claude Code 설정도 쓰지 않는다.
 Claude Code 없이 쓰다가 설치하면 빠진 링크를 안내하고, 누를 때만 연결한다.
 
 플러그인 스킬의 공유 체크박스는 `.agents/skills`에만 링크한다. `.claude/skills`에 있는 링크는 Claude Code가 플러그인과 별개로 읽으므로, 플러그인을 꺼도 읽히고 자기 행의 스위치로 끈다.
 
-여러 에이전트를 같이 쓴다면 스킬을 `~/.claude/skills`에 두고 그룹으로 연결하는 게 좋다.
-Codex·Antigravity는 그룹으로 연결한 프로젝트에서만 그 스킬을 읽고, Claude Code는
+여러 에이전트를 같이 쓴다면 스킬을 `~/.claude/skills`에 두고 Task Group으로 연결하는 게 좋다.
+Codex·Antigravity는 Task Group으로 연결한 프로젝트에서만 그 스킬을 읽고, Claude Code는
 프로젝트마다 켜고 끌 수 있다. `~/.agents/skills`에 둔 스킬은 Codex가 모든
 프로젝트에서 읽는다. Cursor와 Copilot은 두 폴더를 모두 전역으로 읽어서 프로젝트마다 나눌 수 없다.
 
@@ -222,18 +230,21 @@ Codex·Antigravity는 그룹으로 연결한 프로젝트에서만 그 스킬을
 쓴다.
 
 ```bash
-python3 ~/.claude/tools/agent-hud/server.py groups          # 그룹 목록
-python3 ~/.claude/tools/agent-hud/server.py apply dev       # 현재 폴더에 "dev" 그룹 적용
-python3 ~/.claude/tools/agent-hud/server.py apply --off     # 그룹 스킬 링크를 지우고 플러그인·스킬 설정을 적용 전 값으로 되돌린다
+python3 ~/.claude/tools/agent-hud/server.py groups          # Task Group 목록
+python3 ~/.claude/tools/agent-hud/server.py apply dev       # 현재 폴더에 "dev" Task Group 적용
+python3 ~/.claude/tools/agent-hud/server.py apply --off     # 관리한 지침과 링크를 지우고 설정을 되돌린다
 ```
 
-`modes.json`을 직접 고쳐도 된다. 값을 목록 하나로만 쓰면 플러그인만 든 그룹이 된다.
+에이전트로 Task Group을 조회하거나 전환하려면 [MCP 연결 방법](docs/GUIDE.ko.md#mcp로-에이전트-연결)을 참고한다.
+
+`modes.json`을 직접 고쳐도 된다. 값을 목록 하나로만 쓰면 플러그인만 든 Task Group이 된다.
 
 ```json
 {
   "dev": {
     "plugins": ["some-plugin@some-marketplace"],
-    "skills": ["some-skill"]
+    "skills": ["some-skill"],
+    "instructions": "수정할 때마다 관련 테스트를 실행한다."
   },
   "video": ["video-tools@local"]
 }
@@ -251,7 +262,7 @@ python3 ~/.claude/tools/agent-hud/server.py apply --off     # 그룹 스킬 링�
 **플러그인 & 스킬**에서 **같은 저장소의 worktree**를 펼치면 다른 작업 폴더의 스킬 상태를
 볼 수 있다. 스킬·디렉터리·worktree를 선택하고 미리보기로 경로를 확인한 뒤 없는 스킬을
 추가한다. 기존 폴더, 끊어진 링크, 다른 원본을 가리키는 링크는 유지하고 상태를 표시한다.
-스킬 파일만 공유하며 플러그인의 훅·에이전트·MCP·설정이나 그룹의 플러그인 스위치는
+스킬 파일만 공유하며 플러그인의 훅·에이전트·MCP·설정이나 Task Group의 플러그인 스위치는
 옮기지 않는다. 하위 폴더의 구성을 이 기능으로 저장소 전체에 적용할 수는 없다.
 
 **저장하고 새 worktree에 자동 적용**을 누르면 선택한 스킬 원본을 저장소의 기본 구성으로

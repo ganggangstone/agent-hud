@@ -1,21 +1,21 @@
 # Agent HUD에서 되는 것과 안 되는 것
 
-Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 위한 문서입니다. v0.6.4 기준입니다.
+Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 위한 문서입니다.
 
 근거 표시: **[실측]** 직접 실행, **[문서]** 공식 문서, **[미확인]** 확인하지 못함.
 
 ## 먼저 알아 둘 것
 
-HUD가 켜고 끌 수 있는 것은 **Claude Code뿐**입니다. 다른 에이전트에는 프로젝트 폴더에 스킬 링크를 놓거나 빼는 일만 합니다.
+스킬과 플러그인 스위치는 Claude Code에 적용됩니다. Task Group을 쓰면 프로젝트에 스킬 링크를 만들고 Codex와 Claude Code에 작업 지침도 적용할 수 있습니다.
 
 - **스위치**(항상, /이름 칠 때만 사용, 제외)는 Claude Code의 `skillOverrides`만 씁니다.
-- **그룹**은 Claude Code의 플러그인과 스킬을 켜고 끄고, 스킬 링크를 `.claude/skills`와 `.agents/skills`에 놓습니다.
+- **Task Group**은 Claude Code의 플러그인과 스킬을 켜고 끄고, 스킬 링크를 `.claude/skills`와 `.agents/skills`에 놓고 선택한 마크다운 작업 지침을 적용합니다.
 - **머리글의 수**는 HUD의 계산값입니다. 세션에서 실제로 올라간 양을 잰 값이 아닙니다.
 - 스위치와 플러그인 변경은 **다음 세션부터** 적용됩니다.
 
 ## 에이전트별 표
 
-| 에이전트 | HUD로 스킬 끄기 | 그룹 링크로 스킬 추가 | 지침 집계 |
+| 에이전트 | HUD로 스킬 끄기 | Task Group 링크로 스킬 추가 | 지침 집계 |
 |---|---|---|---|
 | Claude Code | 됨 [실측] | 됨 [실측] | 됨. 상위 폴더, `.claude/CLAUDE.md`, 규칙, `AGENTS.md` 대체, `claudeMdExcludes`, `@` 가져오기 반영 [실측] |
 | Codex | 안 됨. 자체 설정으로 끈 것은 읽어서 표시 | 됨 (`.agents/skills`) [문서] | 됨. Git 루트부터 폴더마다, 대체 파일 이름과 크기 한도 반영 [실측]. 빈 `AGENTS.override.md`는 같은 폴더의 `AGENTS.md`를 막음 [실측] |
@@ -46,7 +46,7 @@ HUD 서버는 `http://127.0.0.1:41717`입니다. 없는 경우 임의로 띄우�
 
 ```bash
 curl -s "http://127.0.0.1:41717/api/state?project=<절대 경로>"   # 패널 전체를 JSON으로
-agent-hud groups                                                  # 그룹 목록
+agent-hud groups                                                  # Task Group 목록
 agent-hud worktrees [폴더]                                         # worktree의 스킬 상태
 agent-hud --help                                                  # 사용법
 agent-hud --version                                               # 버전
@@ -55,8 +55,8 @@ agent-hud --version                                               # 버전
 **파일을 바꾸는 것: 사용자가 요청했을 때만**
 
 ```bash
-agent-hud apply <그룹> [폴더]    # 스킬 링크와 .claude/settings.local.json을 바꿈
-agent-hud apply --off [폴더]     # 그룹 스킬 링크를 지우고 플러그인·스킬 설정을 적용 전 값으로 되돌림
+agent-hud apply <이름> [폴더]   # 작업 지침, 스킬 링크, Claude Code 설정을 적용
+agent-hud apply --off [폴더]     # 관리한 지침과 링크를 지우고 설정을 되돌림
 agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가
 ```
 
@@ -72,6 +72,30 @@ agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가
 1. `/api/state`로 해당 프로젝트의 값을 다시 읽습니다.
 2. 스위치와 플러그인 변경은 새 세션을 시작해야 적용된다고 사용자에게 알립니다.
 3. 실제 적용 여부가 중요하면 Claude Code 안에서 `/context`로 확인합니다.
+
+## MCP로 에이전트 연결
+
+MCP는 선택 기능입니다. 아래 명령으로 SDK를 전용 파이썬 환경에 설치합니다. 에이전트와 대시보드가 같은 버전과 데이터를 쓰도록 대시보드의 `server.py`와 데이터 폴더를 사용합니다.
+
+```bash
+python3 -m venv ~/.agent-hud-mcp
+~/.agent-hud-mcp/bin/python -m pip install 'mcp>=1.28,<2'
+```
+
+MCP 클라이언트에 `agent-hud`라는 stdio 서버를 추가합니다. 아래는 `install.sh`로 설치했을 때의 실행 파일과 인자입니다. 클라이언트 설정에는 절대 경로를 적습니다.
+
+```text
+command = /Users/your-name/.agent-hud-mcp/bin/python
+args = ["/Users/your-name/.claude/tools/agent-hud/server.py", "mcp"]
+```
+
+기본 데이터 폴더는 `server.py`가 있는 곳입니다. 설치 방식에 따라 경로가 다르면 MCP 서버의 환경 변수 `AGENT_HUD_HOME`에 대시보드의 데이터 폴더를 지정합니다. 경로는 [데이터 위치 안내](../CONTRIBUTING.md#where-its-data-lives)에서 확인할 수 있습니다.
+
+- `list_task_groups()`로 Task Group 목록을 봅니다.
+- `get_active_task_group(project)`로 프로젝트 배정, 지침 상태, 최근 적용 결과를 확인합니다.
+- `set_active_task_group(project, task_group)`은 사용자가 요청한 Task Group을 적용합니다. 적용을 풀 때는 `task_group`에 JSON `null`을 넣습니다.
+
+`project`에는 Agent HUD에 등록된 프로젝트의 절대 경로를 넣습니다. Codex에서 도구 실행 확인이 뜨면 대상 프로젝트와 Task Group을 확인한 뒤 승인합니다. 실제 지침과 스킬은 새 세션을 열어 확인합니다.
 
 ## 업데이트
 

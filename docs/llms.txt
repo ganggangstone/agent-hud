@@ -8,11 +8,11 @@ plugins. Free, macOS only for now, MIT license, no account.
 Coding agents load available skills' names and descriptions into the model's
 context at the start of a session. Descriptions of unused skills waste input tokens.
 Agent HUD shows how many skills a selected project loads, and lets you save the plugins and
-skills you use together as a group and apply a different group per project.
+skills you use together as a Task Group and apply a different Task Group per project.
 It also shows which instruction files (CLAUDE.md, AGENTS.md and others) a
 project has and how they are linked to each other, and can set a skill to
 manual-only per project. The switches update Claude Code settings only. Skill
-linking and group changes also add or remove project skill links used by other
+linking and Task Group changes also add or remove project skill links used by other
 agents. Worktree sharing adds missing skill links to selected checkouts of the
 same repository without copying plugin settings, hooks or MCP configuration.
 Saved defaults can apply to new worktrees every 15 seconds while HUD runs; use

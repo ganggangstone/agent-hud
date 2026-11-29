@@ -25,7 +25,7 @@ def entries(cmd):
     args = shlex.split(cmd)
     assert args[args.index("&&") + 1:args.index("&&") + 3] == ["codex", "-c"], cmd
     data = tomllib.loads(args[-1])
-    return args[1], [(e["path"], e["enabled"]) for e in data["skills"]["config"]]
+    return args[1], [(e.get("path", e.get("name")), e["enabled"]) for e in data["skills"]["config"]]
 
 
 def main():
@@ -59,6 +59,15 @@ def main():
         assert (already, False) in got, "-c는 사용자 설정의 목록을 대신하므로 이미 끈 항목도 넣어야 한다"
         assert not any(p.endswith(os.path.join("want", "SKILL.md")) for p, _ in got), "그룹 스킬을 껐다"
         assert cursor_only not in [p for p, _ in got], "Codex가 읽지 않는 스킬을 넣었다"
+
+        hud._codex_config = lambda: {"skills": {"config": [
+            {"name": "other", "enabled": False}, {"path": other, "enabled": True},
+            {"name": "want", "enabled": True}, {"path": already, "enabled": False},
+        ]}}
+        _, got = entries(command(proj))
+        assert got[:4] == [("other", False), (other, True), ("want", True), (already, False)], got
+        assert got[-1] == (other, False), got
+        hud._codex_config = lambda: {"skills": {"config": [{"path": already, "enabled": False}]}}
 
         # 이름만 같은 다른 파일은 그룹 것이 아니므로 끈다
         twin = make_skill(os.path.join(proj, ".codex", "skills"), "want", "다른 내용\n")   # .agents/skills에는 그룹 링크가 있다

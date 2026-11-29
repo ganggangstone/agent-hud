@@ -1,21 +1,21 @@
 # What works and what does not in Agent HUD
 
-For people using Agent HUD, and for agents operating it on someone's behalf. Based on v0.6.4. [한국어](GUIDE.ko.md)
+For people using Agent HUD, and for agents operating it on someone's behalf. [한국어](GUIDE.ko.md)
 
 Evidence labels: **[measured]** run directly, **[docs]** official documentation, **[unverified]** not confirmed.
 
 ## Start here
 
-HUD can switch things on and off **only for Claude Code**. For other agents it only adds or removes skill links in the project folder.
+HUD writes the skill and plugin switches for Claude Code. Task Groups can also add skill links in project folders and apply work-specific instructions for Codex and Claude Code.
 
 - **Switches** (Always, Only when you type /name, Excluded) write Claude Code's `skillOverrides` only.
-- **Groups** switch Claude Code plugins and skills, and place skill links in `.claude/skills` and `.agents/skills`.
+- **Task Groups** switch Claude Code plugins and skills, place skill links in `.claude/skills` and `.agents/skills`, and apply optional Markdown instructions.
 - **Header numbers** are computed by HUD. They are not a measurement of what a session actually loaded.
 - Switch and plugin changes apply **from the next session**.
 
 ## By agent
 
-| Agent | Turn a skill off from HUD | Add a skill with a group link | Instruction totals |
+| Agent | Turn a skill off from HUD | Add a skill with a Task Group link | Instruction totals |
 |---|---|---|---|
 | Claude Code | Yes [measured] | Yes [measured] | Yes, including parent folders, `.claude/CLAUDE.md`, rules, the `AGENTS.md` fallback, `claudeMdExcludes` and `@` imports [measured] |
 | Codex | No. Skills it disabled itself are read and shown | Yes (`.agents/skills`) [docs] | Yes. Per folder from the Git root, with fallback names and the size limit [measured]. An empty `AGENTS.override.md` blocks `AGENTS.md` in the same folder [measured] |
@@ -46,7 +46,7 @@ The HUD server is at `http://127.0.0.1:41717`. If it is not running, tell the us
 
 ```bash
 curl -s "http://127.0.0.1:41717/api/state?project=<absolute path>"   # all panels as JSON
-agent-hud groups                                                      # list groups
+agent-hud groups                                                      # list Task Groups
 agent-hud worktrees [folder]                                          # skill state across worktrees
 agent-hud --help                                                      # usage
 agent-hud --version                                                   # version
@@ -55,8 +55,8 @@ agent-hud --version                                                   # version
 **Changes files: only when the user asks**
 
 ```bash
-agent-hud apply <group> [folder]    # changes skill links and .claude/settings.local.json
-agent-hud apply --off [folder]      # removes group skill links and restores plugin and skill settings
+agent-hud apply <name> [folder]    # applies task instructions, links and Claude Code settings
+agent-hud apply --off [folder]      # removes managed instructions and links, restoring settings
 agent-hud worktrees apply [folder]  # adds the saved skill set
 ```
 
@@ -72,6 +72,30 @@ agent-hud worktrees apply [folder]  # adds the saved skill set
 1. Read the project's values again from `/api/state`.
 2. Tell the user that switch and plugin changes need a new session.
 3. If the real effect matters, check with `/context` inside Claude Code.
+
+## Connect an agent with MCP
+
+MCP is optional. Install the SDK in a dedicated Python environment and point the client to the same data folder the dashboard uses. Run the installed copy of `server.py` so both use the same version.
+
+```bash
+python3 -m venv ~/.agent-hud-mcp
+~/.agent-hud-mcp/bin/python -m pip install 'mcp>=1.28,<2'
+```
+
+Register a stdio server named `agent-hud` in your client. For an `install.sh` install, the following is the command and its arguments. Use absolute paths in the client's configuration.
+
+```text
+command = /Users/your-name/.agent-hud-mcp/bin/python
+args = ["/Users/your-name/.claude/tools/agent-hud/server.py", "mcp"]
+```
+
+The script uses its own folder as the default data directory. For a different installation or checkout, set `AGENT_HUD_HOME` in the MCP server's environment to the dashboard's data folder. Find it in the [data location guide](../CONTRIBUTING.md#where-its-data-lives).
+
+- `list_task_groups()` lists configured Task Groups.
+- `get_active_task_group(project)` returns the recorded assignment, instruction status and last application result.
+- `set_active_task_group(project, task_group)` applies a named Task Group. Pass JSON `null` to unassign. Call it when the user asks to change the project.
+
+Pass the absolute path of a project already registered in Agent HUD. When Codex asks to approve the tool call, review the project and Task Group before approving it. Open a new session to verify the effective instructions and skills.
 
 ## Updating
 

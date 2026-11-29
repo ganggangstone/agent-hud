@@ -226,7 +226,7 @@ footer a:hover{color:var(--text)}
 
 <div class="w">
   <figure>
-    <div class="shot"><img src="images/demo.gif" alt="Example: applying the app group reduces the project’s loaded skill count from 60 to 6" width="1000" height="679"></div>
+    <div class="shot"><img src="images/demo.gif" alt="Example: applying the app Task Group reduces the project’s loaded skill count from 60 to 6" width="1000" height="679"></div>
   </figure>
 </div>
 
@@ -309,9 +309,9 @@ footer a:hover{color:var(--text)}
 </section>
 
 <section class="w tell">
-  <p class="say col-n">Save skills and plugins as a group, then apply it to a project.</p>
+  <p class="say col-n">Save skills and plugins as a Task Group, then apply it to a project.</p>
   <figure class="dgm" style="margin:clamp(30px,4.5vw,50px) 0 0">
-<svg viewBox="0 0 840 330" role="img" aria-label="Diagram: modes.json holds the groups; applying one writes into a single project's settings and skill folders, leaving the other project unchanged.">
+<svg viewBox="0 0 840 330" role="img" aria-label="Diagram: modes.json holds the Task Groups; applying one writes into a single project's settings and skill folders, leaving the other project unchanged.">
   <rect class="box" x="310" y="6" width="220" height="62" rx="8"/>
   <text class="t" x="330" y="32">modes.json</text>
   <text class="m" x="330" y="54">dev · video</text>
@@ -334,7 +334,7 @@ footer a:hover{color:var(--text)}
   <text class="m" x="466" y="288">.agents/skills/ → 2 links</text>
 </svg>
   </figure>
-  <p class="col-m push" style="margin-top:clamp(26px,3.5vw,40px)">A plugin bundles skills, commands and hooks. A group lists the plugins and skills you use together. Applying a group links its skills into the selected project and disables other plugins and skills outside plugins in Claude Code. These settings are saved in the project folder. Plugin changes take effect from the next session.</p>
+  <p class="col-m push" style="margin-top:clamp(26px,3.5vw,40px)">A plugin bundles skills, commands and hooks. A Task Group combines the instructions, plugins and skills you use together. Applying a Task Group links its skills into the selected project and disables other plugins and skills outside plugins in Claude Code. These settings are saved in the project folder. Plugin changes take effect from the next session.</p>
   
 </section>
 
@@ -393,12 +393,12 @@ footer a:hover{color:var(--text)}
     <p class="q">Why macOS only?</p>
     <p class="small dim">The installer and app are built for macOS. On Linux, run <span class="mono">server.py</span> directly and configure a service manager such as <span class="mono">systemd --user</span> separately. macOS features such as the Finder folder picker are unavailable. Windows is not supported yet (<a href="https://github.com/ganggangstone/agent-hud/issues/1" target="_blank" rel="noopener">#1</a>).</p>
     <p class="q">What does it change on my computer?</p>
-    <p class="small dim">ON/OFF switches update <span class="mono">.claude/settings.local.json</span> in the selected project. Skill linking and group application also change links in its skill folders. Worktree sharing adds missing links to the selected checkouts. Instruction files are read and displayed without being edited.</p>
+    <p class="small dim">ON/OFF switches update <span class="mono">.claude/settings.local.json</span> in the selected project. Skill linking and Task Group application also change links in its skill folders. Worktree sharing adds missing links to the selected checkouts. Task Groups can add or remove the instruction text they manage.</p>
     <p class="q">How do I undo it, or remove it?</p>
-    <p class="small dim">Unassigning a group removes its skill links and restores the <span class="mono">enabledPlugins</span> and <span class="mono">skillOverrides</span> values it wrote. Values you changed yourself afterwards stay. Groups applied before v0.6.3 have no recorded values, so their settings stay; remove them from the project's <span class="mono">.claude/settings.local.json</span> if needed. Disable worktree automatic application separately; links it already created remain.</p>
-    <p class="small dim">For a Homebrew install, stop the service with <span class="mono">brew services stop agent-hud</span>. If you installed the app, remove it with <span class="mono">brew uninstall --cask agent-hud-app</span>, then remove the command and server with <span class="mono">brew uninstall agent-hud</span>. For an install script setup, run <span class="mono">launchctl bootout gui/$(id -u)/com.agent-hud</span> and delete <span class="mono">~/Library/LaunchAgents/com.agent-hud.plist</span>. The location of saved groups and projects depends on the installation method and <span class="mono">AGENT_HUD_HOME</span>. See <a href="https://github.com/ganggangstone/agent-hud/blob/main/CONTRIBUTING.md#where-its-data-lives">where the data lives</a>.</p>
+    <p class="small dim">Unassigning a Task Group removes its skill links and restores the <span class="mono">enabledPlugins</span> and <span class="mono">skillOverrides</span> values it wrote. Values you changed yourself afterwards stay. Task Groups applied before v0.6.3 have no recorded values, so their settings stay; remove them from the project's <span class="mono">.claude/settings.local.json</span> if needed. Disable worktree automatic application separately; links it already created remain.</p>
+    <p class="small dim">For a Homebrew install, stop the service with <span class="mono">brew services stop agent-hud</span>. If you installed the app, remove it with <span class="mono">brew uninstall --cask agent-hud-app</span>, then remove the command and server with <span class="mono">brew uninstall agent-hud</span>. For an install script setup, run <span class="mono">launchctl bootout gui/$(id -u)/com.agent-hud</span> and delete <span class="mono">~/Library/LaunchAgents/com.agent-hud.plist</span>. The location of saved Task Groups and projects depends on the installation method and <span class="mono">AGENT_HUD_HOME</span>. See <a href="https://github.com/ganggangstone/agent-hud/blob/main/CONTRIBUTING.md#where-its-data-lives">where the data lives</a>.</p>
     <p class="q">Do my other agents need setting up?</p>
-    <p class="small dim">You can register a project regardless of which agent you use. ON/OFF switches update Claude Code settings only. For other agents, use the skill linking checkbox to link the original folder. Changing groups also adds or removes project links, which can change the skills other agents discover. Check the agent&#8217;s skill list to confirm changes have reached an existing session.</p>
+    <p class="small dim">You can register a project regardless of which agent you use. ON/OFF switches update Claude Code settings only. For other agents, use the skill linking checkbox to link the original folder. Changing Task Groups also adds or removes project links, which can change the skills other agents discover. Check the agent&#8217;s skill list to confirm changes have reached an existing session.</p>
   </div>
 </section>
 

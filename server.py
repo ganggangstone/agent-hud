@@ -9,6 +9,7 @@ dashboard UI itself — no code change needed either way.
 import json, os, re, shlex, urllib.request, http.server, socketserver, threading, webbrowser, sys, time, subprocess, shutil, resource, struct, zlib
 from collections import deque
 from contextlib import contextmanager
+import copy, stat, tempfile
 import fcntl
 
 HOME = os.path.expanduser("~")
@@ -281,6 +282,8 @@ def collect_groups(ctx):
         groups.append({
             "name": gname,
             "assigned": gname == assigned,
+            "instructions": entry.get("instructions", ""),
+            "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
             "members": [{"name": m, "kind": "plugin", "on": bool(enabled.get(m, False))} for m in plugins]
                      + [{"name": sk, "kind": "skill", "source": pinned.get(sk) or sources[sk],
                          "on": all(_skill_path_state(project_dir, d, sk, pinned.get(sk) or sources[sk]) in ("linked", "original")
@@ -310,11 +313,11 @@ def _outside_group(project_dir, entry):
 def _still_visible(project_dir, entry):
     """그룹에 없는데 다른 에이전트가 계속 읽는 스킬 -> {에이전트: [이름]}. 그룹은 Claude Code에서만
     나머지를 끈다. 다른 에이전트의 끄기 설정은 전역이라 프로젝트 하나를 위해 바꾸지 않는다."""
-    codex_off, by_name_off = _skills_disabled_elsewhere(project_dir)
+    codex_rules, by_name_off = _skills_disabled_elsewhere(project_dir)
     out = {}
     for hit in _outside_group(project_dir, entry):
         for a in hit["agents"]:
-            if a != "Claude Code" and not ((a == "Codex" and hit["real"] in codex_off) or hit["name"] in by_name_off.get(a, ())):
+            if a != "Claude Code" and not ((a == "Codex" and not _codex_skill_enabled(codex_rules, hit["name"], hit["real"])) or hit["name"] in by_name_off.get(a, ())):
                 out.setdefault(a, set()).add(hit["name"])
     return {a: sorted(out[a]) for a in SKILL_AGENTS if a in out}
 
@@ -322,21 +325,15 @@ def _still_visible(project_dir, entry):
 def _codex_command(project_dir, entry):
     """그룹 밖 스킬을 그 실행에서만 끄는 Codex 명령. 끌 것이 없으면 빈 문자열.
     Codex 0.166 측정: 프로젝트 config.toml의 skills.config는 전역 스킬을 끄지 못하고 실행 시 -c는 끈다."""
-    codex_off, _ = _skills_disabled_elsewhere(project_dir)
-    off = set()
-    for hit in _outside_group(project_dir, entry):
-        if "Codex" in hit["agents"]:
-            off |= {p for p in hit["codex_paths"] if os.path.realpath(p) not in codex_off}
+    rules = _codex_skill_rules()
+    off = {p for hit in _outside_group(project_dir, entry) if "Codex" in hit["agents"]
+           for p in hit["codex_paths"] if _codex_skill_enabled(rules, hit["name"], p)}
     if not off:
         return ""
-    config = _codex_config().get("skills")
-    entries = config.get("config") if isinstance(config, dict) else None
-    # -c는 사용자 설정의 목록을 대신하므로 이미 있는 항목도 함께 넘긴다
-    keep = [(e["path"], e["enabled"]) for e in entries or []
-            if isinstance(e, dict) and isinstance(e.get("path"), str) and isinstance(e.get("enabled"), bool)
-            and os.path.realpath(os.path.expanduser(e["path"])) not in off]
-    items = keep + [(p, False) for p in sorted(off)]
-    value = ",".join(f"{{path={json.dumps(p, ensure_ascii=False)},enabled={str(on).lower()}}}" for p, on in items)
+    # -c는 사용자 설정의 목록을 대신한다. 뒤에서 일치한 규칙이 이기므로 기존 순서를 보존한다.
+    items = rules + [("path", p, False) for p in sorted(off)]
+    value = ",".join(f"{{{key}={json.dumps(v, ensure_ascii=False)},enabled={str(on).lower()}}}"
+                     for key, v, on in items)
     return f"cd {shlex.quote(project_dir)} && codex -c {shlex.quote(f'skills.config=[{value}]')}"
 
 
@@ -676,20 +673,20 @@ def _external_imports_approved(project_dir):
     return isinstance(entry, dict) and entry.get("hasClaudeMdExternalIncludesApproved") is True
 
 
-def _imports_of(path, depth=0, excludes=(), seen=None, inside=None):
+def _imports_of(path, depth=0, excludes=(), seen=None, inside=None, pending=None):
     """path 와 그 @가져오기 대상(있는 것만, 네 단계까지). 링크는 대상 파일로 풀고 상대 경로도
     대상 파일 기준이다(측정). 제외된 파일은 그 @대상까지 읽히지 않는다.
     inside: 프로젝트 밖 가져오기가 승인되지 않았으면 그 폴더 경로. 밖을 가리키는 대상은 안 읽힌다."""
     real = os.path.realpath(path)
     seen = set() if seen is None else seen
-    if real in seen or not os.path.isfile(real) or _claude_excluded(path, excludes):
+    if real in seen or (real != pending and not os.path.isfile(real)) or _claude_excluded(path, excludes):
         return []
     seen.add(real)
     out = [real]
     if depth < MAX_IMPORT_HOPS:
         for t in _import_targets(real):
-            if t["ok"] and (inside is None or os.path.realpath(t["path"]).startswith(inside)):
-                out += _imports_of(t["path"], depth + 1, excludes, seen, inside)
+            if (t["ok"] or os.path.realpath(t["path"]) == pending) and (inside is None or os.path.realpath(t["path"]).startswith(inside)):
+                out += _imports_of(t["path"], depth + 1, excludes, seen, inside, pending)
     return out
 
 
@@ -826,18 +823,30 @@ def _codex_byte_limit(config):
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 32768
 
 
+def _codex_global_instructions():
+    home = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+    return _first_nonempty(os.path.join(home, "AGENTS.override.md"), os.path.join(home, "AGENTS.md"))
+
+
+def _codex_instruction_names(config):
+    fallback = config.get("project_doc_fallback_filenames")
+    return ["AGENTS.override.md", "AGENTS.md"] + ([n for n in fallback if isinstance(n, str)] if isinstance(fallback, list) else [])
+
+
+def _codex_project_dirs(project_dir):
+    dirs = _dirs_from_root(project_dir)
+    roots = [i for i, d in enumerate(dirs) if os.path.exists(os.path.join(d, ".git"))]
+    return dirs[roots[-1]:] if roots else [os.path.abspath(project_dir)]
+
+
 def _codex_instructions(project_dir):
     """Codex 0.166 측정 규칙. 전역은 비어 있지 않은 첫 파일. 프로젝트는 Git 루트부터 폴더마다 처음 발견한
     파일 하나이고, 비어 있으면 그 폴더 지침은 없다. 대체 이름은 그 뒤에 보고, 크기 한도는 프로젝트 쪽에만 든다."""
-    home = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
-    out = _first_nonempty(os.path.join(home, "AGENTS.override.md"), os.path.join(home, "AGENTS.md"))
+    out = _codex_global_instructions()
     config = _codex_config()
-    fallback = config.get("project_doc_fallback_filenames")
-    names = ["AGENTS.override.md", "AGENTS.md"] + ([n for n in fallback if isinstance(n, str)] if isinstance(fallback, list) else [])
+    names = _codex_instruction_names(config)
     budget = _codex_byte_limit(config)
-    dirs = _dirs_from_root(project_dir)
-    roots = [i for i, d in enumerate(dirs) if os.path.exists(os.path.join(d, ".git"))]
-    for d in dirs[roots[-1]:] if roots else [os.path.abspath(project_dir)]:
+    for d in _codex_project_dirs(project_dir):
         found = next((os.path.join(d, n) for n in names if os.path.isfile(os.path.join(d, n))), None)
         size = _file_size(found) if found else 0
         if budget > 0 and size > 0:
@@ -866,7 +875,7 @@ def _codex_cut_texts(files, texts):
 
 # 에이전트마다 세션을 시작할 때 늘 읽는 지침 파일. 하위 폴더의 파일은 그 폴더를 건드릴 때만
 # 읽히므로 넣지 않는다. 출처: INSTRUCTION_SOURCES 의 도구 표와 각 도구 문서(ADR 11).
-def session_instructions(project_dir):
+def session_instructions(project_dir, pending_claude_path=None):
     """-> {에이전트: [파일 경로]} (실재하는 것만, 링크는 대상으로, 중복 없이)"""
     P = lambda *a: os.path.join(project_dir, *a)
     plan = {
@@ -883,7 +892,8 @@ def session_instructions(project_dir):
     for agent, paths in plan.items():
         seen = []
         for p in paths:
-            for f in (_imports_of(p, excludes=excludes, inside=None if os.path.realpath(p).startswith(user_scope) else inside)
+            for f in (_imports_of(p, excludes=excludes, inside=None if os.path.realpath(p).startswith(user_scope) else inside,
+                                     pending=pending_claude_path)
                       if agent == "Claude Code" else ([os.path.realpath(p)] if os.path.isfile(p) else [])):
                 if f not in seen:
                     seen.append(f)
@@ -1176,6 +1186,7 @@ def _scan_skill_root(root, label, agents, found, prefix=None):
 # 링크를 따라가는 것은 Claude Code·Codex·Copilot에서 실측 확인했다(ADR 10).
 # 이 둘이면 그 네 도구가 전부 켜진다. Cursor는 .claude/.agents 둘 다 읽는다.
 GROUP_LINK_DIRS = [".claude/skills", ".agents/skills"]
+GROUP_SKILL_SOURCE = ".agent-hud/skills"
 LINK_DIRS_FILE = os.path.join(TOOL_DIR, "link-dirs.json")   # {프로젝트: [관리할 폴더]}
 NO_CLAUDE_SEEN = "__no_claude_seen__"   # 그 파일에서 ~/.claude 없이 본 프로젝트 목록. 나중에 설치했는지 가른다
 _link_dirs_lock = threading.Lock()      # 화면 폴링도 이 파일에 쓰므로 읽기부터 쓰기까지 한 번에 한다
@@ -1262,8 +1273,10 @@ def project_skills():
     받지 않는다 -- 다른 곳을 가리키는 링크를 원본으로 삼으면 링크를 가리키는 링크가 생긴다."""
     out = {}
     for proj in known_projects():
-        for rel, _agents in SKILL_ROOTS_PROJECT:
+        for rel in [r for r, _ in SKILL_ROOTS_PROJECT] + [GROUP_SKILL_SOURCE]:
             root = os.path.join(proj, rel.replace("/", os.sep))
+            if rel == GROUP_SKILL_SOURCE and local_path(root) != os.path.join(local_path(proj) or "", rel):
+                continue
             if not os.path.isdir(root):
                 continue
             for name in sorted(os.listdir(root)):
@@ -1301,8 +1314,10 @@ def skill_candidates():
             if os.path.isfile(os.path.join(root, name, "SKILL.md")):
                 found.append((name, os.path.join(root, name)))
     for proj in known_projects():   # project_skills()는 이름마다 첫 프로젝트만 준다
-        for rel, _agents in SKILL_ROOTS_PROJECT:
+        for rel in [r for r, _ in SKILL_ROOTS_PROJECT] + [GROUP_SKILL_SOURCE]:
             root = os.path.join(proj, rel.replace("/", os.sep))
+            if rel == GROUP_SKILL_SOURCE and local_path(root) != os.path.join(local_path(proj) or "", rel):
+                continue
             for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
                 d = os.path.join(root, name)
                 if not os.path.islink(d) and os.path.isfile(os.path.join(d, "SKILL.md")):
@@ -2019,13 +2034,28 @@ def _section_state(skills):
     return out
 
 
-def _skills_disabled_elsewhere(project_dir):
-    """다른 에이전트가 자기 설정으로 끈 스킬 -> (Codex SKILL.md 경로, {에이전트: 스킬 이름}).
-    HUD는 읽기만 한다. Codex는 ~/.codex/config.toml, Copilot은 사용자·저장소 settings.json의 disabledSkills(각 공식 문서)."""
+def _codex_skill_rules():
     config = _codex_config().get("skills")
     entries = config.get("config") if isinstance(config, dict) else None
-    paths = {os.path.realpath(os.path.expanduser(e["path"])) for e in entries or []
-             if isinstance(e, dict) and e.get("enabled") is False and isinstance(e.get("path"), str)}
+    rules = []
+    for e in entries if isinstance(entries, list) else ():
+        if isinstance(e, dict) and isinstance(e.get("enabled"), bool):
+            selectors = [(k, e[k]) for k in ("path", "name") if isinstance(e.get(k), str)]
+            if len(selectors) == 1:
+                k, v = selectors[0]
+                rules.append((k, v, e["enabled"]))
+    return rules
+
+
+def _codex_skill_enabled(rules, name, path):
+    for key, value, enabled in reversed(rules):
+        if (key == "name" and name == value) or (key == "path" and os.path.realpath(path) == os.path.realpath(os.path.expanduser(value))):
+            return enabled
+    return True
+
+
+def _skills_disabled_elsewhere(project_dir):
+    """Codex 설정 규칙과 Copilot이 숨기는 스킬 이름."""
     def names(path, *keys):
         v = read_json(path, {})
         for k in keys:
@@ -2033,7 +2063,7 @@ def _skills_disabled_elsewhere(project_dir):
         return {x for x in v if isinstance(x, str)} if isinstance(v, list) else set()
     cop = names(os.path.join(HOME, ".copilot", "settings.json"), "disabledSkills") | \
         names(os.path.join(project_dir, ".github", "copilot", "settings.json"), "disabledSkills")
-    return paths, {"Copilot": cop}
+    return _codex_skill_rules(), {"Copilot": cop}
 
 
 def _skill_root_index(project_dir):
@@ -2062,7 +2092,7 @@ def collect_skills(ctx):
     project_dir = default_project_dir(ctx)
     index = _skill_root_index(project_dir)
     sources = skill_sources(project_dir)
-    codex_off, by_name_off = _skills_disabled_elsewhere(project_dir)
+    codex_rules, by_name_off = _skills_disabled_elsewhere(project_dir)
     enabled, has_local = plugin_state(project_dir)
     installed = read_json(os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json")).get("plugins", {})
     marketplaces = read_json(os.path.join(CLAUDE_DIR, "plugins", "known_marketplaces.json"))
@@ -2075,7 +2105,7 @@ def collect_skills(ctx):
     def decorate(skill, hit, base_agents=()):
         agents = list(base_agents) + [a for a in (hit["agents"] if hit else []) if a not in base_agents]
         real_md = os.path.realpath(os.path.join(skill["path"], "SKILL.md"))
-        agents = [a for a in agents if not ((a == "Codex" and real_md in codex_off) or skill.get("name") in by_name_off.get(a, ()))]
+        agents = [a for a in agents if not ((a == "Codex" and not _codex_skill_enabled(codex_rules, skill.get("name"), real_md)) or skill.get("name") in by_name_off.get(a, ()))]
         skill["agents"] = agents
         skill["missing"] = [a for a in SKILL_AGENTS if a not in agents and a in reachable]
         skill["roots"] = hit["roots"] if hit else []
@@ -2231,6 +2261,14 @@ def plugin_state(project_dir):
 
 
 def set_plugins(changes, project_dir):
+    try:
+        with _group_transaction():
+            return _set_plugins(changes, project_dir)
+    except OSError as e:
+        return False, str(e)
+
+
+def _set_plugins(changes, project_dir):
     """{플러그인: bool}을 이 프로젝트의 settings.local.json에 병합한다."""
     if not project_dir or not os.path.isdir(project_dir):
         return False, "project not found"
@@ -2246,13 +2284,12 @@ def set_plugins(changes, project_dir):
 
 
 def _write_local(project_dir, data):
-    path = os.path.join(project_dir, LOCAL_SETTINGS)
-    if read_json(path, {}) == data:     # 바꿀 값이 없으면 파일을 만들지 않는다
-        return True, ""
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        path = _project_file_path(project_dir, LOCAL_SETTINGS)
+        current = _regular_file_text(path)
+        if (json.loads(current) if current is not None else {}) == data:
+            return True, ""
+        _replace_text(path, json.dumps(data, ensure_ascii=False, indent=2))
     except Exception as e:
         return False, str(e)
     return True, ""
@@ -2313,6 +2350,14 @@ def loose_claude_skills(project_dir):
 
 
 def set_skill_overrides(changes, project_dir):
+    try:
+        with _group_transaction():
+            return _set_skill_overrides(changes, project_dir)
+    except OSError as e:
+        return False, str(e)
+
+
+def _set_skill_overrides(changes, project_dir):
     """{스킬 이름: bool 또는 skillOverrides 값}을 이 프로젝트의 settings.local.json에 쓴다.
     켤 때는 키를 지우고, 공유 설정이 끄고 있을 때만 "on"을 써서 이긴다."""
     if not project_dir or not os.path.isdir(project_dir):
@@ -2344,6 +2389,18 @@ def set_skill_overrides(changes, project_dir):
 # 세트는 함께 쓰는 플러그인과 스킬의 묶음이다. 옛 modes.json은 {이름: [플러그인]} 이었고
 # 지금은 {이름: {"plugins": [...], "skills": [...]}} 다. 옛 파일도 그대로 읽는다.
 SETS_FILE = os.path.join(TOOL_DIR, "project-sets.json")  # {프로젝트: 세트 이름}
+_group_lock = threading.RLock()
+GROUP_INSTRUCTION_START = "<!-- Agent HUD Task Group: begin -->"
+GROUP_INSTRUCTION_END = "<!-- Agent HUD Task Group: end -->"
+CLAUDE_GROUP_RULE = ".claude/rules/agent-hud-task-group.md"
+
+
+@contextmanager
+def _group_transaction():
+    with _group_lock, open(SETS_FILE + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
 
 
 def read_sets():
@@ -2356,6 +2413,8 @@ def read_sets():
             out[name] = {"plugins": list(v.get("plugins", [])), "skills": list(v.get("skills", []))}
             if isinstance(v.get("sources"), dict) and v["sources"]:     # {스킬: 고른 원본 폴더}
                 out[name]["sources"] = dict(v["sources"])
+            if isinstance(v.get("instructions"), str) and v["instructions"].strip():
+                out[name]["instructions"] = v["instructions"]
     return out
 
 
@@ -2368,9 +2427,26 @@ def write_sets(sets):
 
 
 def modify_group(action, group, member, kind="plugin", source=None):
-    group = (group or "").strip()
+    try:
+        with _group_transaction():
+            return _modify_group(action, group, member, kind, source)
+    except OSError as e:
+        return False, str(e)
+
+
+def _modify_group(action, group, member, kind, source):
+    group = group.strip() if isinstance(group, str) else ""
     if not group:
         return False, "set name required"
+    if action == "instructions":
+        if not isinstance(member, str) or any(mark in member for mark in (GROUP_INSTRUCTION_START, GROUP_INSTRUCTION_END)):
+            return False, "invalid task instructions"
+        sets = read_sets()
+        if member.strip():
+            sets.setdefault(group, {"plugins": [], "skills": []})["instructions"] = member
+        elif group in sets:
+            sets[group].pop("instructions", None)
+        return write_sets(sets)
     key = "skills" if kind == "skill" else "plugins"
     if kind == "plugin" and member not in known_plugin_names():
         return False, "unknown plugin"
@@ -2393,7 +2469,7 @@ def modify_group(action, group, member, kind="plugin", source=None):
                 del entry["sources"][member]
                 if not entry["sources"]:
                     del entry["sources"]
-            if not entry["plugins"] and not entry["skills"]:
+            if not any(entry.values()) and group not in read_json(SETS_FILE, {}).values():
                 del sets[group]
     else:
         return False, "unknown action"
@@ -2436,7 +2512,238 @@ def _restore_switches(project_dir, saved):
     return _write_local(project_dir, data)
 
 
+def _project_file_path(project_dir, rel):
+    if not rel or os.path.isabs(rel) or any(part in ("", ".", "..") for part in rel.split("/")):
+        raise ValueError(f"unsafe project file path: {rel}")
+    path = os.path.join(project_dir, rel)
+    real_project = local_path(project_dir)
+    if real_project is None or local_path(path) is None:
+        raise ValueError(f"project file path is unavailable: {rel}")
+    # 원본을 바꿔야 하는 링크와 특수 파일은 HUD가 덮어쓰지 않는다.
+    if os.path.realpath(path) != os.path.join(real_project, rel):
+        raise ValueError(f"project file path uses a symlink: {rel}")
+    return path
+
+
+def _regular_file_text(path):
+    try:
+        mode = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(mode.st_mode) or mode.st_nlink != 1:
+        raise ValueError(f"project path is not a single regular file: {os.path.basename(path)}")
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def _instruction_block(body):
+    if any(mark in body for mark in (GROUP_INSTRUCTION_START, GROUP_INSTRUCTION_END)):
+        raise ValueError("task instructions contain Agent HUD's reserved markers")
+    return f"\n\n{GROUP_INSTRUCTION_START}\n{body.rstrip()}\n{GROUP_INSTRUCTION_END}\n"
+
+
+def _without_instruction_block(text, record, rel):
+    block = record["block"]
+    if text is None or text.count(block) != 1:
+        raise ValueError(f"task instructions were changed outside Agent HUD: {rel}")
+    return text.replace(block, "", 1)
+
+
+def _check_project_codex_instructions(project_dir):
+    for parent in _codex_project_dirs(project_dir):
+        config_path = _project_file_path(parent, ".codex/config.toml")
+        if not os.path.lexists(config_path):
+            continue
+        try:
+            import tomllib
+        except ImportError as e:
+            raise ValueError("Python 3.11 or later is required to check project Codex settings") from e
+        with open(config_path, "rb") as f:
+            config = tomllib.load(f)
+        if any(key in config for key in ("project_doc_fallback_filenames", "project_doc_max_bytes")):
+            raise ValueError("project Codex instruction settings need review before applying this Task Group")
+
+
+def _plan_group_instructions(project_dir, entry, previous):
+    if not previous and not entry.get("instructions"):
+        return {}, []
+    original, base, blocks = {}, {}, {}
+    for rel, record in previous.items():
+        path = _project_file_path(project_dir, rel)
+        original[rel] = _regular_file_text(path)
+        base[rel] = _without_instruction_block(original[rel], record, rel)
+
+    def base_text(rel):
+        if rel not in original:
+            path = _project_file_path(project_dir, rel)
+            original[rel] = base[rel] = _regular_file_text(path)
+        value = base[rel] or ""
+        if GROUP_INSTRUCTION_START in value or GROUP_INSTRUCTION_END in value:
+            raise ValueError(f"untracked task instructions: {rel}")
+        return value
+
+    shared = entry.get("instructions", "")
+    claude = ""
+    if shared:
+        _check_project_codex_instructions(project_dir)
+        config = _codex_config()
+        names = _codex_instruction_names(config)
+        codex_rel = next((rel for rel in names if os.path.lexists(os.path.join(project_dir, rel))), "AGENTS.md")
+        path = _project_file_path(project_dir, codex_rel)
+        blocks[codex_rel] = _instruction_block(shared)
+        parents = sum(_file_size(p) for p in _codex_instructions(project_dir)
+                      if os.path.dirname(p) != project_dir and p not in _codex_global_instructions())
+        future = base_text(codex_rel) + blocks[codex_rel]
+        if parents + len(future.encode("utf-8")) > _codex_byte_limit(config):
+            raise ValueError("Codex instruction byte limit would cut task instructions")
+        # Claude can read the file via @import or its AGENTS.md fallback even when it is about to be created.
+        real = os.path.realpath(path)
+        if real not in session_instructions(project_dir, pending_claude_path=real)["Claude Code"]:
+            claude = shared
+    if claude:
+        path = _project_file_path(project_dir, CLAUDE_GROUP_RULE)
+        if _claude_excluded(path, claude_md_excludes(project_dir)):
+            raise ValueError("Claude Code excludes the Task Group rule file")
+        if base_text(CLAUDE_GROUP_RULE) and re.search(r"^paths\s*:", _frontmatter_text(path), re.M):
+            raise ValueError("Claude Code Task Group rule file is restricted to paths")
+        blocks[CLAUDE_GROUP_RULE] = _instruction_block(claude)
+
+    changes, records = [], {}
+    for rel in dict.fromkeys((*previous, *blocks)):
+        before = original[rel]
+        created = previous[rel]["created"] if rel in previous else before is None
+        block = blocks.get(rel)
+        after = base[rel] or ""
+        if block:
+            after += block
+            records[rel] = {"block": block, "created": created}
+        elif created and not after:
+            after = None
+        if before != after:
+            changes.append((_project_file_path(project_dir, rel), before, after))
+    return records, changes
+
+
+def _replace_text(path, text):
+    if text is None:
+        os.unlink(path)
+        return
+    parent = os.path.dirname(path)
+    os.makedirs(parent, exist_ok=True)
+    mode = stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else 0o600
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=parent, delete=False) as f:
+        tmp = f.name
+        try:
+            os.fchmod(f.fileno(), mode)
+            f.write(text)
+            f.close()
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+
+def _write_group_instructions(changes):
+    written = []
+    try:
+        for path, before, after in changes:
+            if _regular_file_text(path) != before:
+                raise ValueError(f"task instruction file changed during apply: {os.path.basename(path)}")
+            _replace_text(path, after)
+            written.append((path, before, after))
+    except (OSError, ValueError):
+        for path, before, after in reversed(written):
+            if _regular_file_text(path) == after:
+                _replace_text(path, before)
+        raise
+
+
+def _adopt_legacy_group_links(project_dir, entry, sources):
+    """이전 Agent HUD가 배정한 그룹의 원본과 일치하는 링크만 이어받는다."""
+    links = {}
+    for path, target in _group_link_snapshot(project_dir, entry.get("skills", [])).items():
+        if target is None:
+            continue
+        name = os.path.basename(path)
+        source = entry.get("sources", {}).get(name) or sources.get(name)
+        if source and local_path(os.path.join(os.path.dirname(path), target)) == local_path(source):
+            links[os.path.relpath(path, project_dir)] = target
+    return links
+
+
+def _check_group_skill_links(project_dir, entry, saved, sources, dirs):
+    """충돌이 이미 보이는 경우 지침과 링크를 바꾸기 전에 알린다."""
+    links = saved.get("links", {})
+    for name in entry["skills"]:
+        src = entry.get("sources", {}).get(name) or sources.get(name)
+        if not _valid_skill_name(name) or not src or not _skill_file_readable(src):
+            raise ValueError(f"{name}: skill source is missing or unreadable")
+        for folder in dirs:
+            path = _link_path(project_dir, folder, name)
+            state = _skill_path_state(project_dir, folder, name, src)
+            if state == "blocked":
+                raise ValueError(f"{name}: skill directory is linked or inaccessible")
+            if state in ("broken", "conflict") and (
+                    not os.path.islink(path) or os.readlink(path) != links.get(f"{folder}/{name}")):
+                raise ValueError(f"{name}: an existing link has a different source")
+            if state == "occupied" and not _same_skill_file(
+                    os.path.join(path, "SKILL.md"), os.path.join(src, "SKILL.md")):
+                raise ValueError(f"{name}: a different folder with this name is already in the project")
+
+
+def _group_link_snapshot(project_dir, names):
+    result = {}
+    for d in GROUP_LINK_DIRS:
+        # 전체 디렉터리가 연결된 경우에는 어느 쪽 링크를 만졌는지 알 수 없다.
+        if local_path(os.path.join(project_dir, d)) != os.path.join(local_path(project_dir) or "", d):
+            continue
+        for name in names:
+            if not _valid_skill_name(name):
+                continue
+            path = _link_path(project_dir, d, name)
+            if os.path.islink(path):
+                result[path] = os.readlink(path)
+            elif not os.path.lexists(path):
+                result[path] = None
+    return result
+
+
+def _rollback_group_files(project_dir, before_links, after_links, before_switches, instruction_changes):
+    errors = []
+    for path, before in before_links.items():
+        if path not in after_links or before == after_links[path]:
+            continue
+        try:
+            if after_links[path] is not None:
+                if not os.path.islink(path) or os.readlink(path) != after_links[path]:
+                    raise ValueError("skill link changed during rollback")
+                os.unlink(path)
+            if before is not None:
+                os.symlink(before, path)
+        except (OSError, ValueError) as e:
+            errors.append(str(e))
+    switch_changes = {}
+    _record_group_writes(switch_changes, before_switches, _local_switches(project_dir))
+    if any(switch_changes.values()):
+        ok, error = _restore_switches(project_dir, switch_changes)
+        if not ok:
+            errors.append(error)
+    try:
+        _write_group_instructions([(p, after, before) for p, before, after in reversed(instruction_changes)])
+    except (OSError, ValueError) as e:
+        errors.append(str(e))
+    return errors
+
+
 def assign_set(name, project_dir):
+    try:
+        with _group_transaction():
+            return _assign_set(name, project_dir)
+    except OSError as e:
+        return False, str(e)
+
+
+def _assign_set(name, project_dir):
     """세트를 프로젝트에 적용한다. 스킬 링크도 플러그인 on/off도 이 프로젝트에만 걸린다
     (플러그인은 settings.local.json의 enabledPlugins에 쓴다).
     name이 빈 문자열이면 이 프로젝트의 배정을 풀고 플러그인과 스킬 스위치를 적용 전 값으로 되돌린다."""
@@ -2446,10 +2753,34 @@ def assign_set(name, project_dir):
     if name and name not in sets:
         return False, "unknown set"
     restore_file = SETS_FILE + ".restore"
-    restore = read_json(restore_file, {})
+    before_restore = read_json(restore_file, {})
+    restore = copy.deepcopy(before_restore)
     saved = restore.get(project_dir)
+    assigned = read_json(SETS_FILE, {})
+    entry = sets.get(name, {})
+    owned_links = bool(entry.get("instructions") or (saved is not None and (saved.get("owned_links") or saved.get("instructions"))))
+    legacy_links = not owned_links
     if name and saved is None:
         saved = restore[project_dir] = {}
+    dirs = link_dirs(project_dir)
+    sources = skill_sources(project_dir)
+    if owned_links and saved is not None and "links" not in saved:
+        old_entry = sets.get(assigned.get(project_dir), {})
+        if old_entry and not old_entry.get("instructions"):
+            saved["links"] = _adopt_legacy_group_links(project_dir, old_entry, sources)
+    try:
+        if entry.get("instructions"):
+            _check_group_skill_links(project_dir, entry, saved, sources, dirs)
+        previous_instructions = saved.get("instructions", {}) if saved is not None else {}
+        new_instructions, changes = _plan_group_instructions(project_dir, entry, previous_instructions)
+        if changes:
+            _write_group_instructions(changes)
+            if new_instructions:
+                saved["instructions"] = new_instructions
+            elif saved is not None:
+                saved.pop("instructions", None)
+    except (OSError, ValueError) as e:
+        return False, str(e)
     pre = _local_switches(project_dir)
 
     # 1) 스킬: 이 세트 것만 남긴다. 어느 세트에도 없는 스킬 링크는 사용자가 직접 건 것이므로 둔다.
@@ -2457,37 +2788,76 @@ def assign_set(name, project_dir):
     managed = {sk for v in sets.values() for sk in v["skills"]}
     errors = []
     pins = sets.get(name, {}).get("sources", {}) if name else {}
-    sources = skill_sources(project_dir)
+    links = dict(saved.get("links", {})) if saved is not None else {}
+    snapshot_names = managed | {rel.rsplit("/", 1)[-1] for rel in links}
+    before_links = _group_link_snapshot(project_dir, snapshot_names)
+    for rel, target in list(links.items()):
+        folder, _, sk = rel.rpartition("/")
+        if folder not in GROUP_LINK_DIRS or not _valid_skill_name(sk):
+            continue
+        path = _link_path(project_dir, folder, sk)
+        source = pins.get(sk) or sources.get(sk)
+        real_target = local_path(os.path.join(os.path.dirname(path), target))
+        if local_path(os.path.dirname(path)) != os.path.join(local_path(project_dir) or "", folder):
+            errors.append(f"{sk}: skill directory is linked or inaccessible")
+            continue
+        if not os.path.islink(path) or os.readlink(path) != target:
+            links.pop(rel)
+            if os.path.lexists(path):
+                errors.append(f"{sk}: link changed outside Agent HUD")
+        elif sk not in wanted or folder not in dirs or real_target != local_path(source):
+            try:
+                os.unlink(path)
+                links.pop(rel)
+            except OSError as e:
+                errors.append(f"{sk}: {e}")
+
     for sk in sorted(managed):
         known = [v["sources"][sk] for v in sets.values() if sk in v.get("sources", {})]
         if sk in sources:
             known.append(sources[sk])
-        if sk not in wanted and not known:
-            continue    # 지워진 스킬이다. 지울 링크를 찾을 원본도 없다
-        src = pins.get(sk) if sk in wanted else None
-        if sk in wanted and any(_skill_path_state(project_dir, d, sk, src or sources.get(sk, "")) in ("conflict", "broken") for d in link_dirs(project_dir)):
-            link_skill(sk, False, project_dir, src=known[0], also=known)  # 다른 그룹이 건 링크를 바꾼다
-        ok, err = link_skill(sk, sk in wanted, project_dir, src=src or (known[0] if sk not in wanted else None),
-                             also=known, dirs=link_dirs(project_dir))
+        if sk not in wanted:
+            if not known or not _valid_skill_name(sk):
+                continue
+            if legacy_links:
+                ok, err = link_skill(sk, False, project_dir, src=known[0], also=known, dirs=dirs)
+                if not ok:
+                    errors.append(f"{sk}: {err}")
+            continue
+
+        src = pins.get(sk) or sources.get(sk)
+        if not _valid_skill_name(sk) or not src or not _skill_file_readable(src):
+            errors.append(f"{sk}: skill source is missing or unreadable")
+            continue
+        if legacy_links and any(_skill_path_state(project_dir, d, sk, src) in ("conflict", "broken") for d in dirs):
+            link_skill(sk, False, project_dir, src=src, also=known)
+        paths = {d: _link_path(project_dir, d, sk) for d in dirs}
+        missing = [d for d, path in paths.items() if not os.path.lexists(path)]
+        ok, err = link_skill(sk, True, project_dir, src=src, dirs=dirs)
+        for d, path in paths.items():
+            if d in missing and _skill_path_state(project_dir, d, sk, src) == "linked":
+                links[f"{d}/{sk}"] = os.readlink(path)
         if not ok:
             errors.append(f"{sk}: {err}")
-        elif sk in wanted and any(_skill_path_state(project_dir, d, sk, src or sources[sk]) == "occupied" and not _same_skill_file(
-                os.path.join(_link_path(project_dir, d, sk), "SKILL.md"), os.path.join(src or sources[sk], "SKILL.md"))
-                for d in link_dirs(project_dir)):
-            errors.append(f"{sk}: a different folder with this name is already in the project")     # 지우지 않는다
+        elif any(_skill_path_state(project_dir, d, sk, src) == "occupied" and not _same_skill_file(
+                os.path.join(path, "SKILL.md"), os.path.join(src, "SKILL.md")) for d, path in paths.items()):
+            errors.append(f"{sk}: a different folder with this name is already in the project")
+    if saved is not None:
+        saved["links"] = links
+        saved["owned_links"] = owned_links
 
     # 2) 플러그인: 해제는 아래에서 적용 전 값으로 되돌린다. .claude/skills를 관리하지 않으면 Claude 설정도 쓰지 않는다.
-    if name and ".claude/skills" in link_dirs(project_dir):
+    if name and ".claude/skills" in dirs:
         # 설치된 플러그인 전부에 값을 적는다. 하나라도 빠뜨리면 그건 전역 값을 물려받아
         # "왜 이게 켜져 있지"가 된다.
         members = set(sets[name]["plugins"])
-        ok, err = set_plugins({pl: pl in members for pl in known_plugin_names()}, project_dir)
+        ok, err = _set_plugins({pl: pl in members for pl in known_plugin_names()}, project_dir)
         if not ok:
             errors.append(err)
         # 플러그인 밖 스킬도 같은 규칙: 그룹에 있으면 켜고 없으면 끈다. 1)에서 건 링크까지 본 뒤에 센다.
         loose = loose_claude_skills(project_dir)
         if loose:
-            ok, err = set_skill_overrides({nm: nm in wanted or sid in wanted for nm, sid in loose.items()},
+            ok, err = _set_skill_overrides({nm: nm in wanted or sid in wanted for nm, sid in loose.items()},
                                           project_dir)
             if not ok:
                 errors.append(err)
@@ -2496,25 +2866,40 @@ def assign_set(name, project_dir):
         _record_group_writes(saved, pre, _local_switches(project_dir))
     elif saved is not None:
         ok, err = _restore_switches(project_dir, saved)
-        if ok:
-            restore.pop(project_dir, None)
-        else:       # 다시 해제하면 복원할 수 있게 기록을 둔다
+        if not ok:       # 다시 해제하면 복원할 수 있게 기록을 둔다
             errors.append(err)
-    if name or saved is not None:
-        try:
-            write_json(restore_file, restore, ensure_ascii=False, indent=2)
-        except Exception as e:
-            errors.append(str(e))
-
-    assigned = read_json(SETS_FILE, {})
+        else:
+            for key in ("enabledPlugins", "skillOverrides"):
+                saved.pop(key, None)
+    if errors:
+        saved = restore.setdefault(project_dir, {})
+        saved["error"] = ("partly applied: " + "; ".join(errors))[:300]
+    elif name:
+        saved.pop("error", None)
+    else:
+        restore.pop(project_dir, None)
     if name:
         assigned[project_dir] = name
-    else:
+    elif not errors:
         assigned.pop(project_dir, None)
+    restore_written = False
     try:
+        if name or saved is not None:
+            write_json(restore_file, restore, ensure_ascii=False, indent=2)
+            restore_written = True
         write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
-    except Exception as e:
-        errors.append(str(e))
+    except (OSError, ValueError) as e:
+        after_links = _group_link_snapshot(project_dir, snapshot_names)
+        rollback_errors = _rollback_group_files(project_dir, before_links, after_links, pre, changes)
+        if restore_written and not rollback_errors:
+            try:
+                write_json(restore_file, before_restore, ensure_ascii=False, indent=2)
+            except (OSError, ValueError) as restore_error:
+                rollback_errors.append(str(restore_error))
+        error = f"could not record Task Group: {e}"
+        if rollback_errors:
+            error += "; rollback incomplete: " + "; ".join(rollback_errors)
+        return False, error[:300]
     return (not errors), ("partly applied: " + "; ".join(errors))[:300] if errors else ""
 
 
@@ -2820,12 +3205,12 @@ const T = {
   wt_applied_at: at => `Last automatic application: ${new Date(at*1000).toLocaleString()}`,
   wt_state_note: 'Worktree status below reflects the saved configuration. Changing checkboxes only affects the preview.',
   wt_detail: 'Details', wt_skill_col: 'Skill', wt_source_detail: 'Source path',
-    banner: 'The Always / Only when you type /name / Excluded switches apply from the <b>next session</b> the agent starts. Groups and the project list change right away.',
+    banner: 'The Always / Only when you type /name / Excluded switches apply from the <b>next session</b> the agent starts. Task Groups and the project list change right away.',
     headline_title: 'Read at the start of every session in this folder, and sent again with every message:',
     headline_none: 'Nothing is read at session start in this folder.',
     hl_instr: n => `${n} instruction file${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'tokens not counted',
-    title_groups: 'Groups', title_instructions: 'Agent instructions', title_skills: 'Plugins & skills',
+    title_groups: 'Task Groups', title_instructions: 'Agent instructions', title_skills: 'Plugins & skills',
   guide_rows: [
     ['ALWAYS', 'The AI reads the name and description every session. Costs tokens each time.'],
     ['ONLY WHEN YOU TYPE /name', 'The AI does not know it exists until you type /name. Saves those tokens. (.claude/settings.local.json → skillOverrides: "user-invocable-only", same as disable-model-invocation: true in the skill, without editing it)'],
@@ -2837,27 +3222,34 @@ const T = {
   link_failed: 'Could not share that skill: ',
   loose_skills: 'Skills installed without a plugin',
     set_apply: 'Apply to this project', set_applied: 'Applied to this project',
-    assign_confirm: (g, p, pl, sk) => `Apply "${g}" to this project?\n${p}\n\nALWAYS: ${pl}\n${sk} skill${sk===1?'':'s'} linked in\nEverything else: EXCLUDED (in this project only)`,
-    unassign_confirm: (g, p) => `Stop applying "${g}" here?\n${p}\n\nThe linked skills are removed, and plugins and ALWAYS / EXCLUDED go back to what they were before. Values you changed yourself afterwards stay.`,
+    assign_confirm: (g, p, pl, sk, instructions) => `Apply "${g}" to this project?\n${p}\n\nALWAYS: ${pl}\n${sk} skill${sk===1?'':'s'} linked in${instructions ? '\nTask instructions applied' : ''}\nEverything else: EXCLUDED (in this project only)`,
+    unassign_confirm: (g, p) => `Stop applying "${g}" here?\n${p}\n\nTask instructions and group-owned skill links are removed. Plugins and ALWAYS / EXCLUDED go back to what they were before. Values you changed yourself afterwards stay.`,
     kind_plugin: 'plugin', kind_skill: 'skill',
     add_member_ph: '+ add a plugin or skill…',
     member_plugin_tip: 'ALWAYS in this project',
     member_skill_tip: 'Linked into this project',
-    assign_failed: 'There was a problem applying that group: ',
+    assign_failed: 'There was a problem applying that Task Group: ',
     on: 'ALWAYS', off: 'EXCLUDED', manual: 'ONLY WHEN YOU TYPE /name', name_only: 'NAME ONLY',
     remove: 'remove ✕', remove_tip: (m,g) => `take ${m} out of "${g}"`,
-    remove_confirm: (m,g) => `Remove ${m} from group "${g}"?`,
-    groups_guide: 'A group is a set of plugins and skills you switch on together. Pick a group for a project and every switch in it flips at once instead of one by one. In Claude Code, whatever is not in the group is turned off. Other agents get the group\u2019s skills, and nothing is turned off for them.',
-    group_still_visible: 'Not in this group, but these agents still read them:',
+    remove_confirm: (m,g) => `Remove ${m} from Task Group "${g}"?`,
+    groups_guide: 'Apply a Task Group to switch its skills, plugins and optional instructions together. Claude Code also excludes other skills and plugins in the selected project.',
+    group_still_visible: 'Not in this Task Group, but these agents still read them:',
     group_more: n => `+${n} more`,
-    group_codex_note: 'This command hides every skill outside the group, including Codex plugins and built-ins, for that run only. Plain codex still reads them.',
+    group_codex_note: 'This command hides every skill outside the Task Group, including Codex plugins and built-ins, for that run only. Plain codex still reads them.',
     group_codex_copy: 'Copy Codex command',
     group_codex_copied: 'Copied',
-    new_group: '+ create a new group', new_group_tip: 'e.g. one for coding, one for video',
-    new_group_name_prompt: 'Name for the new group (e.g. "dev", "video"):',
-    new_group_first_prompt: 'Which plugin or skill should it start with?\n',
+    new_group: '+ create a new Task Group', new_group_tip: 'e.g. one for coding, one for video',
+    new_group_name_prompt: 'Name for the new Task Group (e.g. "dev", "video"):',
+    new_group_first_prompt: 'Enter the first plugin or skill, or leave blank to start with instructions.\n',
+    group_edit_instructions: 'Edit task instructions',
+    group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
+    group_save_instructions: 'Save instructions',
+    group_cancel_instructions: 'Cancel',
+    group_instructions_pending: 'Saved instructions will apply the next time you apply this Task Group.',
+    group_instructions_conflict: 'Check the project instruction files before applying this Task Group again.',
+    group_reapply: 'Apply again',
     new_group_file_prompt: 'Skills with this name differ in content. Enter the number of the file to use:\n',
-    no_groups: 'No groups yet. A group is the plugins and skills you switch on together, for example one for coding and one for video.',
+    no_groups: 'Create a Task Group to use work-specific skills, plugins and instructions together.',
   not_found: 'not found',
   import_unconfirmed: 'not confirmed',
   import_unconfirmed_tip: 'This import points outside the project. Claude Code reads it only after you approve external imports, so it is not in the totals.',
@@ -2874,11 +3266,11 @@ const T = {
   comp_tip: n => `Also in this plugin: ${n}. Only skills can be shared with other agents`,
   share_to: names => 'let ' + names.join(', ') + ' use it too',
   claude_connect: n => `Claude Code was found. ${n} skills in this project are not in .claude/skills:`,
-  claude_connect_group: g => `Claude Code was found. Apply group "${g}" again to set it up for Claude Code as well.`,
+  claude_connect_group: g => `Claude Code was found. Apply Task Group "${g}" again to set it up for Claude Code as well.`,
   claude_connect_yes: 'Connect to Claude Code', claude_connect_no: 'Keep as is',
   claude_connect_no_tip: 'Keeps .agents/skills only for this project. You can change it with the checkboxes above.',
-  link_dirs_label: 'Share and group skills through:',
-  link_dirs_tip: 'Sharing and groups create links only in the folders checked here. Unchecking keeps existing links. With .claude/skills unchecked, groups do not write Claude Code settings either.',
+  link_dirs_label: 'Share and Task Group skills through:',
+  link_dirs_tip: 'Sharing and Task Groups create links only in the folders checked here. Unchecking keeps existing links. With .claude/skills unchecked, Task Groups do not write Claude Code settings either.',
   link_dirs_auto_off: 'Claude Code was not found on this computer, so .claude/skills is off for this project. Check it if you or a teammate use Claude Code here.',
   share_short: 'let other agents use it',
   help_tip: 'How this works',
@@ -2927,7 +3319,7 @@ const T = {
   agents_head: 'Subagents',
     no_subagents: 'No subagents',
     loading: 'loading…', error: 'error: ',
-    toggle_failed: 'Could not switch that plugin: ', group_update_failed: 'Could not change the group: ',
+    toggle_failed: 'Could not switch that plugin: ', group_update_failed: 'Could not change the Task Group: ',
     plugin_on_tip: 'The AI reads every skill in this plugin at the start of each session in this project. Click to exclude the plugin (from the next session)',
     plugin_off_tip: 'The AI cannot use this plugin in this project. Click to turn it back on (from the next session)',
     skill_on_tip: 'The AI reads this skill\'s name and description at the start of every session in this project. Click so it loads only when you type /name (from the next session)',
@@ -2936,7 +3328,7 @@ const T = {
     skill_manual_md_tip: 'This skill\'s own SKILL.md says disable-model-invocation: true, so it works this way in every project. Click to exclude it from this project (from the next session). To let the AI use it on its own, change that file',
     skill_toggle_failed: 'Could not switch that skill: ',
     skills_count: n => n + (n === 1 ? ' skill' : ' skills'),
-    group_tag: g => 'group: ' + g,
+    group_tag: g => 'Task Group: ' + g,
     from: 'from: ',
     read_full_tip: 'Read the full description',
     no_skills_found: 'No skills',
@@ -2978,12 +3370,12 @@ const T = {
   wt_applied_at: at => `마지막 자동 적용: ${new Date(at*1000).toLocaleString()}`,
   wt_state_note: '아래 worktree 상태는 저장된 구성 기준입니다. 체크를 바꾸면 미리보기에만 반영됩니다.',
   wt_detail: '상세', wt_skill_col: '스킬', wt_source_detail: '원본 경로',
-    banner: '항상 / 이름 칠 때만 / 제외 스위치는 에이전트를 <b>다음에 새로 열 때부터</b> 적용됩니다. 그룹 만들기와 프로젝트 등록은 바로 반영됩니다.',
+    banner: '항상 / 이름 칠 때만 / 제외 스위치는 에이전트를 <b>다음에 새로 열 때부터</b> 적용됩니다. Task Group 만들기와 프로젝트 등록은 바로 반영됩니다.',
     headline_title: '이 폴더에서 세션마다 처음에 읽히고, 메시지를 보낼 때마다 다시 함께 가는 양:',
     headline_none: '이 폴더에서 세션 시작 때 읽히는 것이 없습니다.',
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 안 셈',
-    title_groups: '그룹', title_instructions: '에이전트 지침', title_skills: '플러그인 & 스킬',
+    title_groups: 'Task Group', title_instructions: '에이전트 지침', title_skills: '플러그인 & 스킬',
   guide_rows: [
     ['항상', '세션마다 AI가 이름과 설명을 읽습니다. 그때마다 토큰이 듭니다.'],
     ['/이름 칠 때만 사용', '/이름 을 치기 전까지 AI는 이 스킬을 모릅니다. 그 토큰이 절약됩니다. (.claude/settings.local.json → skillOverrides: "user-invocable-only". 스킬 파일의 disable-model-invocation: true와 같은 효과, 파일은 안 건드림)'],
@@ -2995,27 +3387,34 @@ const T = {
   link_failed: '스킬을 넣지 못했습니다: ',
   loose_skills: '플러그인 없이 설치한 스킬',
     set_apply: '이 프로젝트에 적용', set_applied: '이 프로젝트에 적용됨',
-    assign_confirm: (g, p, pl, sk) => `"${g}"를 이 프로젝트에 적용할까요?\n${p}\n\n항상: ${pl}\n스킬 ${sk}개 연결\n그 밖의 플러그인과 스킬: 제외 (이 프로젝트에서만)`,
-    unassign_confirm: (g, p) => `"${g}" 적용을 풀까요?\n${p}\n\n연결한 스킬을 지우고, 플러그인과 항상·제외 상태를 적용 전으로 되돌립니다. 적용 뒤 직접 바꾼 값은 그대로입니다.`,
+    assign_confirm: (g, p, pl, sk, instructions) => `"${g}"를 이 프로젝트에 적용할까요?\n${p}\n\n항상: ${pl}\n스킬 ${sk}개 연결${instructions ? '\n작업 지침 적용' : ''}\n그 밖의 플러그인과 스킬: 제외 (이 프로젝트에서만)`,
+    unassign_confirm: (g, p) => `"${g}" 적용을 풀까요?\n${p}\n\n작업 지침과 스킬 링크를 정리합니다. 플러그인과 항상·제외 상태를 적용 전으로 되돌립니다. 적용 뒤 직접 바꾼 값은 그대로입니다.`,
     kind_plugin: '플러그인', kind_skill: '스킬',
     add_member_ph: '+ 플러그인 또는 스킬 추가…',
     member_plugin_tip: '이 프로젝트에서 항상',
     member_skill_tip: '이 프로젝트에 걸려 있음',
-    assign_failed: '그룹을 적용하는 중 문제가 생겼습니다: ',
+    assign_failed: 'Task Group을 적용하는 중 문제가 생겼습니다: ',
     on: '항상', off: '제외', manual: '/이름 칠 때만 사용', name_only: '이름만',
     remove: '빼기 ✕', remove_tip: (m,g) => `"${g}" 그룹에서 ${m} 빼기`,
-    remove_confirm: (m,g) => `"${g}" 그룹에서 ${m} 뺄까요?`,
-    groups_guide: '그룹은 함께 켜는 플러그인과 스킬의 묶음입니다. 프로젝트에서 그룹 하나를 고르면 그 안의 스위치가 한꺼번에 바뀌어, 하나씩 누르지 않아도 됩니다. Claude Code에서는 그룹에 없는 것이 꺼집니다. 다른 에이전트에는 그룹의 스킬이 더해질 뿐 꺼지는 것은 없습니다.',
-    group_still_visible: '그룹에 없지만 이 에이전트들은 계속 읽습니다:',
+    remove_confirm: (m,g) => `"${g}" Task Group에서 ${m} 뺄까요?`,
+    groups_guide: 'Task Group을 적용하면 스킬, 플러그인, 작업 지침을 함께 바꿉니다. 선택한 프로젝트의 Claude Code에서는 그 밖의 스킬과 플러그인이 제외됩니다.',
+    group_still_visible: 'Task Group에 없지만 이 에이전트들은 계속 읽습니다:',
     group_more: n => `외 ${n}개`,
-    group_codex_note: '이 명령으로 실행하면 그 실행에서만 Codex가 그룹 밖 스킬(Codex 플러그인과 내장 스킬 포함)을 읽지 않습니다. 그냥 codex를 실행하면 다시 읽습니다.',
+    group_codex_note: '이 명령으로 실행하면 그 실행에서만 Codex가 Task Group 밖 스킬(Codex 플러그인과 내장 스킬 포함)을 읽지 않습니다. 그냥 codex를 실행하면 다시 읽습니다.',
     group_codex_copy: 'Codex 명령 복사',
     group_codex_copied: '복사됨',
-    new_group: '+ 새 그룹 만들기', new_group_tip: '예: 개발용, 영상제작용',
-    new_group_name_prompt: '새 그룹 이름 (예: "개발", "영상제작"):',
-    new_group_first_prompt: '어떤 플러그인이나 스킬부터 넣을까요?\n',
+    new_group: '+ 새 Task Group 만들기', new_group_tip: '예: 개발용, 영상제작용',
+    new_group_name_prompt: '새 Task Group 이름 (예: "개발", "영상제작"):',
+    new_group_first_prompt: '첫 플러그인이나 스킬을 입력하세요. 지침부터 넣으려면 비워 두세요.\n',
+    group_edit_instructions: '작업 지침 편집',
+    group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
+    group_save_instructions: '지침 저장',
+    group_cancel_instructions: '취소',
+    group_instructions_pending: '이 Task Group을 다시 적용하면 저장한 지침이 반영됩니다.',
+    group_instructions_conflict: 'Task Group을 다시 적용하기 전에 프로젝트 지침 파일을 확인하세요.',
+    group_reapply: '다시 적용',
     new_group_file_prompt: '이 이름의 스킬은 내용이 서로 다릅니다. 사용할 파일의 번호를 입력하세요:\n',
-    no_groups: '아직 그룹이 없습니다. 그룹은 함께 켜는 플러그인과 스킬의 묶음입니다. 예를 들어 개발용 하나, 영상제작용 하나.',
+    no_groups: 'Task Group을 만들면 작업별 스킬, 플러그인, 지침을 함께 적용할 수 있습니다.',
   not_found: '없음',
   import_unconfirmed: '적용 미확인',
   import_unconfirmed_tip: '프로젝트 밖을 가리키는 가져오기입니다. 외부 가져오기를 승인해야 Claude Code가 읽으므로 합계에 넣지 않았습니다.',
@@ -3032,11 +3431,11 @@ const T = {
   comp_tip: n => `이 플러그인에 같이 든 것: ${n}. 다른 에이전트에 보낼 수 있는 것은 스킬뿐입니다`,
   share_to: names => names.join('·') + '도 쓰게 하기',
   claude_connect: n => `Claude Code를 찾았습니다. 이 프로젝트의 스킬 ${n}개가 .claude/skills에 없습니다:`,
-  claude_connect_group: g => `Claude Code를 찾았습니다. "${g}" 그룹을 다시 적용하면 Claude Code에도 맞춰집니다.`,
+  claude_connect_group: g => `Claude Code를 찾았습니다. "${g}" Task Group을 다시 적용하면 Claude Code에도 맞춰집니다.`,
   claude_connect_yes: 'Claude Code에도 연결', claude_connect_no: '그대로 두기',
   claude_connect_no_tip: '이 프로젝트는 .agents/skills만 씁니다. 위의 체크박스로 바꿀 수 있습니다.',
-  link_dirs_label: '스킬을 공유하고 그룹을 적용할 폴더:',
-  link_dirs_tip: '공유와 그룹은 여기서 체크한 폴더에만 링크를 만듭니다. 체크를 풀어도 있는 링크는 그대로 둡니다. .claude/skills를 풀면 그룹이 Claude Code 설정도 쓰지 않습니다.',
+  link_dirs_label: '스킬을 공유하고 Task Group을 적용할 폴더:',
+  link_dirs_tip: '공유와 Task Group은 여기서 체크한 폴더에만 링크를 만듭니다. 체크를 풀어도 있는 링크는 그대로 둡니다. .claude/skills를 풀면 Task Group이 Claude Code 설정도 쓰지 않습니다.',
   link_dirs_auto_off: '이 컴퓨터에서 Claude Code를 찾지 못해 이 프로젝트의 .claude/skills를 꺼 두었습니다. 본인이나 팀원이 여기서 Claude Code를 쓴다면 체크하세요.',
   share_short: '다른 에이전트도 쓰게 만듦',
   help_tip: '어떻게 되는 건지',
@@ -3085,7 +3484,7 @@ const T = {
   agents_head: '서브에이전트',
     no_subagents: '서브에이전트 없음',
     loading: '불러오는 중…', error: '오류: ',
-    toggle_failed: '켜고 끄지 못했습니다: ', group_update_failed: '그룹을 바꾸지 못했습니다: ',
+    toggle_failed: '켜고 끄지 못했습니다: ', group_update_failed: 'Task Group을 바꾸지 못했습니다: ',
     plugin_on_tip: '이 프로젝트에서는 세션을 시작할 때마다 AI가 이 플러그인의 스킬을 전부 읽습니다. 누르면 제외됩니다 (다음 세션부터)',
     plugin_off_tip: '이 프로젝트에서는 AI가 이 플러그인을 못 씁니다. 누르면 다시 켜집니다 (다음 세션부터)',
     skill_on_tip: '이 프로젝트에서는 세션을 시작할 때마다 AI가 이 스킬의 이름과 설명을 읽습니다. 누르면 /이름 칠 때만 읽게 됩니다 (다음 세션부터)',
@@ -3094,7 +3493,7 @@ const T = {
     skill_manual_md_tip: '이 스킬의 SKILL.md에 disable-model-invocation: true가 적혀 있어 모든 프로젝트에서 이렇게 동작합니다. 누르면 이 프로젝트에서 제외됩니다 (다음 세션부터). 자동으로 쓰게 하려면 그 파일을 고칩니다',
     skill_toggle_failed: '스킬을 켜고 끄지 못했습니다: ',
     skills_count: n => '스킬 ' + n + '개',
-    group_tag: g => '그룹: ' + g,
+    group_tag: g => 'Task Group: ' + g,
     from: '출처: ',
     read_full_tip: '설명 전체 보기',
     no_skills_found: '스킬이 없습니다',
@@ -3428,12 +3827,34 @@ async function toggleSkill(name, value, el){
   polling = true;
   await tick();
 }
-async function editGroup(action, group, member, kind, source){
+function appendInstructionEditor(container, name, body){
+  const row = document.createElement('div'); row.className = 'sub';
+  const label = document.createElement('label');
+  label.textContent = t().group_instruction_label(name);
+  const field = document.createElement('textarea');
+  field.value = body || '';
+  field.rows = 8;
+  field.style.cssText = 'display:block;width:100%;margin:6px 0;background:var(--bg);color:inherit';
+  label.appendChild(field);
+  const save = document.createElement('button'); save.className = 'btn'; save.textContent = t().group_save_instructions;
+  const cancel = document.createElement('button'); cancel.className = 'btn'; cancel.textContent = t().group_cancel_instructions;
+  cancel.onclick = () => row.remove();
+  save.onclick = async () => {
+    save.disabled = true;
+    await editGroup('instructions', name, field.value, undefined, undefined, row);
+    save.disabled = false;
+  };
+  row.append(label, save, cancel);
+  container.appendChild(row);
+  field.focus();
+}
+async function editGroup(action, group, member, kind, source, editor){
   polling = false;
   try{
     const r = await fetch('/api/group', {method:'POST', body: JSON.stringify({action, group, member, kind: kind || 'plugin', source})});
     const d = await r.json();
     if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
+    else if(editor) editor.remove();
   } catch(e){ alert(t().group_update_failed + e); }
   polling = true;
   await tick();
@@ -3752,7 +4173,8 @@ async function tick(){
   // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
   // 새것으로 바뀌어, 펼쳐 둔 "플러그인 또는 스킬 추가" 목록이 몇 초 만에 닫힌다.
   const busy = document.activeElement;
-  if(busy && app.contains(busy) && ['SELECT', 'INPUT', 'TEXTAREA'].includes(busy.tagName)) return;
+  if(app.dataset.tab === activeTab && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
+  app.dataset.tab = activeTab;
   app.innerHTML='';
   for(const p of d.panels){
     if(p.project_dir) currentProjectDir = p.project_dir;
@@ -3768,8 +4190,14 @@ async function tick(){
       newBtn.onclick = () => {
         const name = prompt(t().new_group_name_prompt);
         if(!name) return;
-        const first = (prompt(t().new_group_first_prompt + [...(p.all_plugins||[]), ...(p.all_skills||[])].join('\n')) || '').trim();
-        if(!first) return;
+        if(c.querySelector('textarea')) return;
+        const choice = prompt(t().new_group_first_prompt + [...(p.all_plugins||[]), ...(p.all_skills||[])].join('\n'));
+        if(choice === null) return;
+        const first = choice.trim();
+        if(!first){
+          appendInstructionEditor(c, name.trim(), '');
+          return;
+        }
         const isPlugin = (p.all_plugins||[]).includes(first);
         const files = !isPlugin && (p.skill_choices||{})[first];
         let source;
@@ -3806,13 +4234,32 @@ async function tick(){
           if(g.assigned){
             if(confirm(t().unassign_confirm(g.name, p.project_dir))) assignSet('', apply);
           } else if(confirm(t().assign_confirm(g.name, p.project_dir,
-              plugins.map(m=>m.name).join(', ') || '-', skills.length))){
+              plugins.map(m=>m.name).join(', ') || '-', skills.length, !!g.instructions))){
             assignSet(g.name, apply);
           }
         };
         right.appendChild(apply);
         el.appendChild(left); el.appendChild(right);
         wrap.appendChild(el);
+        const instructionButton = document.createElement('button');
+        instructionButton.className = 'btn';
+        instructionButton.textContent = t().group_edit_instructions;
+        instructionButton.onclick = () => {
+          if(!wrap.querySelector('textarea')) appendInstructionEditor(wrap, g.name, g.instructions);
+        };
+        wrap.appendChild(instructionButton);
+        const status = g.status;
+        if(status && (status.error || ['conflict', 'pending'].includes(status.instructions))){
+          const note = document.createElement('div'); note.className = 'note sub';
+          note.textContent = status.error || (status.instructions === 'pending' ? t().group_instructions_pending : t().group_instructions_conflict);
+          wrap.appendChild(note);
+          if(!status.error && status.instructions === 'pending'){
+            const reapply = document.createElement('button'); reapply.className = 'btn';
+            reapply.textContent = t().group_reapply;
+            reapply.onclick = () => assignSet(g.name, reapply);
+            wrap.appendChild(reapply);
+          }
+        }
 
         for(const m of g.members){
           const mrow = document.createElement('div'); mrow.className='row sub';
@@ -4537,7 +4984,7 @@ def cli_groups():
     """설정해둔 그룹과, 지금 폴더에 무엇이 적용돼 있는지."""
     sets = read_sets()
     if not sets:
-        print("정의된 그룹이 없습니다. 대시보드에서 만들 수 있습니다.")
+        print("정의된 Task Group이 없습니다. 대시보드에서 만들 수 있습니다.")
         return 0
     here = os.path.abspath(os.getcwd())
     assigned = read_json(SETS_FILE, {}).get(here, "")
@@ -4554,7 +5001,7 @@ def cli_apply(group, project_dir):
         print(f"폴더가 없습니다: {project_dir}", file=sys.stderr)
         return 1
     if group and group not in read_sets():
-        print(f"그런 그룹이 없습니다: {group}", file=sys.stderr)
+        print(f"해당 Task Group이 없습니다: {group}", file=sys.stderr)
         print("agent-hud groups 로 목록을 볼 수 있습니다.", file=sys.stderr)
         return 1
     register_project(project_dir)      # 대시보드 목록에도 올려둔다
@@ -4564,7 +5011,80 @@ def cli_apply(group, project_dir):
         return 1
     what = f'"{group}" 적용' if group else "적용 해제"
     print(f"{what} — {project_dir}")
-    print("플러그인 변경은 다음 세션부터 반영됩니다.")
+    print("작업 지침과 플러그인 변경은 새 세션에서 확인하세요.")
+    return 0
+
+
+def _registered_task_project(project):
+    if not os.path.isabs(project) or not local_path(project) or project not in known_projects():
+        raise ValueError("Specify the absolute path of a project registered in Agent HUD.")
+    return project
+
+
+def _task_group_status(project, entry=None):
+    assigned = read_json(SETS_FILE, {}).get(project)
+    saved = read_json(SETS_FILE + ".restore", {}).get(project, {})
+    error = saved.get("error")
+    if entry is None:
+        entry = read_sets().get(assigned, {})
+    instruction_status = "none"
+    if saved.get("instructions") or entry.get("instructions"):
+        try:
+            _, changes = _plan_group_instructions(project, entry, saved.get("instructions", {}))
+            instruction_status = "pending" if changes else "applied"
+        except (OSError, ValueError):
+            instruction_status = "conflict"
+    return {"project": project, "task_group": assigned, "instructions": instruction_status,
+            "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",
+            "error": error}
+
+
+def _mcp_list_task_groups():
+    return {"task_groups": [{"name": name, "plugins": len(e["plugins"]), "skills": len(e["skills"]),
+                             "has_instructions": bool(e.get("instructions"))} for name, e in read_sets().items()]}
+
+
+def _mcp_get_active_task_group(project):
+    with _group_transaction():
+        return _task_group_status(_registered_task_project(project))
+
+
+def _mcp_set_active_task_group(project, task_group):
+    with _group_transaction():
+        project = _registered_task_project(project)
+        if task_group == "":
+            raise ValueError("Use null to deactivate a Task Group.")
+        ok, error = _assign_set("" if task_group is None else task_group, project)
+        result = _task_group_status(project)
+        return {**result, "ok": ok, "error": error or result["error"],
+                "next_session": "Start a new agent session in this project to verify the effective instructions and skills."}
+
+
+def cli_mcp():
+    try:
+        from mcp.server.fastmcp import FastMCP
+    except ImportError:
+        print("Agent HUD MCP requires the optional 'mcp>=1.28,<2' SDK in this Python environment.", file=sys.stderr)
+        return 1
+
+    mcp = FastMCP("Agent HUD", instructions="Read and switch Agent HUD Task Groups for registered projects.")
+
+    @mcp.tool()
+    def list_task_groups() -> dict:
+        """List the Task Groups configured in Agent HUD."""
+        return _mcp_list_task_groups()
+
+    @mcp.tool()
+    def get_active_task_group(project: str) -> dict:
+        """Get the recorded Task Group and status for a registered absolute project path."""
+        return _mcp_get_active_task_group(project)
+
+    @mcp.tool()
+    def set_active_task_group(project: str, task_group: str | None) -> dict:
+        """On user request, change a registered absolute project path's Task Group. Pass null to deactivate it."""
+        return _mcp_set_active_task_group(project, task_group)
+
+    mcp.run(transport="stdio")
     return 0
 
 
@@ -4673,9 +5193,10 @@ def cli_worktrees(args):
 
 USAGE = """agent-hud                      대시보드를 띄웁니다
 agent-hud open                 대시보드를 브라우저로 엽니다 (꺼져 있으면 띄운 뒤 엽니다)
-agent-hud groups               그룹 목록
-agent-hud apply <그룹> [폴더]   그룹을 폴더에 적용 (기본: 현재 폴더)
+agent-hud groups               Task Group 목록
+agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
+agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
 agent-hud worktrees [폴더]      같은 저장소의 worktree와 스킬 파일 상태
 agent-hud worktrees apply [폴더] 저장된 스킬 구성 추가 (세션 시작 전 선택 사항)
 agent-hud tokens setup         스킬 토큰 수를 세는 도구(tiktoken)를 이 도구 폴더 안에 설치
@@ -4686,6 +5207,8 @@ def main():
     if sys.argv[1:2] in (["--version"], ["-V"]):
         print(f"agent-hud {VERSION}")
         sys.exit(0)
+    if sys.argv[1:] == ["mcp"]:
+        sys.exit(cli_mcp())
     if os.environ.get("CLAUDE_HUD_DISABLE") == "1":
         return
     global PROJECT_DIR

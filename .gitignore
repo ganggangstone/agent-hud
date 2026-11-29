@@ -1,6 +1,8 @@
 projects.json
 modes.json
 project-sets.json
+project-sets.json.restore
+project-sets.json.lock
 link-dirs.json
 worktree-skills.json
 worktree-skills.json.lock

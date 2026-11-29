@@ -169,7 +169,7 @@ def main():
         assert not os.path.exists(os.path.join(proj, ".claude/skills", "vid-a")), "해제가 안 됐다"
 
         r = run(["apply", "nope"], home, cwd=proj)
-        assert r.returncode != 0 and "그런 그룹이 없습니다" in r.stderr, (r.returncode, r.stderr)
+        assert r.returncode != 0 and "해당 Task Group이 없습니다" in r.stderr, (r.returncode, r.stderr)
 
         r = run(["apply", "video", os.path.join(tmp, "nodir")], home)
         assert r.returncode != 0 and "폴더가 없습니다" in r.stderr, r.stderr
