@@ -1,6 +1,7 @@
 """에이전트별로 세션 시작 때 읽는 지침과 스킬이 측정·문서와 맞는지 본다.
    python3 tests/test_agent_instructions.py"""
 import importlib.util, json, os, shutil, tempfile
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("hud", os.path.join(ROOT, "server.py"))
@@ -553,6 +554,27 @@ def test_rules_folder_linked_outside_needs_approval():
         assert not any(os.path.realpath(f) == out for f in got), got
         w(os.path.join(hud.HOME, ".claude.json"), json.dumps({"projects": {p: {"hasClaudeMdExternalIncludesApproved": True}}}))
         assert any(os.path.realpath(f) == out for f in hud.session_instructions(p)["Claude Code"])
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_sync_request_targets_only_registered_local_projects():
+    tmp = env()
+    try:
+        project = os.path.join(tmp, "real project")
+        os.makedirs(project)
+        alias = os.path.join(tmp, "registered alias")
+        os.symlink(project, alias)
+        home_alias = os.path.join(tmp, "home alias")
+        os.makedirs(hud.HOME)
+        os.symlink(hud.HOME, home_alias)
+        with patch.object(hud, "known_projects", return_value=[alias, home_alias, "/"]), \
+                patch.object(hud, "_instruction_rows", return_value=([], False)), \
+                patch.object(hud, "session_instructions", return_value={"Claude Code": []}):
+            assert hud.collect_instructions({})["sync_project"] == project
+            assert hud.collect_instructions({"project_dir": alias})["sync_project"] == project
+            for path in (project, home_alias, "/"):
+                assert hud.collect_instructions({"project_dir": path})["sync_project"] is None
     finally:
         shutil.rmtree(tmp)
 

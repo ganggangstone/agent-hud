@@ -251,6 +251,43 @@ assert.strictEqual(activeTab, 'Groups');
     assert result.returncode == 0, result.stderr
 
 
+def check_instruction_sync(js):
+    head = WT_HARNESS.split("__T__")[0]
+    method = re.search(r"function renderInstructionSync.*?\n}\n", js, re.S).group(0)
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    script = head + table + method + """
+const t = () => T.en;
+let selectedProject = '/registered alias';
+const canonical = '/a real project';
+const panel = {project_dir: selectedProject, sync_project: canonical};
+const target = new El('div');
+let copied, displayed;
+const navigator = {clipboard: {writeText: async value => { copied = value; }}};
+const window = {prompt: (label, value) => { displayed = {label, value}; }};
+(async () => {
+  renderInstructionSync(target, {...panel, sync_project: null});
+  assert.strictEqual(target.children.length, 0);
+  renderInstructionSync(target, panel);
+  const control = target.find(e => e.tag === 'button')[0];
+  assert.strictEqual(control.textContent, T.en.instruction_sync_copy);
+  selectedProject = '/a different selection';
+  await control.onclick();
+  assert.strictEqual(copied, undefined);
+  selectedProject = panel.project_dir;
+  await control.onclick();
+  assert(copied.includes(JSON.stringify(canonical)) && !copied.includes(panel.project_dir));
+  assert(copied.includes('wait for my approval') && copied.includes('new session'));
+  assert.strictEqual(control.textContent, T.en.instruction_sync_copied);
+  navigator.clipboard.writeText = async () => { throw new Error('unavailable'); };
+  await control.onclick();
+  assert.deepStrictEqual(displayed, {label: T.en.instruction_sync_copy, value: copied});
+})().catch(e => { console.error(e); process.exitCode = 1; });
+"""
+    assert "renderInstructionSync(c, p);" in js
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -272,6 +309,7 @@ def main():
     check_skill_switch(max(blocks, key=len))
     check_fixed_skill(max(blocks, key=len))
     check_post_json(max(blocks, key=len))
+    check_instruction_sync(max(blocks, key=len))
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")

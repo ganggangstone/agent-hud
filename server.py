@@ -2223,13 +2223,18 @@ def collect_instructions(ctx):
     agents = _list_agents(os.path.join(CLAUDE_DIR, "agents")) + _list_agents(os.path.join(project_dir, ".claude", "agents"))
     for a in agents:
         READABLE_PATHS.add(a["path"])
+    projects = known_projects()
+    sync_project = local_path(project_dir) if project_dir in projects else None
+    if sync_project in ("/", local_path(HOME)):
+        sync_project = None
     return {
         "title": "Instructions & agents (read-only)",
         "files": rows,
         "truncated": truncated,
         "agents": agents,
         "project_dir": project_dir,
-        "known_projects": known_projects(),
+        "known_projects": projects,
+        "sync_project": sync_project,
     }
 
 
@@ -3339,6 +3344,10 @@ const T = {
     hl_instr: n => `${n} instruction file${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'tokens not counted',
     title_groups: 'Task Groups', title_instructions: 'Agent instructions', title_skills: 'Plugins & skills',
+    instruction_sync_copy: 'Copy Codex and Claude Code setup request',
+    instruction_sync_intro: 'Paste the request into an agent chat to review how this project can share instructions and skills.',
+    instruction_sync_copied: 'Copied',
+    instruction_sync_prompt: project => `For this project (absolute path ${project}), inspect the instructions and skill sources Codex and Claude Code actually load. Propose sharing common instructions and linking selected skill originals through Agent HUD. Preserve existing files and global settings. Flag instruction overrides, exclusions, and same-name skills with different sources. Show the proposed changes and wait for my approval before editing. After applying, verify the instructions and skills in a new session of each agent.`,
   guide_rows: [
     ['ALWAYS', 'The AI reads the name and description every session. Costs tokens each time.'],
     ['ONLY WHEN YOU TYPE /name', 'The AI does not know it exists until you type /name. Saves those tokens. (.claude/settings.local.json → skillOverrides: "user-invocable-only", same as disable-model-invocation: true in the skill, without editing it)'],
@@ -3511,6 +3520,10 @@ const T = {
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 안 셈',
     title_groups: 'Task Group', title_instructions: '에이전트 지침', title_skills: '플러그인 & 스킬',
+    instruction_sync_copy: 'Codex·Claude Code 공유 설정 요청 복사',
+    instruction_sync_intro: '요청을 에이전트 대화에 붙여 넣으면 이 프로젝트의 지침과 스킬을 공유할 방법을 검토할 수 있습니다.',
+    instruction_sync_copied: '복사됨',
+    instruction_sync_prompt: project => `프로젝트 절대 경로 ${project}에서 Codex와 Claude Code가 실제로 읽는 지침과 스킬 원본을 확인해줘. 공통 지침을 공유하고 Agent HUD로 선택한 스킬 원본을 연결하는 방법을 제안해줘. 기존 파일과 전역 설정을 보존하고 지침 우선순위, 제외 설정, 이름은 같지만 원본이 다른 스킬을 알려줘. 변경안을 먼저 보여주고 내가 확인한 뒤에만 파일을 바꿔줘. 적용 후 두 에이전트의 새 세션에서 실제로 읽는 지침과 스킬을 확인해줘.`,
   guide_rows: [
     ['항상', '세션마다 AI가 이름과 설명을 읽습니다. 그때마다 토큰이 듭니다.'],
     ['/이름 칠 때만 사용', '/이름 을 치기 전까지 AI는 이 스킬을 모릅니다. 그 토큰이 절약됩니다. (.claude/settings.local.json → skillOverrides: "user-invocable-only". 스킬 파일의 disable-model-invocation: true와 같은 효과, 파일은 안 건드림)'],
@@ -4330,6 +4343,27 @@ function renderWorktrees(container, w, project){
   container.appendChild(wrap);
 }
 
+function renderInstructionSync(container, panel){
+  if(!panel.sync_project || (selectedProject && selectedProject !== panel.project_dir)) return;
+  const guide = document.createElement('div'); guide.className = 'guide';
+  const button = document.createElement('button'); button.className = 'btn';
+  button.textContent = t().instruction_sync_copy;
+  button.onclick = async () => {
+    if(selectedProject && selectedProject !== panel.project_dir) return;
+    const request = t().instruction_sync_prompt(JSON.stringify(panel.sync_project));
+    try {
+      await navigator.clipboard.writeText(request);
+      button.textContent = t().instruction_sync_copied;
+    } catch(e) {
+      window.prompt(t().instruction_sync_copy, request);
+    }
+  };
+  guide.appendChild(button);
+  const note = document.createElement('div'); note.textContent = t().instruction_sync_intro;
+  guide.appendChild(note);
+  container.appendChild(guide);
+}
+
 async function tick(){
   if(!polling) return;
   const r = await fetch(stateUrl()); const d = await r.json();
@@ -4538,6 +4572,7 @@ async function tick(){
       }
 
     } else if(p.files){
+      renderInstructionSync(c, p);
       // 같은 내용을 읽는 파일은 원본 아래에 들여 쓴다. 들여쓰기가 "이 파일은 저 파일을 읽는다"를
       // 말하므로 문장 뱃지는 없고, 파일 안에 실제로 적힌 `@경로`나 링크 화살표만 그대로 보여 준다.
       const byPath = new Map(p.files.map(f => [f.path, f]));
