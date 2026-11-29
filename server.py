@@ -3161,12 +3161,10 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .seg{display:inline-flex;height:28px;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:12px;font-weight:600}
 #h1sub{grid-column:1/-1;display:block;font-size:13px;line-height:1.5;color:var(--dim)}
 .hl-title{margin-bottom:4px}
-.hl-row{display:grid;grid-template-columns:110px 90px 90px auto;gap:0 14px;font-variant-numeric:tabular-nums}
+.hl-row{display:grid;grid-template-columns:minmax(75px,9em) minmax(65px,7em) minmax(40px,5em) minmax(55px,1fr);
+  gap:0 8px;font-variant-numeric:tabular-nums}
 .hl-agent{color:var(--text);font-weight:600}
 .hl-tok{color:var(--text);font-weight:700}
-.rule-note{border-left:2px solid var(--border);padding:2px 0 2px 10px;margin-bottom:14px;
-  color:var(--dim);font-size:12px;line-height:1.6}
-.rule-note b{color:var(--text);font-weight:600}
 #h1sub:lang(ko){font-family:inherit}
 #h1sub b{color:var(--text);font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));grid-auto-flow:dense;gap:12px}
@@ -3181,7 +3179,7 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .sec-head{border-bottom:0;padding:10px 0 4px;gap:10px;align-items:flex-start}
 .sec-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1}
 .sec-name{overflow-wrap:anywhere;min-width:0}
-.sec-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+.sec-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;max-width:100%}
 .sec-meta{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;
   flex-wrap:wrap;padding:0 0 10px;border-bottom:1px solid var(--border)}
 .badges{display:flex;align-items:center;gap:5px 7px;flex-wrap:wrap;min-width:0}
@@ -3210,14 +3208,14 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .sw-on{background:var(--on-tint);color:var(--on);border:1px solid color-mix(in srgb,var(--on) 35%,transparent)}
 .sw-off{background:var(--off-tint);color:var(--off);border:1px solid var(--border)}
 .sw-manual{background:transparent;color:var(--dim);border:1px dashed var(--dim)}
-.guide{margin:0 0 18px;padding:0 2px;font-size:11px;line-height:1.5;color:var(--dim);opacity:.85}
+.panel-actions,.link-options{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 12px}
+.link-options .share{margin-left:0}
+.link-options{font-size:12px;color:var(--dim)}
+.toolbar-end{margin-left:auto}
+.section-label{margin:12px 0 6px;font-size:12px}
+.missing-files{margin:6px 0;color:var(--dim);font-size:12px}
 .loadline.loadline-off{background:transparent;border-color:transparent;padding-left:0;padding-right:0}
 .loadline-off .note{margin-top:2px}
-.guide-row{display:flex;gap:8px;align-items:baseline;margin-top:3px}
-.guide-row b{flex:0 0 auto;font-weight:600;color:var(--dim)}
-.guide-row b::after{content:' ·'}
-.help{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--border);color:var(--dim);font-size:10px;font-weight:700;cursor:pointer;margin-left:4px;flex-shrink:0}
-.help:hover{color:var(--text);border-color:var(--accent)}
 .help-box{margin:2px 0 8px;font-size:11.5px}
 .note{color:var(--dim);font-size:12px;margin-top:6px;line-height:1.65;text-wrap:pretty}
 .clickable{cursor:pointer}
@@ -3247,7 +3245,7 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 .comp:hover{color:var(--text);border-bottom-color:var(--dim)}
 .tooltag{border:1px solid var(--border);color:var(--dim);padding:1px 7px;border-radius:999px;font-size:11px;white-space:nowrap;margin-left:8px}
 .tag{font-size:11px;color:var(--dim);font-family:ui-monospace,"SF Mono",Menlo,monospace;white-space:nowrap;font-variant-numeric:tabular-nums}
-.tag.danger{cursor:pointer}
+.tag.danger{cursor:pointer;background:transparent;border:0;padding:4px 6px}
 .tag.danger:hover{color:#f04452}
 .mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
 .card-action{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;white-space:nowrap}
@@ -3303,7 +3301,6 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 <div class="note" id="updateBanner" style="margin-bottom:12px;display:none"></div>
 <div class="note" id="oldServiceBanner" style="margin-bottom:12px;display:none"></div>
 <div id="tabs" style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px"></div>
-<div id="applyBanner" class="rule-note"></div>
 <div class="grid" id="app"></div>
 <div style="max-width:920px;margin-top:16px"><a id="fbLink" class="card-action" href="#" target="_blank" rel="noopener"></a></div>
 <div id="ts"><span id="tsText"></span><select id="period" title=""></select></div>
@@ -3312,88 +3309,81 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 <script>
 const T = {
   en: {
-  wt_title: 'Other checkouts of this repository (worktrees)',
-  wt_intro: 'A worktree is the same repository checked out into another folder, usually for working on a second branch at the same time. Skills added here do not carry over by themselves. Pick the skills to share; plugins, hooks, agents and settings are left alone, and existing folders and links are kept.',
-  wt_root_only: 'Select the repository checkout root to apply skills. Subfolder configurations stay local to that folder.',
-  wt_query_failed: 'Could not read the Git worktree list.',
-  wt_skills: 'Skills to share', wt_targets: 'Choose worktrees',
+  wt_title: 'Worktrees',
+
+  wt_root_only: 'Select a checkout root to apply.',
+  wt_query_failed: 'Worktree list unavailable.',
+  wt_skills: 'Skills to share', wt_targets: 'Saved worktree setup',
   wt_preview: 'Preview', wt_apply: 'Add missing skills',
-  wt_auto_on: 'Save and enable for new worktrees', wt_auto_off: 'Disable automatic application',
-  wt_auto_active: 'Automatic application is enabled. Saving a new default affects future worktrees only.',
-  wt_auto_inactive: 'Automatic application is off. Existing skills remain when you disable it.',
-  wt_poll: n => `While HUD is running, new worktrees are checked every ${n} seconds. The first session may start before application finishes.`,
-  wt_session: 'These are file states, not a live session skill list. Codex detects skill changes; confirm with /skills. Claude may need /reload-skills if this directory did not exist at session start.',
-  wt_claude: 'Creating .claude/skills can stop newer Claude Code from reading the main checkout’s skills. Choose .agents/skills only if you want to share with Codex alone.',
+  wt_auto_on: 'Auto-apply to new worktrees', wt_auto_off: 'Turn off auto-apply',
+
+
+
   wt_confirm: 'Add only missing skills at the paths in this preview? Conflicts and existing files are kept. The target is checked again before writing.',
+  wt_claude_impact: 'Creating .claude/skills can change which skills Claude Code reads from a worktree.',
   wt_auto_confirm: 'Save this selection as the repository default for future worktrees? Existing worktrees are unchanged. No skills are deleted.',
   wt_override_confirm: 'Save this worktree’s automatic application choice? A custom choice uses the skills and directories selected above. Existing skills are kept.',
   wt_inherit: 'Repository default', wt_exclude: 'Exclude from automatic application', wt_custom: 'Use selection above',
-  wt_mode_inherit: 'Default', wt_mode_exclude: 'Excluded', wt_mode_custom: 'Custom',
   wt_saved: 'Saved', wt_unavailable: 'Unavailable or unchecked', wt_detached: 'detached HEAD',
-  wt_preview_needed: 'Select skills and worktrees, then preview the result.',
+  wt_preview_needed: 'Preview required',
   wt_created: 'Added', wt_linked: 'Connected', wt_original: 'Source folder',
   wt_missing: 'Missing', wt_broken: 'Broken link', wt_conflict: 'Different source',
   wt_occupied: 'Existing file or folder', wt_blocked: 'Linked or inaccessible directory',
   wt_source_missing: 'Source unavailable', wt_choose: 'Choose at least one skill, directory and worktree.',
   wt_applied_at: at => `Last automatic application: ${new Date(at*1000).toLocaleString()}`,
-  wt_state_note: 'Worktree status below reflects the saved configuration. Changing checkboxes only affects the preview.',
+
   wt_detail: 'Details', wt_skill_col: 'Skill', wt_source_detail: 'Source path',
-    banner: 'The Always / Only when you type /name / Excluded switches apply from the <b>next session</b> the agent starts. Task Groups and the project list change right away.',
-    headline_title: 'Read at the start of every session in this folder, and sent again with every message:',
-    headline_none: 'Nothing is read at session start in this folder.',
-    hl_instr: n => `${n} instruction file${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
-    hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'tokens not counted',
+
+    headline_title: 'Session startup',
+    headline_none: 'No startup context',
+    hl_instr: n => `${n} instruction${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
+    hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
     title_groups: 'Task Groups', title_instructions: 'Agent instructions', title_skills: 'Plugins & skills',
     instruction_sync_copy: 'Copy Codex and Claude Code setup request',
-    instruction_sync_intro: 'Paste the request into an agent chat to review how this project can share instructions and skills.',
+
     instruction_sync_copied: 'Copied',
     instruction_sync_prompt: project => `For this project (absolute path ${project}), inspect the instructions and skill sources Codex and Claude Code actually load. Propose sharing common instructions and linking selected skill originals through Agent HUD. Preserve existing files and global settings. Flag instruction overrides, exclusions, and same-name skills with different sources. Show the proposed changes and wait for my approval before editing. After applying, verify the instructions and skills in a new session of each agent.`,
-  guide_rows: [
-    ['ALWAYS', 'The AI reads the name and description every session. Costs tokens each time.'],
-    ['ONLY WHEN YOU TYPE /name', 'The AI does not know it exists until you type /name. Saves those tokens. (.claude/settings.local.json → skillOverrides: "user-invocable-only", same as disable-model-invocation: true in the skill, without editing it)'],
-    ['EXCLUDED', 'The AI cannot use it in this project. (skillOverrides: "off")'],
-  ],
   badge_on_tip: a => `${a} can use this skill in this project`,
-  badge_off_tip: a => `${a} cannot find this skill in this project. Use "let other agents use it" to add it`,
-  no_skills: 'No skills found in any known folder.',
+  badge_off_tip: a => `Unavailable in ${a}`,
+  no_skills: 'No skills found',
   link_failed: 'Could not share that skill: ',
-  loose_skills: 'Skills installed without a plugin',
-    set_apply: 'Apply to this project', set_applied: 'Applied to this project',
-    assign_confirm: (g, p, pl, sk, instructions) => `Apply "${g}" to this project?\n${p}\n\nALWAYS: ${pl}\n${sk} skill${sk===1?'':'s'} linked in${instructions ? '\nTask instructions applied' : ''}\nEverything else: EXCLUDED (in this project only)`,
-    unassign_confirm: (g, p) => `Stop applying "${g}" here?\n${p}\n\nTask instructions and group-owned skill links are removed. Plugins and ALWAYS / EXCLUDED go back to what they were before. Values you changed yourself afterwards stay.`,
+  loose_skills: 'Standalone skills',
+    set_apply: 'Apply', set_applied: 'Applied', set_clear: 'Clear',
+    assign_confirm: (g, p, pl, sk, instructions) => `Apply "${g}" to this project?\n${p}\n\nALWAYS: ${pl}\n${sk} skill${sk===1?'':'s'} linked in${instructions ? '\nTask instructions applied' : ''}\nEverything else: EXCLUDED (in this project only)\nCheck in a new session.`,
+    unassign_confirm: (g, p) => `Stop applying "${g}" here?\n${p}\n\nTask instructions and group-owned skill links are removed. Plugins and ALWAYS / EXCLUDED go back to what they were before. Values you changed yourself afterwards stay. Check in a new session.`,
     kind_plugin: 'plugin', kind_skill: 'skill',
     add_member_ph: '+ add a plugin or skill…',
     member_plugin_tip: 'ALWAYS in this project',
     member_skill_tip: 'Linked into this project',
     assign_failed: 'There was a problem applying that Task Group: ',
-    on: 'ALWAYS', off: 'EXCLUDED', manual: 'ONLY WHEN YOU TYPE /name', name_only: 'NAME ONLY',
-    remove: 'remove ✕', remove_tip: (m,g) => `take ${m} out of "${g}"`,
+    on: 'ALWAYS', off: 'EXCLUDED', manual: 'Type /name', name_only: 'NAME ONLY',
+    remove: '×', remove_tip: (m,g) => `take ${m} out of "${g}"`,
     remove_confirm: (m,g) => `Remove ${m} from Task Group "${g}"?`,
-    groups_guide: 'Apply a Task Group to switch its skills, plugins and optional instructions together. Claude Code also excludes other skills and plugins in the selected project.',
-    group_still_visible: 'Not in this Task Group, but these agents still read them:',
+
+    group_still_visible: 'Still available',
     group_more: n => `+${n} more`,
-    group_codex_note: 'This command hides every skill outside the Task Group, including Codex plugins and built-ins, for that run only. Plain codex still reads them.',
+
     fixed_codex: 'Codex global',
-    fixed_codex_tip: 'Codex plugin skills use global settings. To hide them for one run, apply a Task Group and copy its Codex command.',
-    group_codex_copy: 'Copy Codex command',
+    fixed_codex_tip: 'Global skill. Use the Task Group launch command.',
+    group_codex_copy: 'Copy Codex launch command',
     group_codex_copied: 'Copied',
-    new_group: '+ create a new Task Group', new_group_tip: 'e.g. one for coding, one for video',
+    new_group: '+ New Task Group', new_group_tip: 'e.g. one for coding, one for video',
     new_group_name_prompt: 'Name for the new Task Group (e.g. "dev", "video"):',
     new_group_first_prompt: 'Enter the first plugin or skill, or leave blank to start with instructions.\n',
-    group_edit_instructions: 'Edit task instructions',
+    group_edit_instructions: 'Instructions',
     group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
     group_save_instructions: 'Save instructions',
-    group_snapshot: 'Save current switches as a Task Group',
+    group_snapshot: 'Save as Task Group',
     group_cancel_instructions: 'Cancel',
-    group_instructions_pending: 'Saved instructions will apply the next time you apply this Task Group.',
-    group_instructions_conflict: 'Check the project instruction files before applying this Task Group again.',
+    group_instructions_pending: 'Unapplied instructions',
+    group_instructions_conflict: 'Instruction file conflict',
     group_reapply: 'Apply again',
     group_repo_apply: n => `Apply to ${n} repository worktrees`,
     group_repo_clear: n => `Clear in ${n} repository worktrees`,
-    group_repo_confirm: (action, name) => `${action}?\n${name}`,
+    group_repo_confirm: (action, name) => `${action}?\n${name}\nCheck in a new session.`,
     group_repo_done: n => `Updated ${n} repository worktrees.`,
     new_group_file_prompt: 'Skills with this name differ in content. Enter the number of the file to use:\n',
-    no_groups: 'Create a Task Group to use work-specific skills, plugins and instructions together.',
+    no_groups: 'No Task Groups',
   not_found: 'not found',
   import_unconfirmed: 'not confirmed',
   import_unconfirmed_tip: 'This import points outside the project. Claude Code reads it only after you approve external imports, so it is not in the totals.',
@@ -3413,13 +3403,13 @@ const T = {
   claude_connect_group: g => `Claude Code was found. Apply Task Group "${g}" again to set it up for Claude Code as well.`,
   claude_connect_yes: 'Connect to Claude Code', claude_connect_no: 'Keep as is',
   claude_connect_no_tip: 'Keeps .agents/skills only for this project. You can change it with the checkboxes above.',
-  link_dirs_label: 'Share and Task Group skills through:',
-  link_dirs_tip: 'Sharing and Task Groups create links only in the folders checked here. Unchecking keeps existing links. With .claude/skills unchecked, Task Groups do not write Claude Code settings either.',
-  link_dirs_auto_off: 'Claude Code was not found on this computer, so .claude/skills is off for this project. Check it if you or a teammate use Claude Code here.',
-  share_short: 'let other agents use it',
-  help_tip: 'How this works',
-  share_done: 'every agent can use it',
-  share_all_tip: 'When checked, a symlink to this skill is placed in the folders Codex, Cursor, Copilot and Antigravity look in inside this project (.agents/skills and others). No copy is made, the original stays put, and unchecking removes only the links. Claude Code reads it only while the plugin is on.',
+  link_dirs_label: 'Skill links',
+  link_dirs_tip: 'Checked folders get links. Unchecking keeps existing links.',
+
+  share_short: 'Share',
+
+  share_done: 'Shared',
+
   partly: a => `${a} can use only some of the skills in this plugin`,
   add_project: '+ add a folder', add_project_tip: 'Any folder. It does not have to be a git repository',
   add_project_prompt: 'Full path of the folder to add:',
@@ -3433,18 +3423,17 @@ const T = {
   forget_confirm: p => `Remove this folder from the list?\n\n${p}\n\nThe folder and its settings stay as they are. It comes back when you run an agent session there.`,
   install_app: 'Install app',
   install_manual: 'This browser can’t install it automatically.<br><b>Chrome, Edge:</b> the install icon in the address bar.<br><b>Safari (macOS Sonoma+):</b> File → Add to Dock.',
-  tok_head: (enc, total, n) => `About ${total.toLocaleString()} tokens of skill names and descriptions go into every session (${n} skills found, counted with ${enc})`,
-  tok_head_part: (enc, total, m, n) => `About ${total.toLocaleString()} tokens from ${m} of the ${n} skills found (counted with ${enc}); the rest could not be counted, so this is less than the real total`,
-  tok_head_none: n => `${n} skills found, but none of them could be counted`,
-  tok_unmeasured: n => `${n} not counted: the name or description is missing, or the file could not be read`,
-  tok_off: n => `${n} skills found · token counting is not set up yet`,
+  tok_head: (enc, total, n) => `${n} skills · ≈${total.toLocaleString()} tokens`,
+  tok_head_part: (enc, total, m, n) => `${m}/${n} skills counted · ≈${total.toLocaleString()} tokens`,
+  tok_head_none: n => `0/${n} skills counted`,
+
   tok_hint: {
-    setup: 'Token counting is not set up yet. Run this once in a terminal:',
-    import: 'The token counter is incomplete. Run setup again:',
-    cache: 'The tokenizer vocabulary is not downloaded yet. Run setup:',
-    download: 'The tokenizer vocabulary could not be downloaded. Check your network and run setup again:',
-    error: 'Counting did not finish this time and will retry shortly. To reinstall the counter, use this command:'},
-  tok_tip: 'An estimate of how much of the AI\'s memory the skill list takes at the start of a session. Only each skill\'s name and description are counted, not its contents, using the o200k_base tokenizer on this computer. It is not a bill or a provider\'s own number.',
+    setup: 'Set up token counting',
+    import: 'Token counter incomplete',
+    cache: 'Tokenizer vocabulary missing',
+    download: 'Tokenizer download failed',
+    error: 'Token counting failed'},
+  tok_tip: 'Estimated startup tokens for skill names and descriptions.',
   tok_skill: n => `${n.toLocaleString()} tok`,
   tok_skill_na: 'tok n/a', tok_skill_na_tip: 'This skill\'s name or description is missing or could not be read, so it is not counted.',
   spec_issue: 'format',
@@ -3458,8 +3447,9 @@ const T = {
     desc_missing: () => 'description is missing',
     desc_long: i => `description is ${i.len} characters (limit 1024)`,
   },
-  scan_truncated: 'This project is large, so the scan stopped early. Some instruction files further down may be missing.',
-  scope_global: 'This computer (every project)', scope_project: 'This project',
+  scan_truncated: 'Partial file scan',
+  scope_global: 'Global', scope_project: 'Project',
+  missing_files: n => `${n} missing`,
   agents_head: 'Subagents',
     no_subagents: 'No subagents',
     loading: 'loading…', error: 'error: ',
@@ -3481,95 +3471,88 @@ const T = {
     period_tip: 'How often this page re-reads the files',
     switching: 'switching…',
     update_available: (v, latest, repo) => `↑ A new version is out: v${latest} (you're on v${v}) · <a href="https://github.com/${repo}/releases/latest" target="_blank" rel="noopener">what's new</a>`,
-    update_now: 'Update now', update_running: 'Updating… this can take a few minutes; token counting is set up at the same time if it is missing. The page reloads when it is done.',
+    update_now: 'Update now', update_running: 'Updating…',
     update_failed: e => `Could not update: ${e}. You can also ask your AI agent: copy the sentence below.`,
-    update_copy: 'Copy a request for your AI agent', update_copied: 'Copied. Paste it into Claude Code or whichever agent you use.',
+    update_copy: 'Copy a request for your AI agent', update_copied: 'Copied',
     update_prompt: (latest, repo) => `Update agent-hud to v${latest}. Follow the "Updating" steps in https://github.com/${repo}#updating`,
     feedback_open: 'send feedback ↗',
   },
   ko: {
-  wt_title: '같은 저장소를 받아 둔 다른 폴더 (worktree)',
-  wt_intro: 'worktree는 같은 저장소를 다른 브랜치로 동시에 작업하려고 다른 폴더에 한 번 더 받아 둔 것입니다. 이 폴더에 넣은 스킬은 그쪽으로 저절로 따라가지 않습니다. 공유할 스킬만 고르면 되고, 플러그인·훅·에이전트·설정은 건드리지 않으며 기존 폴더와 링크는 그대로 둡니다.',
-  wt_root_only: '스킬을 적용하려면 저장소의 worktree 루트를 선택하세요. 하위 폴더의 구성은 그 폴더에만 적용됩니다.',
-  wt_query_failed: 'Git worktree 목록을 읽지 못했습니다.',
-  wt_skills: '공유할 스킬', wt_targets: 'worktree 선택',
+  wt_title: '워크트리',
+
+  wt_root_only: '적용하려면 체크아웃 루트를 선택하세요.',
+  wt_query_failed: '워크트리 목록을 읽지 못했습니다.',
+  wt_skills: '공유할 스킬', wt_targets: '저장된 워크트리 구성',
   wt_preview: '미리보기', wt_apply: '없는 스킬 추가',
-  wt_auto_on: '저장하고 새 worktree에 자동 적용', wt_auto_off: '자동 적용 끄기',
-  wt_auto_active: '자동 적용이 켜져 있습니다. 새 기본 구성을 저장하면 이후에 만든 worktree부터 적용됩니다.',
-  wt_auto_inactive: '자동 적용이 꺼져 있습니다. 꺼도 기존 스킬은 유지됩니다.',
-  wt_poll: n => `HUD 실행 중에는 ${n}초마다 새 worktree를 확인합니다. 첫 세션이 스킬 적용보다 먼저 시작될 수 있습니다.`,
-  wt_session: '파일 상태를 표시합니다. 실행 중인 세션의 스킬 목록은 /skills에서 확인하세요. Codex는 변경을 감지하며, Claude는 세션 시작 때 없던 디렉터리라면 /reload-skills가 필요할 수 있습니다.',
-  wt_claude: '.claude/skills를 만들면 최신 Claude Code가 원본 checkout에서 대신 읽던 스킬이 빠질 수 있습니다. Codex에만 공유하려면 .agents/skills만 선택하세요.',
+  wt_auto_on: '새 워크트리에 자동 적용', wt_auto_off: '자동 적용 끄기',
+
+
+
   wt_confirm: '미리보기에 나온 경로에 없는 스킬만 추가할까요? 기존 파일·링크와 충돌 항목은 유지하고, 쓰기 전에 대상 상태를 다시 확인합니다.',
+  wt_claude_impact: '.claude/skills 폴더를 만들면 Claude Code가 워크트리에서 읽는 스킬이 달라질 수 있습니다.',
   wt_auto_confirm: '선택한 구성을 저장소의 새 worktree에 자동 적용할까요? 이미 있는 worktree는 바꾸지 않으며 스킬을 삭제하지 않습니다.',
   wt_override_confirm: '이 worktree의 자동 적용 방식을 저장할까요? 별도 구성은 위에서 선택한 스킬과 디렉터리를 사용합니다. 기존 스킬은 유지됩니다.',
   wt_inherit: '저장소 기본 구성', wt_exclude: '자동 적용 제외', wt_custom: '위 선택으로 별도 구성',
-  wt_mode_inherit: '기본 구성', wt_mode_exclude: '제외', wt_mode_custom: '별도 구성',
   wt_saved: '저장했습니다', wt_unavailable: '사용 불가 또는 미확인', wt_detached: 'detached HEAD',
-  wt_preview_needed: '스킬과 worktree를 선택하고 미리보기로 결과를 확인하세요.',
+  wt_preview_needed: '미리보기 필요',
   wt_created: '추가됨', wt_linked: '연결됨', wt_original: '원본 폴더',
   wt_missing: '없음', wt_broken: '끊어진 링크', wt_conflict: '다른 원본',
   wt_occupied: '기존 파일·폴더', wt_blocked: '링크 또는 접근 불가 디렉터리',
   wt_source_missing: '원본 사용 불가', wt_choose: '스킬·디렉터리·worktree를 하나 이상 선택하세요.',
   wt_applied_at: at => `마지막 자동 적용: ${new Date(at*1000).toLocaleString()}`,
-  wt_state_note: '아래 worktree 상태는 저장된 구성 기준입니다. 체크를 바꾸면 미리보기에만 반영됩니다.',
+
   wt_detail: '상세', wt_skill_col: '스킬', wt_source_detail: '원본 경로',
-    banner: '항상 / 이름 칠 때만 / 제외 스위치는 에이전트를 <b>다음에 새로 열 때부터</b> 적용됩니다. Task Group 만들기와 프로젝트 등록은 바로 반영됩니다.',
-    headline_title: '이 폴더에서 세션마다 처음에 읽히고, 메시지를 보낼 때마다 다시 함께 가는 양:',
-    headline_none: '이 폴더에서 세션 시작 때 읽히는 것이 없습니다.',
+
+    headline_title: '세션 시작',
+    headline_none: '시작 지침·스킬 없음',
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
-    hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 안 셈',
+    hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
     title_groups: 'Task Group', title_instructions: '에이전트 지침', title_skills: '플러그인 & 스킬',
     instruction_sync_copy: 'Codex·Claude Code 공유 설정 요청 복사',
-    instruction_sync_intro: '요청을 에이전트 대화에 붙여 넣으면 이 프로젝트의 지침과 스킬을 공유할 방법을 검토할 수 있습니다.',
+
     instruction_sync_copied: '복사됨',
     instruction_sync_prompt: project => `프로젝트 절대 경로 ${project}에서 Codex와 Claude Code가 실제로 읽는 지침과 스킬 원본을 확인해줘. 공통 지침을 공유하고 Agent HUD로 선택한 스킬 원본을 연결하는 방법을 제안해줘. 기존 파일과 전역 설정을 보존하고 지침 우선순위, 제외 설정, 이름은 같지만 원본이 다른 스킬을 알려줘. 변경안을 먼저 보여주고 내가 확인한 뒤에만 파일을 바꿔줘. 적용 후 두 에이전트의 새 세션에서 실제로 읽는 지침과 스킬을 확인해줘.`,
-  guide_rows: [
-    ['항상', '세션마다 AI가 이름과 설명을 읽습니다. 그때마다 토큰이 듭니다.'],
-    ['/이름 칠 때만 사용', '/이름 을 치기 전까지 AI는 이 스킬을 모릅니다. 그 토큰이 절약됩니다. (.claude/settings.local.json → skillOverrides: "user-invocable-only". 스킬 파일의 disable-model-invocation: true와 같은 효과, 파일은 안 건드림)'],
-    ['제외', '이 프로젝트에서 AI가 못 씁니다. (skillOverrides: "off")'],
-  ],
   badge_on_tip: a => `${a}가 이 프로젝트에서 이 스킬을 쓸 수 있습니다`,
-  badge_off_tip: a => `${a}는 이 프로젝트에서 이 스킬을 못 찾습니다. "다른 에이전트도 쓰게"를 누르면 생깁니다`,
-  no_skills: '어느 폴더에서도 스킬을 못 찾았습니다.',
+  badge_off_tip: a => `${a}에서 사용 불가`,
+  no_skills: '스킬 없음',
   link_failed: '스킬을 넣지 못했습니다: ',
-  loose_skills: '플러그인 없이 설치한 스킬',
-    set_apply: '이 프로젝트에 적용', set_applied: '이 프로젝트에 적용됨',
-    assign_confirm: (g, p, pl, sk, instructions) => `"${g}"를 이 프로젝트에 적용할까요?\n${p}\n\n항상: ${pl}\n스킬 ${sk}개 연결${instructions ? '\n작업 지침 적용' : ''}\n그 밖의 플러그인과 스킬: 제외 (이 프로젝트에서만)`,
-    unassign_confirm: (g, p) => `"${g}" 적용을 풀까요?\n${p}\n\n작업 지침과 스킬 링크를 정리합니다. 플러그인과 항상·제외 상태를 적용 전으로 되돌립니다. 적용 뒤 직접 바꾼 값은 그대로입니다.`,
+  loose_skills: '개별 스킬',
+    set_apply: '적용', set_applied: '적용 중', set_clear: '해제',
+    assign_confirm: (g, p, pl, sk, instructions) => `"${g}"를 이 프로젝트에 적용할까요?\n${p}\n\n항상: ${pl}\n스킬 ${sk}개 연결${instructions ? '\n작업 지침 적용' : ''}\n그 밖의 플러그인과 스킬: 제외 (이 프로젝트에서만)\n새 세션에서 확인하세요.`,
+    unassign_confirm: (g, p) => `"${g}" 적용을 풀까요?\n${p}\n\n작업 지침과 스킬 링크를 정리합니다. 플러그인과 항상·제외 상태를 적용 전으로 되돌립니다. 적용 뒤 직접 바꾼 값은 그대로입니다. 새 세션에서 확인하세요.`,
     kind_plugin: '플러그인', kind_skill: '스킬',
     add_member_ph: '+ 플러그인 또는 스킬 추가…',
     member_plugin_tip: '이 프로젝트에서 항상',
     member_skill_tip: '이 프로젝트에 걸려 있음',
     assign_failed: 'Task Group을 적용하는 중 문제가 생겼습니다: ',
-    on: '항상', off: '제외', manual: '/이름 칠 때만 사용', name_only: '이름만',
-    remove: '빼기 ✕', remove_tip: (m,g) => `"${g}" 그룹에서 ${m} 빼기`,
+    on: '항상', off: '제외', manual: '/이름으로 호출', name_only: '이름만',
+    remove: '×', remove_tip: (m,g) => `"${g}" 그룹에서 ${m} 빼기`,
     remove_confirm: (m,g) => `"${g}" Task Group에서 ${m} 뺄까요?`,
-    groups_guide: 'Task Group을 적용하면 스킬, 플러그인, 작업 지침을 함께 바꿉니다. 선택한 프로젝트의 Claude Code에서는 그 밖의 스킬과 플러그인이 제외됩니다.',
-    group_still_visible: 'Task Group에 없지만 이 에이전트들은 계속 읽습니다:',
+
+    group_still_visible: '계속 읽는 스킬',
     group_more: n => `외 ${n}개`,
-    group_codex_note: '이 명령으로 실행하면 그 실행에서만 Codex가 Task Group 밖 스킬(Codex 플러그인과 내장 스킬 포함)을 읽지 않습니다. 그냥 codex를 실행하면 다시 읽습니다.',
+
     fixed_codex: 'Codex 전역',
-    fixed_codex_tip: 'Codex 플러그인 스킬은 전역 설정을 따릅니다. 한 세션에서 숨기려면 Task Group을 적용하고 Codex 실행 명령을 복사하세요.',
-    group_codex_copy: 'Codex 명령 복사',
+    fixed_codex_tip: '전역 스킬. Task Group 실행 명령을 사용하세요.',
+    group_codex_copy: 'Codex 실행 명령 복사',
     group_codex_copied: '복사됨',
-    new_group: '+ 새 Task Group 만들기', new_group_tip: '예: 개발용, 영상제작용',
+    new_group: '+ Task Group 만들기', new_group_tip: '예: 개발용, 영상제작용',
     new_group_name_prompt: '새 Task Group 이름 (예: "개발", "영상제작"):',
     new_group_first_prompt: '첫 플러그인이나 스킬을 입력하세요. 지침부터 넣으려면 비워 두세요.\n',
-    group_edit_instructions: '작업 지침 편집',
+    group_edit_instructions: '지침 편집',
     group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
     group_save_instructions: '지침 저장',
-    group_snapshot: '지금 스위치를 Task Group으로 저장',
+    group_snapshot: 'Task Group으로 저장',
     group_cancel_instructions: '취소',
-    group_instructions_pending: '이 Task Group을 다시 적용하면 저장한 지침이 반영됩니다.',
-    group_instructions_conflict: 'Task Group을 다시 적용하기 전에 프로젝트 지침 파일을 확인하세요.',
+    group_instructions_pending: '지침 적용 대기',
+    group_instructions_conflict: '지침 파일 충돌',
     group_reapply: '다시 적용',
     group_repo_apply: n => `이 저장소의 워크트리 ${n}곳에 적용`,
     group_repo_clear: n => `이 저장소의 워크트리 ${n}곳에서 해제`,
-    group_repo_confirm: (action, name) => `${action}하시겠어요?\n${name}`,
+    group_repo_confirm: (action, name) => `${action}하시겠어요?\n${name}\n새 세션에서 확인하세요.`,
     group_repo_done: n => `워크트리 ${n}곳에 반영했습니다.`,
     new_group_file_prompt: '이 이름의 스킬은 내용이 서로 다릅니다. 사용할 파일의 번호를 입력하세요:\n',
-    no_groups: 'Task Group을 만들면 작업별 스킬, 플러그인, 지침을 함께 적용할 수 있습니다.',
+    no_groups: 'Task Group 없음',
   not_found: '없음',
   import_unconfirmed: '적용 미확인',
   import_unconfirmed_tip: '프로젝트 밖을 가리키는 가져오기입니다. 외부 가져오기를 승인해야 Claude Code가 읽으므로 합계에 넣지 않았습니다.',
@@ -3589,13 +3572,13 @@ const T = {
   claude_connect_group: g => `Claude Code를 찾았습니다. "${g}" Task Group을 다시 적용하면 Claude Code에도 맞춰집니다.`,
   claude_connect_yes: 'Claude Code에도 연결', claude_connect_no: '그대로 두기',
   claude_connect_no_tip: '이 프로젝트는 .agents/skills만 씁니다. 위의 체크박스로 바꿀 수 있습니다.',
-  link_dirs_label: '스킬을 공유하고 Task Group을 적용할 폴더:',
-  link_dirs_tip: '공유와 Task Group은 여기서 체크한 폴더에만 링크를 만듭니다. 체크를 풀어도 있는 링크는 그대로 둡니다. .claude/skills를 풀면 Task Group이 Claude Code 설정도 쓰지 않습니다.',
-  link_dirs_auto_off: '이 컴퓨터에서 Claude Code를 찾지 못해 이 프로젝트의 .claude/skills를 꺼 두었습니다. 본인이나 팀원이 여기서 Claude Code를 쓴다면 체크하세요.',
-  share_short: '다른 에이전트도 쓰게 만듦',
-  help_tip: '어떻게 되는 건지',
-  share_done: '모든 에이전트가 쓸 수 있음',
-  share_all_tip: '체크하면 이 프로젝트 안에서 Codex·Cursor·Copilot·Antigravity가 스킬을 찾아보는 폴더(.agents/skills 등)에 이 스킬의 심볼릭 링크를 넣습니다. 복사본은 생기지 않고 원본은 그 자리에 있으며, 체크를 풀면 링크만 지웁니다. Claude Code는 플러그인이 켜져 있어야 읽습니다.',
+  link_dirs_label: '스킬 연결',
+  link_dirs_tip: '선택한 폴더에 링크를 만듭니다. 선택을 풀어도 기존 링크는 남습니다.',
+
+  share_short: '공유',
+
+  share_done: '공유됨',
+
   partly: a => `${a}는 이 플러그인의 스킬 중 일부만 쓸 수 있습니다`,
   add_project: '+ 폴더 추가', add_project_tip: '아무 폴더나 됩니다. git 저장소가 아니어도 됩니다',
   add_project_prompt: '추가할 폴더의 전체 경로:',
@@ -3609,18 +3592,17 @@ const T = {
   forget_confirm: p => `이 폴더를 목록에서 뺄까요?\n\n${p}\n\n폴더와 그 안의 설정은 그대로 둡니다. 그 폴더에서 에이전트 세션을 열면 다시 나타납니다.`,
   install_app: '앱으로 설치',
   install_manual: '이 브라우저는 자동 설치가 안 됩니다.<br><b>Chrome·Edge:</b> 주소창의 설치 아이콘.<br><b>Safari(macOS 소노마 이상):</b> 파일 → Dock에 추가.',
-  tok_head: (enc, total, n) => `스킬 이름과 설명이 세션마다 약 ${total.toLocaleString()}토큰을 차지합니다 (찾은 스킬 ${n}개, ${enc}로 셈)`,
-  tok_head_part: (enc, total, m, n) => `찾은 스킬 ${n}개 중 ${m}개만 세어 약 ${total.toLocaleString()}토큰입니다 (${enc}로 셈). 나머지는 못 세서 실제 합계보다 적습니다`,
-  tok_head_none: n => `스킬 ${n}개를 찾았지만 하나도 세지 못했습니다`,
-  tok_unmeasured: n => `${n}개는 이름이나 설명이 없거나 파일을 읽지 못해 세지 않았습니다`,
-  tok_off: n => `찾은 스킬 ${n}개 · 토큰 세기는 아직 준비되지 않았습니다`,
+  tok_head: (enc, total, n) => `스킬 ${n}개 · 약 ${total.toLocaleString()}토큰`,
+  tok_head_part: (enc, total, m, n) => `스킬 ${n}개 중 ${m}개 · 약 ${total.toLocaleString()}토큰`,
+  tok_head_none: n => `스킬 ${n}개 · 토큰 미측정`,
+
   tok_hint: {
-    setup: '토큰 수 세기가 아직 준비되지 않았습니다. 터미널에서 한 번 실행하세요:',
-    import: '토큰 수 세기 도구가 덜 설치됐습니다. setup을 다시 실행하세요:',
-    cache: '토크나이저 어휘 파일이 아직 없습니다. setup을 실행하세요:',
-    download: '토크나이저 어휘 파일을 받지 못했습니다. 네트워크를 확인하고 setup을 다시 실행하세요:',
-    error: '이번에는 세지 못했고 곧 다시 시도합니다. 도구를 다시 설치하려면:'},
-  tok_tip: '세션을 시작할 때 스킬 목록이 AI의 기억 공간을 얼마나 차지하는지 어림한 값입니다. 스킬마다 이름과 설명만 세고 본문은 세지 않으며, 이 컴퓨터에서 o200k_base 토크나이저로 셉니다. 청구액이나 제공자가 센 숫자는 아닙니다.',
+    setup: '토큰 세기 설정',
+    import: '토큰 도구 미설치',
+    cache: '토크나이저 어휘 없음',
+    download: '토크나이저 다운로드 실패',
+    error: '토큰 세기 실패'},
+  tok_tip: '스킬 이름과 설명의 시작 토큰 추정치.',
   tok_skill: n => `${n.toLocaleString()}토큰`,
   tok_skill_na: '못 셈', tok_skill_na_tip: '이 스킬은 이름이나 설명이 없거나 파일을 읽지 못해 세지 않았습니다.',
   spec_issue: '형식 문제',
@@ -3634,8 +3616,9 @@ const T = {
     desc_missing: () => 'description이 없습니다',
     desc_long: i => `description이 ${i.len}자입니다 (상한 1024)`,
   },
-  scan_truncated: '프로젝트가 커서 탐색을 중간에 멈췄습니다. 더 아래에 있는 지침 파일은 빠졌을 수 있습니다.',
-  scope_global: '이 컴퓨터 전체 (모든 프로젝트)', scope_project: '이 프로젝트',
+  scan_truncated: '파일 일부 탐색됨',
+  scope_global: '전역', scope_project: '프로젝트',
+  missing_files: n => `없음 ${n}개`,
   agents_head: '서브에이전트',
     no_subagents: '서브에이전트 없음',
     loading: '불러오는 중…', error: '오류: ',
@@ -3657,9 +3640,9 @@ const T = {
     period_tip: '이 화면이 파일을 얼마나 자주 다시 읽을지',
     switching: '바꾸는 중…',
     update_available: (v, latest, repo) => `↑ 새 버전이 나왔습니다: v${latest} (지금은 v${v}) · <a href="https://github.com/${repo}/releases/latest" target="_blank" rel="noopener">바뀐 점</a>`,
-    update_now: '지금 업데이트', update_running: '업데이트하는 중입니다. 토큰 세기가 아직 없으면 같이 준비하므로 몇 분 걸릴 수 있고, 끝나면 화면이 새로고침됩니다.',
+    update_now: '지금 업데이트', update_running: '업데이트 중…',
     update_failed: e => `업데이트하지 못했습니다: ${e}. AI 에이전트에게 맡기려면 아래 문장을 복사해 붙여넣으세요.`,
-    update_copy: 'AI에게 보낼 문장 복사', update_copied: '복사했습니다. Claude Code나 쓰는 AI 에이전트 창에 붙여넣으세요.',
+    update_copy: 'AI에게 보낼 문장 복사', update_copied: '복사됨',
     update_prompt: (latest, repo) => `agent-hud를 최신 버전(v${latest})으로 업데이트해줘. https://github.com/${repo}#updating 의 "Updating" 절차를 따라줘.`,
     feedback_open: '피드백 보내기 ↗',
   },
@@ -3677,7 +3660,6 @@ function setLang(l){
   lang = l;
   localStorage.setItem('agent-hud-lang', lang);
   renderLangToggle();
-  document.getElementById('applyBanner').innerHTML = t().banner;
   renderHeadline();
   renderPeriod();
   renderTabs();
@@ -3686,7 +3668,6 @@ function setLang(l){
 document.getElementById('langEn').onclick = () => setLang('en');
 document.getElementById('langKo').onclick = () => setLang('ko');
 renderLangToggle();
-document.getElementById('applyBanner').innerHTML = t().banner;
 let lastTokens = null, lastLoad = null;
 // 머리글: 에이전트마다 세션 시작 때 읽히는 지침·스킬 수와 토큰. 메시지마다 다시 보내지는 양이기도 하다.
 // 읽는 것이 하나도 없는 에이전트는 줄을 빼고, 토큰을 못 셌으면 그 칸만 비운다.
@@ -3745,19 +3726,17 @@ function tokTag(s, tk){
 // 참고용 토큰 수 요약. 못 셌을 때는 0이나 어림값 대신 "측정 안 함"과 setup 명령을 보여준다.
 function renderTokens(c, tk, agents){
   if(!tk) return;
-  const box = document.createElement('div'); box.className = 'loadline'; box.title = t().tok_tip;
+  const box = document.createElement('div'); box.className = 'loadline';
+  box.title = [t().tok_tip, tk.encoding].filter(Boolean).join(' · ');
   const line = document.createElement('div'); box.appendChild(line);
-  const note = txt => { const n = document.createElement('div'); n.className = 'note'; n.textContent = txt; box.appendChild(n); return n; };
   if(tk.state === 'ok'){
     // 전부 센 값만 "합계"라 부른다. 일부만 셌으면 센 것의 합이라고 밝히고, 하나도 못 셌으면 숫자를 내지 않는다.
     line.textContent = tk.measured === tk.skills ? t().tok_head(tk.encoding, tk.total, tk.skills)
       : tk.measured === 0 ? t().tok_head_none(tk.skills)
       : t().tok_head_part(tk.encoding, tk.total, tk.measured, tk.skills);
-    if(tk.measured > 0 && tk.measured < tk.skills) note(t().tok_unmeasured(tk.skills - tk.measured));
   } else {
     box.className += ' loadline-off';
-    line.textContent = t().tok_off(tk.skills);
-    note((t().tok_hint[tk.state] || t().tok_hint.error));
+    line.textContent = t().skills_count(tk.skills) + ' · ' + (t().tok_hint[tk.state] || t().tok_hint.error);
     const cmd = document.createElement('code'); cmd.textContent = tk.setup; cmd.style.userSelect = 'all';
     box.appendChild(cmd);
   }
@@ -3798,6 +3777,7 @@ const contentCache = {};
 const worktreeDrafts = {};
 const worktreeRowOpen = {};
 let worktreeOpen = false;
+const missingInstructionOpen = {};
 // 사이드바 상태: 지금 프로젝트 선택(agent-hud-project)과 같은 자리(localStorage)에 둔다.
 // 서버 쪽 파일을 늘리지 않아도 되고, 기기별로 다른 즐겨찾기를 갖는 게 오히려 자연스럽다.
 function readJSON(key, fallback){ try{ return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch(e){ return fallback; } }
@@ -4199,11 +4179,6 @@ function renderWorktrees(container, w, project){
   const summary = document.createElement('summary'); summary.textContent = t().wt_title;
   summary.style.cursor = 'pointer'; wrap.appendChild(summary);
   const note = (text) => { const n = document.createElement('div'); n.className = 'note'; n.textContent = text; wrap.appendChild(n); return n; };
-  note(t().wt_intro);
-  note(w.enabled ? t().wt_auto_active : t().wt_auto_inactive);
-  note(t().wt_poll(w.poll_seconds));
-  note(t().wt_session);
-  note(t().wt_claude);
   if(w.query_failed){ note(t().wt_query_failed); container.appendChild(wrap); return; }
   if(!w.can_apply) note(t().wt_root_only);
   const draft = worktreeDrafts[project] ||= {
@@ -4211,6 +4186,7 @@ function renderWorktrees(container, w, project){
     dirs: w.config ? [...w.config.dirs] : ['.agents/skills', '.claude/skills'], targets: [], preview: null, srcOpen: {}
   };
   const config = () => ({skills: draft.skills, dirs: draft.dirs});
+  const claudeImpact = () => draft.dirs.includes('.claude/skills') ? '\n\n' + t().wt_claude_impact : '';
   const invalidate = () => { draft.preview = null; output.textContent = t().wt_preview_needed; apply.disabled = true; };
   const skillTitle = document.createElement('div'); skillTitle.textContent = t().wt_skills; skillTitle.style.marginTop = '12px'; wrap.appendChild(skillTitle);
   const skills = document.createElement('div'); skills.style.cssText = 'max-height:170px;overflow:auto;margin:6px 0';
@@ -4260,8 +4236,8 @@ function renderWorktrees(container, w, project){
     cb.onchange = () => { draft.dirs = draft.dirs.filter(d=>d !== dir); if(cb.checked) draft.dirs.push(dir); invalidate(); };
     label.appendChild(cb); label.appendChild(document.createTextNode(' '+dir)); wrap.appendChild(label);
   }
-  note(t().wt_targets);
-  note(t().wt_state_note);
+  const targetTitle = document.createElement('h3'); targetTitle.className = 'section-label'; targetTitle.textContent = t().wt_targets;
+  wrap.appendChild(targetTitle);
   for(const row of w.rows){
     const line = document.createElement('div'); line.className = 'wt-row'; line.style.cssText = 'padding:8px 0;border-top:1px solid var(--border);font-size:12px;overflow-wrap:anywhere';
     const label = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox';
@@ -4276,7 +4252,7 @@ function renderWorktrees(container, w, project){
     mode.value = row.mode;
     mode.onchange = async () => {
       const selected = mode.value;
-      if(!confirm(t().wt_override_confirm)){ mode.value = row.mode; return; }
+      if(!confirm(t().wt_override_confirm + (selected === 'custom' ? claudeImpact() : ''))){ mode.value = row.mode; return; }
       try{
         const r = await worktreeRequest('override', project, {target:row.path,mode:selected,config:config()});
         if(!r.ok) alert(r.error || t().error);
@@ -4285,8 +4261,8 @@ function renderWorktrees(container, w, project){
     };
     line.appendChild(mode);
     const state = document.createElement('div'); state.className = 'dim';
-    state.textContent = row.available ? t()['wt_mode_'+row.mode] : t().wt_unavailable;
-    if(row.skills.length) state.textContent += ' · '+wtSummary(row.skills);
+    state.textContent = row.available ? '' : t().wt_unavailable;
+    if(row.skills.length) state.textContent += (state.textContent ? ' · ' : '') + wtSummary(row.skills);
     if(row.result){ state.textContent += ' · '+t().wt_applied_at(row.result.at); if(row.result.error) state.textContent += ' · '+row.result.error; }
     line.appendChild(state);
     // Children are appended after the text is final: a later textContent write would wipe them.
@@ -4304,6 +4280,7 @@ function renderWorktrees(container, w, project){
   const preview = button(t().wt_preview); preview.disabled = !w.can_apply;
   const apply = button(t().wt_apply); apply.disabled = !w.can_apply || !draft.preview;
   const save = button(t().wt_auto_on); save.disabled = !w.can_apply;
+  if(w.enabled) save.className += ' btn-on';
   const off = button(t().wt_auto_off); off.disabled = !w.can_apply || !w.enabled;
   const output = document.createElement('pre'); output.style.cssText = 'white-space:pre-wrap;font:12px/1.5 inherit;overflow-wrap:anywhere'; wrap.appendChild(output);
   function showResult(result){
@@ -4320,7 +4297,7 @@ function renderWorktrees(container, w, project){
     } catch(e){ invalidate(); alert(t().error+e); }
   };
   apply.onclick = async () => {
-    if(!draft.preview || !confirm(t().wt_confirm)) return;
+    if(!draft.preview || !confirm(t().wt_confirm + claudeImpact())) return;
     apply.disabled = true;
     try{
       draft.preview = await worktreeRequest('apply', project, {targets:draft.targets,config:config()});
@@ -4328,7 +4305,7 @@ function renderWorktrees(container, w, project){
     } catch(e){ invalidate(); alert(t().error+e); }
   };
   save.onclick = async () => {
-    if(!confirm(t().wt_auto_confirm)) return;
+    if(!confirm(t().wt_auto_confirm + claudeImpact())) return;
     try{
       const r = await worktreeRequest('policy', project, {enabled:true,config:config()});
       if(!r.ok) alert(r.error || t().error); else await rerender();
@@ -4345,7 +4322,6 @@ function renderWorktrees(container, w, project){
 
 function renderInstructionSync(container, panel){
   if(!panel.sync_project || (selectedProject && selectedProject !== panel.project_dir)) return;
-  const guide = document.createElement('div'); guide.className = 'guide';
   const button = document.createElement('button'); button.className = 'btn';
   button.textContent = t().instruction_sync_copy;
   button.onclick = async () => {
@@ -4358,10 +4334,7 @@ function renderInstructionSync(container, panel){
       window.prompt(t().instruction_sync_copy, request);
     }
   };
-  guide.appendChild(button);
-  const note = document.createElement('div'); note.textContent = t().instruction_sync_intro;
-  guide.appendChild(note);
-  container.appendChild(guide);
+  container.appendChild(button);
 }
 
 async function tick(){
@@ -4389,9 +4362,8 @@ async function tick(){
     if(p.title === 'Groups'){
       const worktrees = sp.worktrees;
       const repoCount = worktrees?.can_apply ? worktrees.rows.filter(r => r.available).length : 0;
-      const gd = document.createElement('div'); gd.className = 'guide'; gd.textContent = t().groups_guide; c.appendChild(gd);
-      const headerRow = document.createElement('div'); headerRow.style.cssText='display:flex;align-items:center;justify-content:flex-end;margin-bottom:6px';
-      const newBtn = document.createElement('span'); newBtn.className='card-action';
+      const headerRow = document.createElement('div'); headerRow.className = 'panel-actions';
+      const newBtn = document.createElement('button'); newBtn.className='btn';
       newBtn.textContent = t().new_group;
       newBtn.title = t().new_group_tip;
       newBtn.onclick = () => {
@@ -4427,16 +4399,23 @@ async function tick(){
         const el = document.createElement('div'); el.className='row sec-head';
 
         const left = document.createElement('span'); left.className = 'sec-left';
-        const gname = document.createElement('span'); gname.style.fontWeight='600';
+        const gname = document.createElement('span'); gname.className = 'sec-name';
         gname.textContent = g.name;
+        if(g.assigned){
+          const active = document.createElement('span'); active.className = 'dot on';
+          active.style.cssText = 'cursor:default;margin:0';
+          active.title = t().set_applied;
+          active.role = 'img'; active.ariaLabel = active.title;
+          left.appendChild(active);
+        }
         left.appendChild(gname);
         const plugins = g.members.filter(m => m.kind === 'plugin');
         const skills = g.members.filter(m => m.kind === 'skill');
 
         const right = document.createElement('span'); right.className = 'sec-right';
-        const apply = document.createElement('span');
+        const apply = document.createElement('button');
         apply.className = 'btn' + (g.assigned ? ' btn-on' : '');
-        apply.textContent = g.assigned ? t().set_applied : t().set_apply;
+        apply.textContent = g.assigned ? t().set_clear : t().set_apply;
         apply.onclick = () => {
           if(g.assigned){
             if(confirm(t().unassign_confirm(g.name, p.project_dir))) assignSet('', apply);
@@ -4458,15 +4437,15 @@ async function tick(){
           addRepoButton(t().group_repo_apply(repoCount), g.name);
           if(worktrees.task_group === g.name || g.assigned) addRepoButton(t().group_repo_clear(repoCount), '');
         }
-        el.appendChild(left); el.appendChild(right);
-        wrap.appendChild(el);
         const instructionButton = document.createElement('button');
         instructionButton.className = 'btn';
         instructionButton.textContent = t().group_edit_instructions;
         instructionButton.onclick = () => {
           if(!wrap.querySelector('textarea')) appendInstructionEditor(wrap, g.name, g.instructions);
         };
-        wrap.appendChild(instructionButton);
+        right.prepend(instructionButton);
+        el.appendChild(left); el.appendChild(right);
+        wrap.appendChild(el);
         const status = g.status;
         if(status && (status.error || ['conflict', 'pending'].includes(status.instructions))){
           const note = document.createElement('div'); note.className = 'note sub';
@@ -4505,8 +4484,9 @@ async function tick(){
             from.style.cssText = 'white-space:normal;overflow-wrap:anywhere;min-width:0';
             mleft.appendChild(from);
           }
-          const rm = document.createElement('span'); rm.className='tag clickable danger'; rm.textContent=t().remove;
+          const rm = document.createElement('button'); rm.className='tag danger'; rm.textContent=t().remove;
           rm.title = t().remove_tip(m.name, g.name);
+          rm.ariaLabel = rm.title;
           rm.onclick = () => { if(confirm(t().remove_confirm(m.name, g.name))) editGroup('remove', g.name, m.name, m.kind); };
           mrow.appendChild(mleft); mrow.appendChild(rm);
           wrap.appendChild(mrow);
@@ -4527,7 +4507,6 @@ async function tick(){
         }
         if(g.codex_command){
           const line = document.createElement('div'); line.className = 'note sub';
-          line.textContent = t().group_codex_note + ' ';
           const b = document.createElement('button'); b.className = 'btn'; b.textContent = t().group_codex_copy;
           b.title = g.codex_command;
           b.onclick = async () => {
@@ -4572,7 +4551,9 @@ async function tick(){
       }
 
     } else if(p.files){
-      renderInstructionSync(c, p);
+      const actions = document.createElement('div'); actions.className = 'panel-actions';
+      renderInstructionSync(actions, p);
+      if(actions.childElementCount) c.appendChild(actions);
       // 같은 내용을 읽는 파일은 원본 아래에 들여 쓴다. 들여쓰기가 "이 파일은 저 파일을 읽는다"를
       // 말하므로 문장 뱃지는 없고, 파일 안에 실제로 적힌 `@경로`나 링크 화살표만 그대로 보여 준다.
       const byPath = new Map(p.files.map(f => [f.path, f]));
@@ -4582,7 +4563,7 @@ async function tick(){
       const nested = new Set([...children.values()].flat().map(f => f.path));
       const base = q => q.split('/').pop();
       const home = q => q.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~');
-      const drawFile = (f, depth) => {
+      const drawFile = (f, depth, parent = c) => {
         const el = document.createElement('div'); el.className = 'row' + (f.exists ? ' clickable' : '');
         el.style.paddingLeft = (depth * 22) + 'px';
         const left = document.createElement('span');
@@ -4599,10 +4580,10 @@ async function tick(){
         const sizeSpan = document.createElement('span'); sizeSpan.className = 'dim';
         sizeSpan.textContent = f.exists ? f.size + 'B · ' + fmtTime(f.mtime) : t().not_found;
         el.appendChild(left); el.appendChild(sizeSpan);
-        c.appendChild(el);
+        parent.appendChild(el);
         const box = document.createElement('div'); box.className = 'content';
         if(f.exists){ el.onclick = () => showContent(f.path, box, caret); }
-        c.appendChild(box);
+        parent.appendChild(box);
         for(const doc of f.related || []){
           const rel = document.createElement('div'); rel.className = 'row clickable';
           rel.style.paddingLeft = ((depth + 1) * 22) + 'px';
@@ -4612,19 +4593,30 @@ async function tick(){
           const relTag = document.createElement('span'); relTag.className = 'tooltag'; relTag.textContent = t().related_doc; relTag.title = t().related_doc_tip;
           relLeft.append(relCaret, relName, relTag);
           rel.appendChild(relLeft);
-          c.appendChild(rel);
+          parent.appendChild(rel);
           const relBox = document.createElement('div'); relBox.className = 'content';
           rel.onclick = () => showContent(doc, relBox, relCaret);
-          c.appendChild(relBox);
+          parent.appendChild(relBox);
         }
-        if(depth < 4) for(const ch of children.get(f.path) || []) drawFile(ch, depth + 1);
+        if(depth < 4) for(const ch of children.get(f.path) || []) drawFile(ch, depth + 1, parent);
       };
       for(const [scope, label] of [['global', t().scope_global], ['project', t().scope_project]]){
         const top = p.files.filter(f => f.scope === scope && !nested.has(f.path));
         if(!top.length) continue;
         const sh = document.createElement('div'); sh.className = 'row sec-head'; sh.innerHTML = `<b>${label}</b>`;
         c.appendChild(sh);
-        for(const f of top) drawFile(f, 0);
+        for(const f of top.filter(f => f.exists)) drawFile(f, 0);
+        const missing = top.filter(f => !f.exists);
+        if(missing.length){
+          const details = document.createElement('details'); details.className = 'missing-files';
+          const key = JSON.stringify([p.project_dir, scope]);
+          details.open = !!missingInstructionOpen[key];
+          details.ontoggle = () => { missingInstructionOpen[key] = details.open; };
+          const summary = document.createElement('summary'); summary.textContent = t().missing_files(missing.length);
+          details.appendChild(summary);
+          c.appendChild(details);
+          for(const f of missing) drawFile(f, 0, details);
+        }
       }
       if(p.truncated){
         const w = document.createElement('div'); w.className = 'note';
@@ -4633,8 +4625,8 @@ async function tick(){
         c.appendChild(w);
       }
       const ah = document.createElement('div'); ah.className = 'row sec-head';
-      ah.innerHTML = `<b>${t().agents_head}</b><span class="dim mono">.claude/agents/</span><span class="tooltag">Claude Code</span><span class="tooltag">Cursor</span><span class="tooltag">Copilot</span>`;
-      c.appendChild(ah);
+      ah.textContent = t().agents_head;
+      if(p.agents?.length) c.appendChild(ah);
       for(const a of (p.agents||[])){
         const el = document.createElement('div'); el.className = 'row clickable';
         const left = document.createElement('span');
@@ -4655,32 +4647,26 @@ async function tick(){
         c.appendChild(note);
       }
     } else {
-      // 위계: 상태 한 줄(토큰) → 스위치 뜻 세 줄(흐리게) → 본문 목록 → worktree(접힘, 맨 아래)
-      renderInstructionSync(c, d.panels.find(panel => panel.files) || {});
-      renderTokens(c, p.tokens, p.agents);
+      const actions = document.createElement('div'); actions.className = 'panel-actions';
+      renderInstructionSync(actions, d.panels.find(panel => panel.files) || {});
       if(p.project_dir){
-        const row = document.createElement('div'); row.style.textAlign = 'right';
-        const save = document.createElement('button'); save.className = 'card-action';
+        const save = document.createElement('button'); save.className = 'btn toolbar-end';
         save.textContent = t().group_snapshot;
         save.onclick = () => {
           const name = prompt(t().new_group_name_prompt);
           if(name?.trim()) editGroup('snapshot', name.trim());
         };
-        row.appendChild(save); c.appendChild(row);
+        actions.appendChild(save);
       }
-      if(p.agents){
-        // 스위치 세 단계가 무엇을 하는지. 처음 보는 사람이 라벨만 보고는 알 수 없어서 목록 위에 둔다.
-        const g = document.createElement('div'); g.className = 'guide';
-        g.innerHTML = t().guide_rows.map(([k, v]) => `<div class="guide-row"><b>${k}</b><span>${v}</span></div>`).join('');
-        c.appendChild(g);
-      }
+      if(actions.childElementCount) c.appendChild(actions);
+      renderTokens(c, p.tokens, p.agents);
       if(p.link_dirs){
         // 공유와 그룹이 어느 폴더에 링크를 만드는지. 쓰지 않는 에이전트의 폴더를 여기서 뺀다.
-        const box = document.createElement('div'); box.className = 'guide';
+        const box = document.createElement('div'); box.className = 'link-options';
         box.title = t().link_dirs_tip;
         box.appendChild(document.createTextNode(t().link_dirs_label + ' '));
         for(const d of p.link_dirs){
-          const label = document.createElement('label'); label.className = 'share'; label.style.marginLeft = '10px';
+          const label = document.createElement('label'); label.className = 'share';
           const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = d.on;
           // 마지막 하나는 끌 수 없다. 공유할 곳이 없으면 체크박스가 아무 일도 못 한다.
           cb.disabled = d.on && p.link_dirs.filter(x => x.on).length === 1;
@@ -4689,19 +4675,16 @@ async function tick(){
             setLinkDirs(p.link_dirs.filter(x => x.dir === d.dir ? cb.checked : x.on).map(x => x.dir));
           };
           label.appendChild(cb);
-          label.appendChild(document.createTextNode(`${d.dir} (${d.agents.map(shortAgent).join(', ')})`));
+          label.title = d.dir;
+          label.appendChild(document.createTextNode(d.dir));
           box.appendChild(label);
-        }
-        if(p.link_dirs_auto_off){
-          const note = document.createElement('div'); note.textContent = t().link_dirs_auto_off;
-          box.appendChild(note);
         }
         c.appendChild(box);
       }
       if(p.claude_connect){
         // 설치 뒤에 빠진 링크. 저장소에 파일이 말없이 생기지 않도록 누를 때만 만든다.
         const cc = p.claude_connect;
-        const box = document.createElement('div'); box.className = 'guide';
+        const box = document.createElement('div'); box.className = 'note';
         const head = document.createElement('div');
         head.textContent = cc.group ? t().claude_connect_group(cc.group) : t().claude_connect(cc.names.length);
         box.appendChild(head);
@@ -4802,7 +4785,6 @@ async function tick(){
         meta.appendChild(badges);
         const secMiss = (p.agents||[]).filter(a => (st[a] || 'none') !== 'all');
         const ids = (row.skills||[]).filter(x => x.linkable).map(x => x.id);
-        let helpBox;
         if(ids.length && isPlugin){
           const share = document.createElement('label');
           share.className = 'share' + (secMiss.length ? '' : ' share-done');
@@ -4813,17 +4795,8 @@ async function tick(){
           share.appendChild(document.createTextNode(secMiss.length ? t().share_short : t().share_done));
           share.title = secMiss.length ? t().share_to(secMiss.map(shortAgent)) : '';
           meta.appendChild(share);
-          // (?) 를 누르면 기술 설명이 그 줄 아래에 펼쳐진다. 늘 보일 필요는 없는 글이라 평소엔 숨긴다.
-          const help = document.createElement('span'); help.className = 'help'; help.textContent = '?';
-          help.title = t().help_tip;
-          helpBox = document.createElement('div'); helpBox.className = 'note help-box';
-          helpBox.style.display = helpOpen[key] ? '' : 'none';   // 몇 초마다 다시 그려도 펼친 채로 남게
-          helpBox.textContent = t().share_all_tip;
-          help.onclick = e => { e.stopPropagation(); helpOpen[key] = !helpOpen[key]; helpBox.style.display = helpOpen[key] ? '' : 'none'; };
-          meta.appendChild(help);
         }
         wrap.appendChild(meta);
-        if(helpBox) wrap.appendChild(helpBox);
 
         if(skillsOpen[key]){
           if(hasSkills){

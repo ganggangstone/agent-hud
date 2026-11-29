@@ -73,9 +73,11 @@ assert.strictEqual(srcOf(render(mkW(), '/other')).open, false);
 const ths = details.find(e => e.tag === 'th');
 assert.strictEqual(ths.length, 3);
 assert(ths.every(th => th.scope === 'col'));
-// 4. 저장 구성 기준 문구
-assert(T.en.wt_state_note && T.ko.wt_state_note);
-assert.strictEqual(c.find(e => e.className === 'note' && e.textContent === T.en.wt_state_note).length, 1);
+// 4. 저장된 구성은 워크트리 목록 제목으로 표시한다.
+assert.strictEqual(c.find(e => e.tag === 'h3' && e.textContent === T.en.wt_targets).length, 1);
+const auto = render({...mkW(), enabled: true});
+assert(btn(auto, T.en.wt_auto_on).className.includes('btn-on'));
+assert.strictEqual(btn(auto, T.en.wt_auto_off).disabled, false);
 // 5. 같은 이름 다른 원본: 한 행, select로 원본 선택, draft 유지, 이름당 하나
 assert.deepStrictEqual(c.find(e => e.className === 'wt-skill').map(e => e.dataset.name), ['a','b','c']);
 const sel = skillRow(c, 'a').find(e => e.tag === 'select')[0];
@@ -126,28 +128,21 @@ const ok = full;
 const part = {...full, measured: 7, agents: {'Claude Code': {skills: 4, measured: 3, tokens: 17},
   'Antigravity': {skills: 3, measured: 0, tokens: 0}, 'Codex': {skills: 1, measured: 1, tokens: 5}}};
 const draw = (tk, agents = AGENTS) => { const c = new El('div'); renderTokens(c, tk, agents); return c.children[0]; };
-// 1. 전부 센 경우: 이름+설명 기준임을 밝힌다. 에이전트별 수는 머리글이 맡는다. "부분 합계"라는 말은 없다
+// 1. 전체와 부분 집계를 숫자로 구분하고 측정 기준은 제목에 남긴다.
 let box = draw(full);
-assert(box.textContent.includes('o200k_base') && box.textContent.includes('names and descriptions'), box.textContent);
-assert(box.textContent.includes('About 1,234 tokens of skill names') && box.textContent.includes('8 skills found'), box.textContent);
-assert(!/Claude Code|Antigravity|Codex/.test(box.textContent), box.textContent);   // 에이전트별 줄은 머리글이 맡는다
-assert(!box.textContent.includes('could not be counted') && !box.textContent.includes('not counted'), box.textContent);
-assert(box.title.includes('estimate') && box.title.includes('not a bill'), box.title);
-// 1b. 일부만 센 경우: 전체 합계가 아니라 센 것의 합이라고 전체와 에이전트마다 밝힌다
+assert.strictEqual(box.textContent, '8 skills · ≈1,234 tokens');
+assert(box.title.includes('o200k_base') && box.title.includes('skill names and descriptions'), box.title);
 box = draw(part);
-assert(box.textContent.includes('About 1,234 tokens from 7 of the 8 skills found') && box.textContent.includes('less than the real total'), box.textContent);
-assert(!box.textContent.includes('8 skills found, counted'), box.textContent);
-assert(box.textContent.includes('1 not counted'), box.textContent);
-// 1c. 볼 수 있는 스킬이 있는데 하나도 못 셌으면 0이 아니라 "측정 안 함". 정말 0개일 때만 0
-box = draw({...full, skills: 1, measured: 0, total: 0, agents: {'Claude Code': {skills: 1, measured: 0, tokens: 0}, 'Antigravity': {skills: 0, measured: 0, tokens: 0}, 'Codex': {skills: 0, measured: 0, tokens: 0}}});
-assert(box.textContent.includes('1 skills found, but none of them could be counted'), box.textContent);
-assert(!/tokens of skill names|from \d+ of the|Claude Code/.test(box.textContent), box.textContent);
+assert.strictEqual(box.textContent, '7/8 skills counted · ≈1,234 tokens');
+box = draw({...full, skills: 1, measured: 0, total: 0, agents: {}});
+assert.strictEqual(box.textContent, '0/1 skills counted');
 box = draw({...full, skills: 0, measured: 0, total: 0, agents: {}});
-assert(box.textContent.includes('About 0 tokens') && box.textContent.includes('0 skills found'), box.textContent);
-// 2. 측정 안 함: 숫자를 지어내지 않고 setup 명령을 그대로 보여준다
+assert.strictEqual(box.textContent, '0 skills · ≈0 tokens');
+// 2. 미측정 원인과 실행할 setup 명령을 유지한다.
 for(const state of ['setup', 'import', 'cache', 'download', 'error', 'weird']){
   box = draw({...ok, state, total: null, setup: 'agent-hud tokens setup'});
-  assert(box.textContent.includes('not set up yet') && !/\b0 tokens|1,234|17/.test(box.textContent), box.textContent);
+  assert(box.textContent.includes(T.en.tok_hint[state] || T.en.tok_hint.error));
+  assert(!/\b0 tokens|1,234|17/.test(box.textContent), box.textContent);
   assert.strictEqual(box.find(e => e.tag === 'code')[0].textContent, 'agent-hud tokens setup');
 }
 assert.strictEqual(draw(null), undefined);
@@ -158,11 +153,9 @@ assert.strictEqual(tokTag({tokens: null}, {state: 'setup'}), null);
 assert.strictEqual(tokTag({tokens: 5}, null), null);
 // 4. ko에서도 키 누락 없이 그려진다
 lang = 'ko';
-assert(draw(ok).textContent.includes('토큰을 차지합니다'));
-box = draw(part);
-assert(box.textContent.includes('실제 합계보다 적습니다') && box.textContent.includes('8개 중 7개') && !box.textContent.includes('1,234토큰을 차지'), box.textContent);
-box = draw({...full, skills: 1, measured: 0, total: 0, agents: {'Claude Code': {skills: 1, measured: 0, tokens: 0}}});
-assert(box.textContent.includes('스킬 1개를 찾았지만 하나도 세지 못했습니다') && !box.textContent.includes('차지합니다'), box.textContent);
+assert.strictEqual(draw(ok).textContent, '스킬 8개 · 약 1,234토큰');
+assert.strictEqual(draw(part).textContent, '스킬 8개 중 7개 · 약 1,234토큰');
+assert.strictEqual(draw({...full, skills: 1, measured: 0, total: 0}).textContent, '스킬 1개 · 토큰 미측정');
 for(const state of ['setup', 'import', 'cache', 'download', 'error']) draw({...ok, state, total: null});
 assert(tokTag({tokens: 3}, ok).textContent.includes('3'));
 """
@@ -283,7 +276,7 @@ const window = {prompt: (label, value) => { displayed = {label, value}; }};
   assert.deepStrictEqual(displayed, {label: T.en.instruction_sync_copy, value: copied});
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """
-    assert "renderInstructionSync(c, p);" in js
+    assert "renderInstructionSync(actions, p);" in js
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
