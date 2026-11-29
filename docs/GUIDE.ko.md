@@ -58,8 +58,11 @@ agent-hud --version                                               # 버전
 agent-hud groups save <이름> [폴더] # 현재 스킬과 플러그인 스위치를 새 Task Group으로 저장
 agent-hud apply <이름> [폴더]   # 작업 지침, 스킬 링크, Claude Code 설정을 적용
 agent-hud apply --off [폴더]     # 관리한 지침과 링크를 지우고 설정을 되돌림
+agent-hud apply <이름|--off> --repo [폴더] # 저장소의 현재 워크트리에 적용하거나 해제
 agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가
 ```
+
+저장소 단위 적용은 체크아웃 루트에서 시작하며 실패한 워크트리를 각각 표시합니다. 이후에 새 체크아웃을 만들면 명령을 다시 실행해 포함할 수 있습니다.
 
 **하지 말 것**
 

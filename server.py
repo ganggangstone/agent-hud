@@ -1870,6 +1870,7 @@ def collect_worktrees(project):
                               "state": _skill_path_state(row["path"], d, sk["name"], sk["source"])}
                              for d in config["dirs"] for sk in config["skills"]] if config and row["available"] else []
     return {"common_dir": repo["common_dir"], "rows": rows or [], "query_failed": rows is None,
+            "task_group": read_json(SETS_FILE, {}).get(repo["common_dir"]),
             "can_apply": local_path(project) == repo["root"], "enabled": bool(policy.get("enabled")),
             "config": policy.get("config"), "skills": skills, "poll_seconds": WORKTREE_POLL_SECONDS}
 
@@ -2974,6 +2975,43 @@ def _assign_set(name, project_dir):
     return (not errors), ("partly applied: " + "; ".join(errors))[:300] if errors else ""
 
 
+def assign_set_repo(name, project_dir):
+    """같은 저장소의 현재 체크아웃만 순서대로 적용한다."""
+    results = {}
+    try:
+        with _group_transaction():
+            repo = git_repository(project_dir)
+            if not repo or local_path(project_dir) != repo["root"]:
+                return {"ok": False, "error": "Select a repository checkout root.", "results": results}
+            if name and name not in read_sets():
+                return {"ok": False, "error": "unknown set", "results": results}
+            rows = git_worktrees(repo)
+            if not rows:
+                return {"ok": False, "error": "Could not list repository worktrees.", "results": results}
+            for row in rows:
+                path = row["path"]
+                try:
+                    actual = git_repository(path) if row["available"] else None
+                    if actual != {"root": path, "common_dir": repo["common_dir"]}:
+                        results[path] = {"ok": False, "error": "Worktree is unavailable."}
+                        continue
+                    ok, error = _assign_set(name, path)
+                except (OSError, ValueError) as e:
+                    ok, error = False, str(e)
+                results[path] = {"ok": ok, "error": error}
+            assigned = read_json(SETS_FILE, {})
+            changed = any(r["ok"] or r["error"].startswith("partly applied:") for r in results.values())
+            if name and changed:
+                assigned[repo["common_dir"]] = name
+                write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
+            elif not name and all(r["ok"] for r in results.values()) and repo["common_dir"] in assigned:
+                del assigned[repo["common_dir"]]
+                write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
+    except (OSError, ValueError) as e:
+        return {"ok": False, "error": str(e), "results": results}
+    return {"ok": all(r["ok"] for r in results.values()), "error": "", "results": results}
+
+
 SHARED_SETTINGS = os.path.join(".claude", "settings.json")
 
 # 예전 버전은 스킬 차단을 Skill(플러그인@마켓플레이스:스킬)로 썼다. Claude Code는 스킬 이름에 @를 쓰지 않아
@@ -3320,6 +3358,10 @@ const T = {
     group_instructions_pending: 'Saved instructions will apply the next time you apply this Task Group.',
     group_instructions_conflict: 'Check the project instruction files before applying this Task Group again.',
     group_reapply: 'Apply again',
+    group_repo_apply: n => `Apply to ${n} repository worktrees`,
+    group_repo_clear: n => `Clear in ${n} repository worktrees`,
+    group_repo_confirm: (action, name) => `${action}?\n${name}`,
+    group_repo_done: n => `Updated ${n} repository worktrees.`,
     new_group_file_prompt: 'Skills with this name differ in content. Enter the number of the file to use:\n',
     no_groups: 'Create a Task Group to use work-specific skills, plugins and instructions together.',
   not_found: 'not found',
@@ -3486,6 +3528,10 @@ const T = {
     group_instructions_pending: '이 Task Group을 다시 적용하면 저장한 지침이 반영됩니다.',
     group_instructions_conflict: 'Task Group을 다시 적용하기 전에 프로젝트 지침 파일을 확인하세요.',
     group_reapply: '다시 적용',
+    group_repo_apply: n => `이 저장소의 워크트리 ${n}곳에 적용`,
+    group_repo_clear: n => `이 저장소의 워크트리 ${n}곳에서 해제`,
+    group_repo_confirm: (action, name) => `${action}하시겠어요?\n${name}`,
+    group_repo_done: n => `워크트리 ${n}곳에 반영했습니다.`,
     new_group_file_prompt: '이 이름의 스킬은 내용이 서로 다릅니다. 사용할 파일의 번호를 입력하세요:\n',
     no_groups: 'Task Group을 만들면 작업별 스킬, 플러그인, 지침을 함께 적용할 수 있습니다.',
   not_found: '없음',
@@ -3967,12 +4013,17 @@ async function linkSkill(names, on, el){
   polling = true;
   await tick();
 }
-async function assignSet(name, btn){
+async function assignSet(name, btn, scope){
   polling = false; btn.classList.add('busy'); btn.textContent = t().switching;
   try{
-    const r = await fetch('/api/activate', {method:'POST', body: JSON.stringify({group: name, project: currentProjectDir})});
+    const r = await fetch('/api/activate', {method:'POST', body: JSON.stringify({group: name, project: currentProjectDir, scope})});
     const d = await r.json();
-    if(!d.ok) alert(t().assign_failed + (d.error || t().error));
+    if(scope === 'repo'){
+      const rows = Object.entries(d.results || {});
+      const failed = rows.filter(([, result]) => !result.ok);
+      if(d.ok) alert(t().group_repo_done(rows.length));
+      else alert([d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error);
+    } else if(!d.ok) alert(t().assign_failed + (d.error || t().error));
   } catch(e){ alert(t().assign_failed + e); }
   polling = true;
   await tick();
@@ -4260,6 +4311,8 @@ async function tick(){
     const c = document.createElement('div'); c.className='card wide';
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
     if(p.title === 'Groups'){
+      const worktrees = sp.worktrees;
+      const repoCount = worktrees?.can_apply ? worktrees.rows.filter(r => r.available).length : 0;
       const gd = document.createElement('div'); gd.className = 'guide'; gd.textContent = t().groups_guide; c.appendChild(gd);
       const headerRow = document.createElement('div'); headerRow.style.cssText='display:flex;align-items:center;justify-content:flex-end;margin-bottom:6px';
       const newBtn = document.createElement('span'); newBtn.className='card-action';
@@ -4317,6 +4370,18 @@ async function tick(){
           }
         };
         right.appendChild(apply);
+        if(repoCount){
+          const addRepoButton = (label, name) => {
+            const button = document.createElement('button'); button.className = 'btn';
+            button.textContent = label;
+            button.onclick = () => {
+              if(confirm(t().group_repo_confirm(label, g.name))) assignSet(name, button, 'repo');
+            };
+            right.appendChild(button);
+          };
+          addRepoButton(t().group_repo_apply(repoCount), g.name);
+          if(worktrees.task_group === g.name || g.assigned) addRepoButton(t().group_repo_clear(repoCount), '');
+        }
         el.appendChild(left); el.appendChild(right);
         wrap.appendChild(el);
         const instructionButton = document.createElement('button');
@@ -4992,8 +5057,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             project = payload.get("project", "") or PROJECT_DIR
             if project not in known_projects():
                 return self._send_json({"ok": False, "error": "unknown project"}, 400)
-            ok, err = assign_set(payload.get("group", ""), project)
-            self._send_json({"ok": ok, "error": err})
+            scope = payload.get("scope", "project")
+            group = payload.get("group", "")
+            if not isinstance(group, str) or scope not in ("project", "repo"):
+                return self._send_json({"ok": False, "error": "bad request"}, 400)
+            if scope == "repo":
+                self._send_json(assign_set_repo(group, project))
+            else:
+                ok, err = assign_set(group, project)
+                self._send_json({"ok": ok, "error": err})
         elif self.path == "/api/claudeconnect":
             length = int(self.headers.get("Content-Length", 0))
             try:
@@ -5104,6 +5176,19 @@ def cli_groups(args=()):
         mark = " ← 이 폴더에 적용됨" if name == assigned else ""
         print(f"{name}  플러그인 {len(entry['plugins'])} · 스킬 {len(entry['skills'])}{mark}")
     return 0
+
+
+def cli_apply_repo(group, project_dir):
+    result = assign_set_repo(group, os.path.abspath(project_dir))
+    if result["ok"]:
+        print(f'워크트리 {len(result["results"])}곳에 반영했습니다. 새 세션에서 확인하세요.')
+        return 0
+    if result["error"]:
+        print(result["error"], file=sys.stderr)
+    for path, state in result["results"].items():
+        if not state["ok"]:
+            print(f'{path}: {state["error"]}', file=sys.stderr)
+    return 1
 
 
 def cli_apply(group, project_dir):
@@ -5309,6 +5394,7 @@ agent-hud groups               Task Group 목록
 agent-hud groups save <이름> [폴더]  현재 스위치를 Task Group으로 저장
 agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
+agent-hud apply <이름|--off> --repo [폴더]  같은 저장소의 현재 워크트리에 적용 또는 해제
 agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
 agent-hud worktrees [폴더]      같은 저장소의 worktree와 스킬 파일 상태
 agent-hud worktrees apply [폴더] 저장된 스킬 구성 추가 (세션 시작 전 선택 사항)
@@ -5341,6 +5427,11 @@ def main():
             print(USAGE, file=sys.stderr)
             sys.exit(1)
         group = "" if rest[0] == "--off" else rest[0]
+        if rest[1:2] == ["--repo"]:
+            if len(rest) > 3:
+                print(USAGE, file=sys.stderr)
+                sys.exit(2)
+            sys.exit(cli_apply_repo(group, rest[2] if len(rest) == 3 else os.getcwd()))
         target = rest[1] if len(rest) > 1 else os.getcwd()
         sys.exit(cli_apply(group, target))
     # 모르는 인자로 서버를 띄우면 확인용 명령이 끝나지 않는다
