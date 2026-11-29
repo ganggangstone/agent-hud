@@ -109,7 +109,8 @@ lang = 'ko'; render(); lang = 'en';
 
 def check_worktrees(js):
     """renderWorktrees를 최소 DOM 위에서 실제로 실행한다."""
-    fns = js[js.index("function wtState"):js.index("async function tick()")]
+    post_json = re.search(r"async function postJSON.*?\n}\n", js, re.S).group(0)
+    fns = post_json + js[js.index("function wtState"):js.index("async function tick()")]
     state = js[js.index("const worktreeDrafts"):js.index("let worktreeOpen = false;")] + "let worktreeOpen = false;"
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
     script = WT_HARNESS.replace("__T__", table).replace("__STATE__", state).replace("__FNS__", fns)
@@ -198,6 +199,28 @@ def check_skill_switch(js):
     assert r.returncode == 0, r.stderr
 
 
+def check_post_json(js):
+    method = re.search(r"async function postJSON.*?\n}\n", js, re.S).group(0)
+    script = method + """
+const assert = require('assert');
+const requests = [];
+const fetch = async (...args) => {
+  requests.push(args);
+  return {json: async () => ({ok: true})};
+};
+(async () => {
+  assert.deepStrictEqual(await postJSON('/api/pick-folder'), {ok: true});
+  await postJSON('/api/activate', {group: 'video', scope: 'repo'});
+  assert.deepStrictEqual(requests, [
+    ['/api/pick-folder', {method: 'POST', body: undefined}],
+    ['/api/activate', {method: 'POST', body: '{"group":"video","scope":"repo"}'}]
+  ]);
+})().catch(e => { console.error(e); process.exitCode = 1; });
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def check_fixed_skill(js):
     head = WT_HARNESS.split("__T__")[0]
     method = re.search(r"function fixedSkillHelp.*?\n}\n", js, re.S).group(0)
@@ -248,6 +271,7 @@ def main():
     check_tokens(max(blocks, key=len))
     check_skill_switch(max(blocks, key=len))
     check_fixed_skill(max(blocks, key=len))
+    check_post_json(max(blocks, key=len))
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")

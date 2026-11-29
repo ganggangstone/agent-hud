@@ -274,7 +274,7 @@ def collect_groups(ctx):
     sets = read_sets()
     assigned = read_json(SETS_FILE, {}).get(project_dir, "")
     sources = skill_sources(project_dir)
-    plugin_sources = {local_path(path) for skills in plugin_skills().values() for path in skills.values()}
+    plugin_sources = _plugin_skill_paths()
     groups = []
     for gname, entry in sets.items():
         plugins = [m for m in entry["plugins"] if m in installed]
@@ -1272,74 +1272,72 @@ def _link_path(project_dir, rel, skill):
     return os.path.join(project_dir, rel.replace("/", os.sep), skill)
 
 
+def _skill_source_folders(root, *, include_links=True):
+    if os.path.isdir(root):
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name)
+            if (include_links or not os.path.islink(folder)) and os.path.isfile(os.path.join(folder, "SKILL.md")):
+                yield name, folder
+
+
+def _user_skill_sources():
+    for rel, _ in SKILL_ROOTS_HOME:
+        yield from _skill_source_folders(os.path.join(HOME, rel))
+
+
+def _project_skill_sources():
+    roots = [rel for rel, _ in SKILL_ROOTS_PROJECT] + [GROUP_SKILL_SOURCE]
+    for project in known_projects():
+        for rel in roots:
+            root = os.path.join(project, rel)
+            if rel == GROUP_SKILL_SOURCE and local_path(root) != os.path.join(local_path(project) or "", rel):
+                continue
+            for name, folder in _skill_source_folders(root, include_links=False):
+                yield name, folder, project
+
+
 def project_skills():
-    """{스킬 이름: (원본 폴더, 프로젝트)}. 대시보드에 등록된 프로젝트 안에 실제 폴더로 놓인 스킬.
-    한 프로젝트에서만 쓰던 스킬도 그룹에 넣어 다른 프로젝트에 걸 수 있게 한다. 링크는 원본으로
-    받지 않는다 -- 다른 곳을 가리키는 링크를 원본으로 삼으면 링크를 가리키는 링크가 생긴다."""
+    """등록된 프로젝트 중 이름별 첫 스킬 원본 -> {이름: (폴더, 프로젝트)}."""
     out = {}
-    for proj in known_projects():
-        for rel in [r for r, _ in SKILL_ROOTS_PROJECT] + [GROUP_SKILL_SOURCE]:
-            root = os.path.join(proj, rel.replace("/", os.sep))
-            if rel == GROUP_SKILL_SOURCE and local_path(root) != os.path.join(local_path(proj) or "", rel):
-                continue
-            if not os.path.isdir(root):
-                continue
-            for name in sorted(os.listdir(root)):
-                d = os.path.join(root, name)
-                if not os.path.islink(d) and os.path.isfile(os.path.join(d, "SKILL.md")):
-                    out.setdefault(name, (d, proj))
+    for name, folder, project in _project_skill_sources():
+        out.setdefault(name, (folder, project))
     return out
 
 
 def skill_sources(project_dir):
-    """{스킬 이름: 원본 폴더}. 플러그인, 사용자 스킬 폴더, 등록된 프로젝트의 실제 스킬 폴더 순으로
-    찾고, 이름이 겹치면 앞의 것을 쓴다."""
+    """{스킬 이름: 원본 폴더}. 플러그인이 우선이며, 그 뒤 사용자와 프로젝트 원본을 본다."""
     out = {}
     for skills in plugin_skills().values():
         out.update(skills)
-    for rel, _agents in SKILL_ROOTS_HOME:
-        root = os.path.join(HOME, rel.replace("/", os.sep))
-        if not os.path.isdir(root):
-            continue
-        for name in sorted(os.listdir(root)):
-            d = os.path.join(root, name)
-            if os.path.isfile(os.path.join(d, "SKILL.md")):
-                out.setdefault(name, d)
-    for name, (d, _proj) in project_skills().items():
-        out.setdefault(name, d)
+    for name, folder in _user_skill_sources():
+        out.setdefault(name, folder)
+    for name, (folder, _) in project_skills().items():
+        out.setdefault(name, folder)
     return out
 
 
 def skill_candidates():
-    """{스킬 이름: [원본 폴더]}. skill_sources와 같은 곳을 찾되 내용이 다른 같은 이름을 모두 둔다."""
-    found = [d for skills in plugin_skills().values() for d in skills.items()]
-    for rel, _agents in SKILL_ROOTS_HOME:
-        root = os.path.join(HOME, rel.replace("/", os.sep))
-        for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-            if os.path.isfile(os.path.join(root, name, "SKILL.md")):
-                found.append((name, os.path.join(root, name)))
-    for proj in known_projects():   # project_skills()는 이름마다 첫 프로젝트만 준다
-        for rel in [r for r, _ in SKILL_ROOTS_PROJECT] + [GROUP_SKILL_SOURCE]:
-            root = os.path.join(proj, rel.replace("/", os.sep))
-            if rel == GROUP_SKILL_SOURCE and local_path(root) != os.path.join(local_path(proj) or "", rel):
-                continue
-            for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-                d = os.path.join(root, name)
-                if not os.path.islink(d) and os.path.isfile(os.path.join(d, "SKILL.md")):
-                    found.append((name, d))
+    """{스킬 이름: [원본 폴더]}. 내용이 다른 동명 원본을 모두 둔다."""
+    found = [item for skills in plugin_skills().values() for item in skills.items()]
+    found.extend(_user_skill_sources())
+    found.extend((name, folder) for name, folder, _ in _project_skill_sources())
     out = {}
-    for name, d in found:
+    for name, folder in found:
         dirs = out.setdefault(name, [])
-        if not any(_same_skill_file(os.path.join(x, "SKILL.md"), os.path.join(d, "SKILL.md")) for x in dirs):
-            dirs.append(d)
+        if not any(_same_skill_file(os.path.join(d, "SKILL.md"), os.path.join(folder, "SKILL.md")) for d in dirs):
+            dirs.append(folder)
     return out
+
+
+def _plugin_skill_paths():
+    return {local_path(path) for skills in plugin_skills().values() for path in skills.values()}
 
 
 def _share_dirs(project_dir, src):
     """공유 체크박스가 링크할 폴더. 플러그인 스킬은 Claude Code가 이미 플러그인으로 읽을 수 있고, .claude/skills에
     걸면 꺼 둔 플러그인의 스킬이 켜지므로 다른 에이전트의 폴더에만 건다."""
     dirs = link_dirs(project_dir)
-    plugin_paths = {local_path(p) for skills in plugin_skills().values() for p in skills.values()}
+    plugin_paths = _plugin_skill_paths()
     if local_path(src) in plugin_paths:
         return [d for d in dirs if d != ".claude/skills"]
     return dirs
@@ -1348,7 +1346,7 @@ def _share_dirs(project_dir, src):
 def _missing_in_claude(project_dir):
     """.agents/skills에 있는데 .claude/skills에 없는 스킬 -> {이름: 원본}. 플러그인 스킬은 플러그인으로 읽을 수 있어 뺀다."""
     root = os.path.join(project_dir, ".agents", "skills")
-    plugin_paths = {local_path(p) for skills in plugin_skills().values() for p in skills.values()}
+    plugin_paths = _plugin_skill_paths()
     out = {}
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         src = local_path(os.path.join(root, name))
@@ -2473,7 +2471,7 @@ def _modify_group(action, group, member, kind, source):
             return False, "unknown task group skill"
         if action == "manual":
             actual = entry.get("sources", {}).get(member) or skill_sources(PROJECT_DIR).get(member)
-            if any(local_path(actual) == local_path(path) for rows in plugin_skills().values() for path in rows.values()):
+            if local_path(actual) in _plugin_skill_paths():
                 return False, "plugin skills switch with their plugin"
             manual = entry.setdefault("manual", [])
             if member not in manual:
@@ -3785,9 +3783,13 @@ function toggleFavorite(path){
   favorites = favorites.includes(path) ? favorites.filter(p => p !== path) : [...favorites, path];
   saveFavorites(); renderSidebar(lastPanels);
 }
+async function postJSON(path, body){
+  const response = await fetch(path, {method: 'POST', body: JSON.stringify(body)});
+  return response.json();
+}
 async function forgetProject(path){
   if(!confirm(t().forget_confirm(path))) return;
-  try{ await fetch('/api/unregister', {method:'POST', body: JSON.stringify({path})}); }
+  try{ await postJSON('/api/unregister', {path}); }
   catch(e){ alert(t().error + e); return; }
   favorites = favorites.filter(p => p !== path); saveFavorites();
   delete recents[path]; localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
@@ -3900,13 +3902,12 @@ function renderSidebarList(){
     polling = false;
     let path = '';
     try{
-      const p = await (await fetch('/api/pick-folder', {method:'POST'})).json();
+      const p = await postJSON('/api/pick-folder');
       path = p.ok ? p.path : (prompt(t().add_project_prompt) || '').trim();
     } catch(e){ path = (prompt(t().add_project_prompt) || '').trim(); }
     if(!path){ polling = true; return; }
     try{
-      const r = await fetch('/api/register', {method:'POST', body: JSON.stringify({path})});
-      const d = await r.json();
+      const d = await postJSON('/api/register', {path});
       if(!d.ok){ alert(t().add_project_failed + (d.error || t().error)); }
       else chooseProject(path);
     } catch(e){ alert(t().add_project_failed + e); }
@@ -3941,8 +3942,7 @@ async function showContent(path, box, caretEl){
 async function toggle(name, enable, dotEl){
   polling = false; dotEl.classList.add('busy');
   try{
-    const r = await fetch('/api/toggle', {method:'POST', body: JSON.stringify({name, enable, project: currentProjectDir})});
-    const d = await r.json();
+    const d = await postJSON('/api/toggle', {name, enable, project: currentProjectDir});
     if(!d.ok) alert(t().toggle_failed + (d.error || t().error));
   } catch(e){ alert(t().toggle_failed + e); }
   polling = true;
@@ -3982,8 +3982,7 @@ function skillSwitch(s){
 async function toggleSkill(name, value, el){
   polling = false; el.classList.add('busy');
   try{
-    const r = await fetch('/api/skilltoggle', {method:'POST', body: JSON.stringify({name, value, project: currentProjectDir})});
-    const d = await r.json();
+    const d = await postJSON('/api/skilltoggle', {name, value, project: currentProjectDir});
     if(!d.ok) alert(t().skill_toggle_failed + (d.error || t().error));
   } catch(e){ alert(t().skill_toggle_failed + e); }
   polling = true;
@@ -4013,8 +4012,7 @@ function appendInstructionEditor(container, name, body){
 async function editGroup(action, group, member, kind, source, editor){
   polling = false;
   try{
-    const r = await fetch('/api/group', {method:'POST', body: JSON.stringify({action, group, member, kind: kind || 'plugin', source, project: currentProjectDir})});
-    const d = await r.json();
+    const d = await postJSON('/api/group', {action, group, member, kind: kind || 'plugin', source, project: currentProjectDir});
     if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
     else if(editor) editor.remove();
     else if(action === 'snapshot') selectTab('Groups');
@@ -4025,8 +4023,7 @@ async function editGroup(action, group, member, kind, source, editor){
 async function connectClaude(keep){
   polling = false;
   try{
-    const r = await fetch('/api/claudeconnect', {method:'POST', body: JSON.stringify({keep, project: currentProjectDir})});
-    const d = await r.json();
+    const d = await postJSON('/api/claudeconnect', {keep, project: currentProjectDir});
     if(!d.ok) alert(t().link_failed + (d.error || t().error));
   } catch(e){ alert(t().link_failed + e); }
   polling = true;
@@ -4035,8 +4032,7 @@ async function connectClaude(keep){
 async function setLinkDirs(dirs){
   polling = false;
   try{
-    const r = await fetch('/api/linkdirs', {method:'POST', body: JSON.stringify({dirs, project: currentProjectDir})});
-    const d = await r.json();
+    const d = await postJSON('/api/linkdirs', {dirs, project: currentProjectDir});
     if(!d.ok) alert(t().link_failed + (d.error || t().error));
   } catch(e){ alert(t().link_failed + e); }
   polling = true;
@@ -4045,8 +4041,7 @@ async function setLinkDirs(dirs){
 async function linkSkill(names, on, el){
   polling = false; el.classList.add('busy');
   try{
-    const r = await fetch('/api/linkskill', {method:'POST', body: JSON.stringify({names: [].concat(names), on, project: currentProjectDir})});
-    const d = await r.json();
+    const d = await postJSON('/api/linkskill', {names: [].concat(names), on, project: currentProjectDir});
     if(!d.ok) alert(t().link_failed + (d.error || t().error));
   } catch(e){ alert(t().link_failed + e); }
   polling = true;
@@ -4055,8 +4050,7 @@ async function linkSkill(names, on, el){
 async function assignSet(name, btn, scope){
   polling = false; btn.classList.add('busy'); btn.textContent = t().switching;
   try{
-    const r = await fetch('/api/activate', {method:'POST', body: JSON.stringify({group: name, project: currentProjectDir, scope})});
-    const d = await r.json();
+    const d = await postJSON('/api/activate', {group: name, project: currentProjectDir, scope});
     if(scope === 'repo'){
       const rows = Object.entries(d.results || {});
       const failed = rows.filter(([, result]) => !result.ok);
@@ -4122,8 +4116,7 @@ function renderUpdate(upd){
 async function runUpdate(upd){
   updState = 'running'; renderUpdate(upd);
   try{
-    const r = await fetch('/api/update', {method: 'POST', body: '{}'});
-    const d = await r.json();
+    const d = await postJSON('/api/update', {});
     if(d.ok){
       // 서버가 새 코드로 다시 뜨는 동안에는 응답이 없다. 다시 응답하면 새로고침한다.
       await new Promise(r => setTimeout(r, 2000));
@@ -4170,10 +4163,8 @@ function wtDetail(row, project){
   d.appendChild(table);
   return d;
 }
-async function worktreeRequest(action, project, extra){
-  const response = await fetch('/api/worktrees', {method: 'POST',
-    body: JSON.stringify({action, project, ...extra})});
-  return response.json();
+function worktreeRequest(action, project, extra){
+  return postJSON('/api/worktrees', {action, project, ...extra});
 }
 function renderWorktrees(container, w, project){
   if(!w) return;
@@ -4763,7 +4754,7 @@ async function tick(){
         meta.appendChild(badges);
         const secMiss = (p.agents||[]).filter(a => (st[a] || 'none') !== 'all');
         const ids = (row.skills||[]).filter(x => x.linkable).map(x => x.id);
-        const helpBoxes = [];
+        let helpBox;
         if(ids.length && isPlugin){
           const share = document.createElement('label');
           share.className = 'share' + (secMiss.length ? '' : ' share-done');
@@ -4777,18 +4768,19 @@ async function tick(){
           // (?) 를 누르면 기술 설명이 그 줄 아래에 펼쳐진다. 늘 보일 필요는 없는 글이라 평소엔 숨긴다.
           const help = document.createElement('span'); help.className = 'help'; help.textContent = '?';
           help.title = t().help_tip;
-          const helpBox = document.createElement('div'); helpBox.className = 'note help-box';
+          helpBox = document.createElement('div'); helpBox.className = 'note help-box';
           helpBox.style.display = helpOpen[key] ? '' : 'none';   // 몇 초마다 다시 그려도 펼친 채로 남게
           helpBox.textContent = t().share_all_tip;
           help.onclick = e => { e.stopPropagation(); helpOpen[key] = !helpOpen[key]; helpBox.style.display = helpOpen[key] ? '' : 'none'; };
           meta.appendChild(help);
-          helpBoxes.push(helpBox);
         }
         wrap.appendChild(meta);
-        for(const hb of helpBoxes) wrap.appendChild(hb);
+        if(helpBox) wrap.appendChild(helpBox);
 
         if(skillsOpen[key]){
           if(hasSkills){
+            const secUniform = isPlugin && (p.agents||[]).every(a => (row.section_state||{})[a] !== 'some');
+            const sec = (p.agents||[]).filter(a => (row.section_state||{})[a] === 'all').join('|');
             for(const s of row.skills){
               const srow = document.createElement('div'); srow.className = 'row sub skill-row';
               const fixedHelp = fixedSkillHelp(srow, s);
@@ -4825,9 +4817,8 @@ async function tick(){
               // 다르면 켜진 것과 꺼진 것을 다 그린다. 여기서 꺼진 것을 빼면 "아무 데서도
               // 안 보이는 스킬"이 뱃지 0개가 되어 "섹션과 같음"과 화면에서 구별되지 않는다.
               const badges = document.createElement('span');
-              const secUniform = isPlugin && (p.agents||[]).every(a => (row.section_state||{})[a] !== 'some');
-              const sec = (p.agents||[]).filter(a => (row.section_state||{})[a] === 'all').join('|');
-              if(!secUniform || (s.agents||[]).join('|') !== sec){
+              const sameAsSection = secUniform && (s.agents||[]).join('|') === sec;
+              if(!sameAsSection){
                 for(const a of (p.agents||[])){
                   // 스위치로 끈 스킬은 Claude Code가 읽지 않는다. 폴더를 볼 수 있어도 꺼진 것으로 그린다.
                   const on = (s.agents||[]).includes(a) && !(a === 'Claude Code' && s.enabled === false);
@@ -4842,9 +4833,6 @@ async function tick(){
               if(s.linkable){
                 // 섹션과 같은 말이면 글자를 반복하지 않는다. 뱃지와 같은 규칙.
                 const miss = (s.missing||[]).map(shortAgent);
-                const secAll = (p.agents||[]).filter(a => (row.section_state||{})[a] === 'all');
-                const uniform = isPlugin && (p.agents||[]).every(a => (row.section_state||{})[a] !== 'some');
-                const sameAsSection = uniform && (s.agents||[]).join('|') === secAll.join('|');
                 const share = document.createElement('label');
                 share.className = 'share' + (miss.length ? '' : ' share-done');
                 const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!s.shared;
@@ -4925,12 +4913,6 @@ def _png_chunk(tag, data):
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
 
-def _solid_png(size, rgb):
-    # "앱으로 설치" 버튼의 매니페스트 아이콘. PNG 하나로 충분해서 이미지 라이브러리를
-    # 넣지 않고 손으로 인코딩한다 -- 필터 바이트 0(그대로) + zlib. 픽셀 단위로 그린다.
-    return _raster_png(size, lambda x, y: rgb)
-
-
 def _raster_png(size, pixel):
     """pixel(x, y) -> (r,g,b) 함수를 픽셀마다 불러 PNG로 인코딩한다."""
     rows = bytearray()
@@ -4976,15 +4958,26 @@ MANIFEST_JSON = json.dumps({
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    _PROJECT_POST = {
+        "/api/toggle", "/api/skilltoggle", "/api/activate",
+        "/api/claudeconnect", "/api/linkdirs", "/api/linkskill",
+    }
+    _JSON_POST = _PROJECT_POST | {"/api/worktrees", "/api/group", "/api/register", "/api/unregister"}
+
     def log_message(self, *a): pass
 
-    def _send_json(self, obj, code=200):
-        body = json.dumps(obj, ensure_ascii=False).encode()
+    def _send_body(self, body, content_type, code=200):
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_json(self, obj, code=200):
+        self._send_body(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", code)
+
+    def _api_error(self, message, code=400):
+        self._send_json({"ok": False, "error": message}, code)
 
     def do_GET(self):
         from urllib.parse import urlparse, parse_qs, unquote
@@ -4998,45 +4991,54 @@ class Handler(http.server.BaseHTTPRequestHandler):
             build_state()  # ensure READABLE_PATHS is fresh before checking
             text, err = read_content(path)
             if text is None:
-                self._send_json({"ok": False, "error": err}, 403)
+                self._api_error(err, 403)
             else:
                 self._send_json({"ok": True, "text": text})
         elif self.path == "/manifest.json":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/manifest+json")
-            self.send_header("Content-Length", str(len(MANIFEST_JSON)))
-            self.end_headers()
-            self.wfile.write(MANIFEST_JSON)
+            self._send_body(MANIFEST_JSON, "application/manifest+json")
         elif self.path == "/icon.png":
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(ICON_PNG)))
-            self.end_headers()
-            self.wfile.write(ICON_PNG)
+            self._send_body(ICON_PNG, "image/png")
         else:
-            body = PAGE.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_body(PAGE.encode(), "text/html; charset=utf-8")
 
     def do_POST(self):
-        if self.path == "/api/worktrees":
-            try:
-                payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-                if not isinstance(payload, dict):
-                    raise ValueError("bad request")
-            except (ValueError, TypeError):
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project")
+        route = self.path
+        if route == "/api/pick-folder":
+            path = pick_folder()
+            return self._send_json({"ok": path is not None, "path": path or ""})
+        if route == "/api/update":
+            prefix = brew_prefix()
+            if not prefix:
+                return self._api_error("not a Homebrew install")
+            ok, err = brew_update(prefix, read_json(UPDATE_CACHE_FILE).get("latest"))
+            self._send_json({"ok": ok, "error": err})
+            if ok:
+                threading.Thread(target=restart_into, args=(prefix,), daemon=True).start()
+            return
+        if route not in self._JSON_POST:
+            return self._api_error("not found", 404)
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if length < 0:
+                raise ValueError("negative Content-Length")
+            payload = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, TypeError, RecursionError):
+            return self._api_error("bad request")
+        if not isinstance(payload, dict):
+            return self._api_error("bad request")
+        project, action = payload.get("project"), payload.get("action")
+        if route in self._PROJECT_POST:
+            project = project or PROJECT_DIR
+        if route in self._PROJECT_POST or (route == "/api/group" and action == "snapshot"):
+            if project not in known_projects():
+                return self._api_error("unknown project")
+
+        if route == "/api/worktrees":
             repo = git_repository(project)
             # A discovered checkout is usable if its repository is already known.
-            # Merely looking at it never registers it or edits its settings.
             known = [git_repository(p) for p in known_projects()]
             if not repo or not any(r and r["common_dir"] == repo["common_dir"] for r in known):
-                return self._send_json({"ok": False, "error": "unknown repository"}, 400)
-            action = payload.get("action")
+                return self._api_error("unknown repository")
             config = payload.get("config")
             if action == "preview":
                 result = preview_worktree_skills(project, payload.get("targets"), config)
@@ -5047,138 +5049,53 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif action == "override":
                 result = set_worktree_override(project, payload.get("target"), payload.get("mode"), config)
             else:
-                return self._send_json({"ok": False, "error": "unknown action"}, 400)
+                return self._api_error("unknown action")
             return self._send_json(result)
-        elif self.path == "/api/toggle":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project", "") or PROJECT_DIR
-            if project not in known_projects():
-                return self._send_json({"ok": False, "error": "unknown project"}, 400)
+        if route == "/api/toggle":
             ok, err = set_plugins({payload.get("name", ""): bool(payload.get("enable"))}, project)
-            self._send_json({"ok": ok, "error": err})
-        elif self.path == "/api/skilltoggle":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project", "") or PROJECT_DIR
-            if project not in known_projects():
-                return self._send_json({"ok": False, "error": "unknown project"}, 400)
+        elif route == "/api/skilltoggle":
             value = payload.get("value") if "value" in payload else bool(payload.get("enable"))
             ok, err = set_skill_overrides({payload.get("name", ""): value}, project)
-            self._send_json({"ok": ok, "error": err})
-        elif self.path == "/api/group":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            action = payload.get("action", "")
+        elif route == "/api/group":
             if action == "snapshot":
-                project = payload.get("project")
-                if project not in known_projects():
-                    return self._send_json({"ok": False, "error": "unknown project"}, 400)
                 ok, err = snapshot_group(payload.get("group", ""), project)
             else:
-                ok, err = modify_group(action, payload.get("group", ""),
+                ok, err = modify_group(payload.get("action", ""), payload.get("group", ""),
                                        payload.get("member", "") or payload.get("plugin", ""),
                                        payload.get("kind", "plugin"), payload.get("source"))
-            self._send_json({"ok": ok, "error": err})
-        elif self.path == "/api/activate":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project", "") or PROJECT_DIR
-            if project not in known_projects():
-                return self._send_json({"ok": False, "error": "unknown project"}, 400)
+        elif route == "/api/activate":
             scope = payload.get("scope", "project")
             group = payload.get("group", "")
             if not isinstance(group, str) or scope not in ("project", "repo"):
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
+                return self._api_error("bad request")
             if scope == "repo":
-                self._send_json(assign_set_repo(group, project))
-            else:
-                ok, err = assign_set(group, project)
-                self._send_json({"ok": ok, "error": err})
-        elif self.path == "/api/claudeconnect":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project", "") or PROJECT_DIR
-            if project not in known_projects():
-                return self._send_json({"ok": False, "error": "unknown project"}, 400)
+                return self._send_json(assign_set_repo(group, project))
+            ok, err = assign_set(group, project)
+        elif route == "/api/claudeconnect":
             ok, err = connect_claude(project, bool(payload.get("keep")))
-            self._send_json({"ok": ok, "error": err})
-        elif self.path == "/api/linkdirs":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project", "") or PROJECT_DIR
-            if project not in known_projects():
-                return self._send_json({"ok": False, "error": "unknown project"}, 400)
+        elif route == "/api/linkdirs":
             ok, err = set_link_dirs(project, payload.get("dirs"))
-            self._send_json({"ok": ok, "error": err})
-        elif self.path == "/api/linkskill":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
-            project = payload.get("project", "") or PROJECT_DIR
-            if project not in known_projects():
-                return self._send_json({"ok": False, "error": "unknown project"}, 400)
+        elif route == "/api/linkskill":
             names = payload.get("names") or [payload.get("name", "")]
             on = bool(payload.get("on"))
-            errs = []
-            for n in names:
-                ok, err = link_skill(n, on, project)
-                if not ok:
-                    errs.append(f"{n}: {err}")
-            self._send_json({"ok": not errs, "error": "; ".join(errs[:3])})
-        elif self.path == "/api/pick-folder":
-            path = pick_folder()
-            self._send_json({"ok": path is not None, "path": path or ""})
-        elif self.path == "/api/register":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
+            errors = []
+            for name in names:
+                linked, error = link_skill(name, on, project)
+                if not linked:
+                    errors.append(f"{name}: {error}")
+            ok, err = not errors, "; ".join(errors[:3])
+        elif route == "/api/register":
             path = payload.get("path", "")
             if path and os.path.isdir(path):
                 register_project(path)
-                self._send_json({"ok": True})
-            else:
-                self._send_json({"ok": False, "error": "directory not found"}, 400)
-        elif self.path == "/api/unregister":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except Exception:
-                return self._send_json({"ok": False, "error": "bad request"}, 400)
+                return self._send_json({"ok": True})
+            return self._api_error("directory not found")
+        elif route == "/api/unregister":
             unregister_project(payload.get("path", ""))
-            self._send_json({"ok": True})
-        elif self.path == "/api/update":
-            prefix = brew_prefix()
-            if not prefix:
-                return self._send_json({"ok": False, "error": "not a Homebrew install"}, 400)
-            ok, err = brew_update(prefix, read_json(UPDATE_CACHE_FILE).get("latest"))
-            self._send_json({"ok": ok, "error": err})
-            if ok:
-                threading.Thread(target=restart_into, args=(prefix,), daemon=True).start()
+            return self._send_json({"ok": True})
         else:
-            self._send_json({"ok": False, "error": "not found"}, 404)
+            return self._api_error("not found", 404)
+        self._send_json({"ok": ok, "error": err})
 
 
 # 127.0.0.1로 가는 요청이 환경 변수의 프록시로 새지 않게 한다.
