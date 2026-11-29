@@ -1168,10 +1168,11 @@ def _scan_skill_root(root, label, agents, found, prefix=None):
         row = next((r for r in same_name if r["real"] == real or _same_bytes(r["path"], md)), None)
         if row is None:
             row = found[f"{name}@{label}" if same_name else name] = {
-                "name": name, "agents": [], "roots": [], "path": md, "real": real, "codex_paths": set()}
+                "name": name, "agents": [], "roots": [], "path": md, "real": real, "codex_paths": set(), "codex_discovered": set()}
         row["roots"].append(label)
         if "Codex" in agents:   # 내용이 같아 합친 행의 path는 다른 에이전트의 복사본일 수 있다
             row["codex_paths"] |= {md, real}
+            row["codex_discovered"].add(md)
         others = [r for r in same_name if r is not row]
         for a in agents:
             taken = [r for r in others if a in r["agents"]] if a != "Codex" else []
@@ -1456,6 +1457,24 @@ def link_skill(name, on, project_dir, src=None, also=(), dirs=None):
     except Exception as e:
         return False, str(e)
     return True, ""
+
+
+def _share_selected_skill(project_dir, name, expected_source):
+    """Validate the source and destination the user saw before writing links."""
+    if not _valid_skill_name(name) or not isinstance(expected_source, str):
+        return False, "invalid skill source"
+    try:
+        with _group_transaction():
+            source = local_path(skill_sources(project_dir).get(name))
+            if source != expected_source or not _skill_file_readable(source):
+                return False, "skill source changed; review the current source"
+            dirs = _share_dirs(project_dir, source)
+            if not dirs or any(_skill_path_state(project_dir, rel, name, source) not in
+                               ("missing", "linked", "original") for rel in dirs):
+                return False, "skill destination changed or is unavailable"
+            return link_skill(name, True, project_dir, src=source, dirs=dirs)
+    except OSError as e:
+        return False, str(e)
 
 
 # Local HUD data, never written into a checkout or an agent's settings.
@@ -2112,12 +2131,27 @@ def collect_skills(ctx):
         real_md = os.path.realpath(os.path.join(skill["path"], "SKILL.md"))
         agents = [a for a in agents if not ((a == "Codex" and not _codex_skill_enabled(codex_rules, skill.get("name"), real_md)) or skill.get("name") in by_name_off.get(a, ()))]
         skill["agents"] = agents
+        skill["real_source"] = os.path.realpath(skill["path"])
+        skill["observed_sources"] = {
+            "Codex": sorted({os.path.realpath(os.path.dirname(path)) for path in (hit["codex_discovered"] if hit else ())
+                             if _codex_skill_enabled(codex_rules, skill.get("name"), path)}),
+            "Claude Code": [os.path.realpath(os.path.dirname(hit["claude_path"]))
+                            if hit and hit.get("claude_path") else skill["real_source"]]
+                           if "Claude Code" in agents else [],
+        }
         skill["missing"] = [a for a in SKILL_AGENTS if a not in agents and a in reachable]
         skill["roots"] = hit["roots"] if hit else []
-        skill["shared"] = skill_is_shared(project_dir, skill["id"], sources.get(skill["id"]))
-        # 링크는 원본을 건다. 이름만 같은 다른 파일을 걸게 되면 체크박스를 주지 않는다.
-        skill["linkable"] = skill["id"] in sources and bool(_share_dirs(project_dir, sources[skill["id"]])) and _same_skill_file(
-            os.path.join(sources[skill["id"]], "SKILL.md"), os.path.join(skill["path"], "SKILL.md"))
+        source = sources.get(skill["id"])
+        dirs = _share_dirs(project_dir, source) if source and _valid_skill_name(skill["id"]) else []
+        states = {d: _skill_path_state(project_dir, d, skill["id"], source) for d in dirs}
+        skill["shared"] = bool(source) and _valid_skill_name(skill["id"]) and all(
+            state in ("linked", "original") for state in states.values())
+        # 같은 이름의 다른 파일과는 연결 상태를 합치지 않는다.
+        skill["linkable"] = bool(dirs) and _same_skill_file(os.path.join(source, "SKILL.md"), real_md)
+        if skill["linkable"]:
+            skill["share_states"] = states
+            skill["share_source"] = local_path(source)
+        skill["folder"] = hit["name"] if hit else skill["id"]
         READABLE_PATHS.add(os.path.join(skill["path"], "SKILL.md"))
         return skill
 
@@ -2175,6 +2209,7 @@ def collect_skills(ctx):
         "rows": rows,
         "agents": SKILL_AGENTS,
         "loaded": _loaded_count(rows),
+        "project_skill_options": _project_snapshot_skills(project_dir, index, overrides),
         "tokens": tokens,
         "load": session_load(project_dir, tokens),
         "has_local": has_local,
@@ -2431,6 +2466,8 @@ def read_sets():
                     out[name]["manual"] = manual
             if isinstance(v.get("instructions"), str) and v["instructions"].strip():
                 out[name]["instructions"] = v["instructions"]
+            if v.get("project_only") is True:
+                out[name]["project_only"] = True
     return out
 
 
@@ -2527,7 +2564,32 @@ def _remove_manual_skill(entry, member):
             del entry["manual"]
 
 
-def snapshot_group(name, project_dir):
+def _project_snapshot_skills(project_dir, index, overrides):
+    project_roots = {rel for rel, agents in SKILL_ROOTS_PROJECT if {"Codex", "Claude Code"}.intersection(agents)}
+    options = {}
+    for hit in index.values():
+        folder = hit["name"]
+        if not _valid_skill_name(folder):
+            continue
+        # The visibility index merges equal SKILL.md bodies. Their reference
+        # files can differ, so a snapshot still distinguishes original folders.
+        for rel in sorted(project_roots.intersection(hit["roots"])):
+            skill_dir = os.path.join(project_dir, rel, folder)
+            path = os.path.join(skill_dir, "SKILL.md")
+            source = local_path(skill_dir)
+            if not _skill_file_readable(source):
+                continue
+            value = overrides.get(_frontmatter(path)[0])
+            if value == "off":
+                continue
+            options.setdefault(folder, {})[source] = {
+                "source": source,
+                "manual": value == "user-invocable-only" or _manual_only(path),
+            }
+    return {name: list(variants.values()) for name, variants in sorted(options.items())}
+
+
+def snapshot_group(name, project_dir, *, project_only=False, instructions="", selected_skills=None):
     name = name.strip() if isinstance(name, str) else ""
     if not name:
         return False, "set name required"
@@ -2538,27 +2600,47 @@ def snapshot_group(name, project_dir):
             sets = read_sets()
             if name in sets:
                 return False, "Task Group already exists"
-            enabled, _ = plugin_state(project_dir)
             overrides, _ = skill_overrides(project_dir)
             manual, pins = [], {}
-            for skill_name, hit in sorted(loose_claude_skills(project_dir).items()):
-                value = overrides.get(skill_name)
-                if value == "off":
-                    continue
-                skill_path = hit["claude_path"]
-                skill_dir = os.path.dirname(skill_path)
-                folder = os.path.basename(skill_dir)
-                source = local_path(skill_dir)
-                if not _valid_skill_name(folder) or not _skill_file_readable(source):
-                    continue
-                pins[folder] = source
-                if value == "user-invocable-only" or _manual_only(skill_path):
-                    manual.append(folder)
-            entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": list(pins)}
+            if project_only:
+                options = _project_snapshot_skills(project_dir, _skill_root_index(project_dir), overrides)
+                if selected_skills is not None and (not isinstance(selected_skills, (list, dict))
+                        or any(not isinstance(skill, str) or skill not in options for skill in selected_skills)):
+                    return False, "Unknown project skill in selection"
+                selected = options if selected_skills is None else dict.fromkeys(selected_skills)
+                shown_sources = selected_skills if isinstance(selected_skills, dict) else None
+                for folder in selected:
+                    variants = options[folder]
+                    if len(variants) != 1:
+                        return False, f"Different sources for skill: {folder}"
+                    source = variants[0]["source"]
+                    if shown_sources is not None and shown_sources[folder] != source:
+                        return False, f"Skill source changed: {folder}"
+                    pins[folder] = source
+                    if variants[0]["manual"]:
+                        manual.append(folder)
+                entry = {"plugins": [], "skills": list(pins), "project_only": True}
+            else:
+                enabled, _ = plugin_state(project_dir)
+                for skill_name, hit in sorted(loose_claude_skills(project_dir).items()):
+                    value = overrides.get(skill_name)
+                    if value == "off":
+                        continue
+                    skill_path = hit["claude_path"]
+                    skill_dir = os.path.dirname(skill_path)
+                    folder = os.path.basename(skill_dir)
+                    source = local_path(skill_dir)
+                    if not _valid_skill_name(folder) or not _skill_file_readable(source):
+                        continue
+                    pins[folder] = source
+                    if value == "user-invocable-only" or _manual_only(skill_path):
+                        manual.append(folder)
+                entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": list(pins)}
             if pins:
                 entry["sources"] = pins
             if manual:
                 entry["manual"] = manual
+            _set_group_instructions(entry, instructions)
             sets[name] = entry
             return write_sets(sets)
     except (OSError, ValueError) as e:
@@ -2775,8 +2857,8 @@ def _check_group_skill_links(project_dir, entry, saved, sources, dirs):
             if state in ("broken", "conflict") and (
                     not os.path.islink(path) or os.readlink(path) != links.get(f"{folder}/{name}")):
                 raise ValueError(f"{name}: an existing link has a different source")
-            if state == "occupied" and not _same_skill_file(
-                    os.path.join(path, "SKILL.md"), os.path.join(src, "SKILL.md")):
+            if state == "occupied" and (entry.get("project_only") or not _same_skill_file(
+                    os.path.join(path, "SKILL.md"), os.path.join(src, "SKILL.md"))):
                 raise ValueError(f"{name}: a different folder with this name is already in the project")
 
 
@@ -2847,7 +2929,8 @@ def _assign_set(name, project_dir):
     saved = restore.get(project_dir)
     assigned = read_json(SETS_FILE, {})
     entry = sets.get(name, {})
-    owned_links = bool(entry.get("instructions") or (saved is not None and (saved.get("owned_links") or saved.get("instructions"))))
+    strict_group = bool(entry.get("instructions") or entry.get("project_only"))
+    owned_links = strict_group or bool(saved and (saved.get("owned_links") or saved.get("instructions")))
     legacy_links = not owned_links
     if name and saved is None:
         saved = restore[project_dir] = {}
@@ -2855,10 +2938,10 @@ def _assign_set(name, project_dir):
     sources = skill_sources(project_dir)
     if owned_links and saved is not None and "links" not in saved:
         old_entry = sets.get(assigned.get(project_dir), {})
-        if old_entry and not old_entry.get("instructions"):
+        if old_entry and not (old_entry.get("instructions") or old_entry.get("project_only")):
             saved["links"] = _adopt_legacy_group_links(project_dir, old_entry, sources)
     try:
-        if entry.get("instructions"):
+        if strict_group:
             _check_group_skill_links(project_dir, entry, saved, sources, dirs)
         previous_instructions = saved.get("instructions", {}) if saved is not None else {}
         new_instructions, changes = _plan_group_instructions(project_dir, entry, previous_instructions)
@@ -3097,9 +3180,55 @@ def proc_usage():
     return {"mb": round(rss / 1048576, 1), "cpu": round(dc / dw * 100, 1) if dw > 0.05 else None}
 
 
+def _group_disk_outcome(project_dir, group, rows):
+    """선택한 정의와 지금 파일·설정에서 찾은 구성원을 대조한다."""
+    entry = read_sets().get(group, {})
+    sources = skill_sources(project_dir)
+    pins = entry.get("sources", {})
+    expected_skills = {name: local_path(pins.get(name) or sources.get(name)) for name in entry.get("skills", [])}
+    exposed = session_instructions(project_dir)
+    managed = read_json(SETS_FILE + ".restore", {}).get(project_dir, {}).get("instructions", {})
+    task_text = entry.get("instructions")
+    expected_block = _instruction_block(task_text) if task_text and not any(
+        mark in task_text for mark in (GROUP_INSTRUCTION_START, GROUP_INSTRUCTION_END)) else None
+    instruction_paths = set()
+    for rel, record in managed.items():
+        try:
+            path = _project_file_path(project_dir, rel)
+            text = _regular_file_text(path)
+            if expected_block and record.get("block") == expected_block and text and expected_block in text:
+                instruction_paths.add(os.path.realpath(path))
+        except (OSError, ValueError):
+            continue
+    results = {}
+    for agent in ("Codex", "Claude Code"):
+        found = set()
+        for row in rows:
+            for skill in row["skills"]:
+                if agent != "Claude Code" or (row.get("enabled") is not False and skill.get("override") != "off"):
+                    found.update((skill["folder"], source) for source in skill["observed_sources"][agent])
+        missing = [name for name, source in expected_skills.items() if (name, source) not in found]
+        if agent == "Claude Code":
+            enabled = {row["name"] for row in rows if row["enabled"] is True}
+            missing.extend(name for name in entry.get("plugins", []) if name not in enabled)
+        expected = len(expected_skills) + (len(entry.get("plugins", [])) if agent == "Claude Code" else 0)
+        results[agent] = {
+            "expected": expected, "found": expected - len(missing), "missing": missing,
+            "instructions": bool(instruction_paths.intersection(exposed[agent])) if task_text else None,
+        }
+    return results
+
+
 def build_state(project_dir=None):
     ctx = {"project_dir": project_dir}
-    return {"ts": time.time(), "proc": proc_usage(), "panels": [p(ctx) for p in PANELS]}
+    panels = [panel(ctx) for panel in PANELS]
+    groups = next((p for p in panels if "assigned" in p), {})
+    skills = next((p for p in panels if "tokens" in p), {})
+    if groups.get("assigned") and skills:
+        active = next((g for g in groups["groups"] if g["assigned"]), None)
+        if active is not None:
+            active["disk_outcome"] = _group_disk_outcome(groups["project_dir"], active["name"], skills["rows"])
+    return {"ts": time.time(), "proc": proc_usage(), "panels": panels}
 
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
@@ -3212,6 +3341,16 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .link-options .share{margin-left:0}
 .link-options{font-size:12px;color:var(--dim)}
 .toolbar-end{margin-left:auto}
+.setup-tools{border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:12px}
+.setup-tools summary{cursor:pointer;font-weight:600}
+.setup-skills{max-height:300px;overflow:auto}
+.setup-skill-path{font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+.setup-form{display:grid;gap:8px;max-width:560px;margin:8px 0}
+.setup-choice{display:block}
+.setup-form fieldset{border:1px solid var(--border);margin:0}
+.setup-form input[type=text],.setup-form textarea{width:100%;box-sizing:border-box;color:var(--text);background:var(--bg);border:1px solid var(--border);padding:6px}
+.group-outcome{margin:8px 0;border:1px solid var(--border);border-radius:6px;padding:6px 10px}
+.group-outcome summary{cursor:pointer}
 .section-label{margin:12px 0 6px;font-size:12px}
 .missing-files{margin:6px 0;color:var(--dim);font-size:12px}
 .loadline.loadline-off{background:transparent;border-color:transparent;padding-left:0;padding-right:0}
@@ -3374,6 +3513,22 @@ const T = {
     group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
     group_save_instructions: 'Save instructions',
     group_snapshot: 'Save as Task Group',
+    setup_share: 'Share skills',
+    setup_rules: 'Instructions',
+    setup_sources: 'Source conflict',
+    setup_unlinked: 'Blocked',
+    setup_empty: 'No shareable skills',
+    setup_name: 'Group name',
+    setup_instructions: 'Task instructions (optional)',
+    setup_include_global: 'Claude switches + global',
+    setup_select_skills: 'Project skills',
+    setup_saved: 'Saved',
+    disk_outcome: 'Result · Files & settings',
+    disk_members: 'Members',
+    disk_instructions_ok: 'Found',
+    disk_instructions_missing: 'Missing',
+    disk_missing: 'Missing',
+    disk_verify: 'Verify in a new session',
     group_cancel_instructions: 'Cancel',
     group_instructions_pending: 'Unapplied instructions',
     group_instructions_conflict: 'Instruction file conflict',
@@ -3543,6 +3698,22 @@ const T = {
     group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
     group_save_instructions: '지침 저장',
     group_snapshot: 'Task Group으로 저장',
+    setup_share: '스킬 공유',
+    setup_rules: '지침',
+    setup_sources: '원본 충돌',
+    setup_unlinked: '연결 불가',
+    setup_empty: '공유할 스킬 없음',
+    setup_name: '그룹 이름',
+    setup_instructions: '작업 지침 (선택)',
+    setup_include_global: 'Claude 스위치·전역 포함',
+    setup_select_skills: '프로젝트 스킬',
+    setup_saved: '저장됨',
+    disk_outcome: '결과 · 파일·설정',
+    disk_members: '구성원',
+    disk_instructions_ok: '확인',
+    disk_instructions_missing: '누락',
+    disk_missing: '누락',
+    disk_verify: '새 세션에서 확인',
     group_cancel_instructions: '취소',
     group_instructions_pending: '지침 적용 대기',
     group_instructions_conflict: '지침 파일 충돌',
@@ -3777,6 +3948,9 @@ const contentCache = {};
 const worktreeDrafts = {};
 const worktreeRowOpen = {};
 let worktreeOpen = false;
+const setupSharingOpen = new Set();
+const groupOutcomeOpen = new Set();
+let savedSetup = null;
 const missingInstructionOpen = {};
 // 사이드바 상태: 지금 프로젝트 선택(agent-hud-project)과 같은 자리(localStorage)에 둔다.
 // 서버 쪽 파일을 늘리지 않아도 되고, 기기별로 다른 즐겨찾기를 갖는 게 오히려 자연스럽다.
@@ -4043,10 +4217,10 @@ async function setLinkDirs(dirs){
   polling = true;
   await tick();
 }
-async function linkSkill(names, on, el){
+async function linkSkill(names, on, el, source){
   polling = false; el.classList.add('busy');
   try{
-    const d = await postJSON('/api/linkskill', {names: [].concat(names), on, project: currentProjectDir});
+    const d = await postJSON('/api/linkskill', {names: [].concat(names), on, project: currentProjectDir, source});
     if(!d.ok) alert(t().link_failed + (d.error || t().error));
   } catch(e){ alert(t().link_failed + e); }
   polling = true;
@@ -4054,8 +4228,10 @@ async function linkSkill(names, on, el){
 }
 async function assignSet(name, btn, scope){
   polling = false; btn.classList.add('busy'); btn.textContent = t().switching;
+  const project = currentProjectDir;
   try{
-    const d = await postJSON('/api/activate', {group: name, project: currentProjectDir, scope});
+    const d = await postJSON('/api/activate', {group: name, project, scope});
+    if(name && (d.ok || d.error?.startsWith('partly applied:'))) groupOutcomeOpen.add(JSON.stringify([project, name]));
     if(scope === 'repo'){
       const rows = Object.entries(d.results || {});
       const failed = rows.filter(([, result]) => !result.ok);
@@ -4337,9 +4513,191 @@ function renderInstructionSync(container, panel){
   container.appendChild(button);
 }
 
+function renderSharingSetup(container, panel, instructions){
+  if(!instructions?.sync_project || (selectedProject && selectedProject !== panel.project_dir)) return;
+  const details = document.createElement('details'); details.className = 'setup-tools';
+  details.open = setupSharingOpen.has(panel.project_dir);
+  details.ontoggle = () => {
+    if(details.open) setupSharingOpen.add(panel.project_dir);
+    else setupSharingOpen.delete(panel.project_dir);
+  };
+  const summary = document.createElement('summary'); summary.textContent = t().setup_share;
+  details.appendChild(summary);
+  const toolbar = document.createElement('div'); toolbar.className = 'panel-actions';
+  const rules = document.createElement('button'); rules.className = 'btn'; rules.textContent = t().setup_rules;
+  rules.onclick = () => { selectTab('Instructions & agents (read-only)'); rerender(); };
+  toolbar.appendChild(rules);
+  renderInstructionSync(toolbar, instructions);
+  details.appendChild(toolbar);
+
+  const byFolder = new Map();
+  for(const skill of panel.rows.flatMap(row => row.skills)){
+    const variants = byFolder.get(skill.folder) || new Map();
+    if(!variants.has(skill.real_source) || skill.linkable) variants.set(skill.real_source, skill);
+    byFolder.set(skill.folder, variants);
+  }
+  const projectSkills = panel.project_skill_options || {};
+  for(const [folder, originals] of Object.entries(projectSkills)){
+    const variants = byFolder.get(folder) || new Map();
+    for(const original of originals){
+      if(!variants.has(original.source)) variants.set(original.source, {name: folder, real_source: original.source});
+    }
+    byFolder.set(folder, variants);
+  }
+  const list = document.createElement('div'); list.className = 'setup-skills';
+  for(const [folder, variants] of byFolder){
+    const entries = [...variants.values()];
+    if(entries.length < 2 && !entries[0].linkable && !(folder in projectSkills)) continue;
+    const line = document.createElement('div'); line.className = 'row';
+    const skill = entries[0];
+    if(entries.length > 1){
+      const sources = document.createElement('details');
+      const key = JSON.stringify([panel.project_dir, folder]);
+      sources.open = setupSharingOpen.has(key);
+      sources.ontoggle = () => {
+        if(sources.open) setupSharingOpen.add(key);
+        else setupSharingOpen.delete(key);
+      };
+      const heading = document.createElement('summary');
+      heading.textContent = `${folder} · ${t().setup_sources}`;
+      sources.appendChild(heading);
+      for(const source of entries){
+        const path = document.createElement('div'); path.className = 'setup-skill-path';
+        path.textContent = source.real_source;
+        sources.appendChild(path);
+      }
+      line.appendChild(sources);
+    } else {
+      const name = document.createElement('span'); name.textContent = skill.name;
+      name.title = skill.real_source;
+      line.appendChild(name);
+      const states = Object.values(skill.share_states || {});
+      const ready = states.length && states.every(s => ['linked', 'original'].includes(s));
+      const blocked = !skill.linkable || skill.share_source !== skill.real_source || states.some(s => !['missing','linked','original'].includes(s));
+      if(!blocked && !ready){
+        const button = document.createElement('button'); button.className = 'btn';
+        button.textContent = t().share_short;
+        button.ariaLabel = `${t().share_short} ${skill.name}`;
+        button.onclick = () => {
+          if(currentProjectDir === panel.project_dir && (!selectedProject || selectedProject === panel.project_dir)){
+            linkSkill(skill.id, true, button, skill.share_source);
+          }
+        };
+        line.appendChild(button);
+      } else {
+        const status = document.createElement('span'); status.className = 'tag';
+        status.textContent = blocked ? t().setup_unlinked : t().share_done;
+        line.appendChild(status);
+      }
+    }
+    list.appendChild(line);
+  }
+  if(!list.childElementCount) list.textContent = t().setup_empty;
+  details.appendChild(list);
+  container.appendChild(details);
+}
+
+function renderSetupSave(container, panel, instructions){
+  if(!instructions?.sync_project || (selectedProject && selectedProject !== panel.project_dir)) return;
+  const actions = document.createElement('div'); actions.className = 'panel-actions';
+  const open = document.createElement('button'); open.className = 'btn toolbar-end';
+  open.textContent = t().group_snapshot;
+  actions.appendChild(open);
+  container.appendChild(actions);
+  open.onclick = () => {
+    if(container.querySelector('.setup-form')) return;
+    const form = document.createElement('form'); form.className = 'setup-form';
+    const name = document.createElement('input'); name.type = 'text'; name.required = true;
+    const body = document.createElement('textarea'); body.rows = 3;
+    const include = document.createElement('input'); include.type = 'checkbox';
+    for(const [field, title] of [[name, t().setup_name], [body, t().setup_instructions], [include, t().setup_include_global]]){
+      const label = document.createElement('label'); label.textContent = title;
+      label.appendChild(field); form.appendChild(label);
+    }
+    const skills = document.createElement('fieldset');
+    const legend = document.createElement('legend'); legend.textContent = t().setup_select_skills;
+    skills.appendChild(legend);
+    const choices = [];
+    for(const [skill, variants] of Object.entries(panel.project_skill_options || {})){
+      const label = document.createElement('label'); label.className = 'setup-choice';
+      const pick = document.createElement('input'); pick.type = 'checkbox'; pick.value = skill;
+      pick.disabled = variants.length !== 1;
+      label.title = variants.map(v => v.source).join('\n');
+      label.append(pick, document.createTextNode(' ' + skill));
+      if(pick.disabled) label.appendChild(document.createTextNode(' · ' + t().setup_sources));
+      else choices.push({pick, source: variants[0].source});
+      skills.appendChild(label);
+    }
+    form.appendChild(skills);
+    include.onchange = () => { skills.disabled = include.checked; };
+    const save = document.createElement('button'); save.className = 'btn'; save.type = 'submit'; save.textContent = t().group_snapshot;
+    const cancel = document.createElement('button'); cancel.className = 'btn'; cancel.type = 'button'; cancel.textContent = t().group_cancel_instructions;
+    cancel.onclick = () => form.remove();
+    const buttons = document.createElement('div'); buttons.className = 'panel-actions'; buttons.append(save, cancel);
+    form.appendChild(buttons);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const group = name.value.trim();
+      if(!group || (selectedProject && selectedProject !== panel.project_dir)) return;
+      save.disabled = true;
+      polling = false;
+      try {
+        const request = {action: 'snapshot', group, project: panel.project_dir, instructions: body.value,
+          project_only: !include.checked};
+        if(request.project_only) request.selected_skills = Object.fromEntries(choices.filter(({pick}) => pick.checked).map(({pick, source}) => [pick.value, source]));
+        const result = await postJSON('/api/group', request);
+        if(!result.ok) alert(t().group_update_failed + (result.error || t().error));
+        else {
+          savedSetup = {project: panel.project_dir, group};
+          form.remove();
+          selectTab('Groups');
+        }
+      } catch(error){ alert(t().group_update_failed + error); }
+      save.disabled = false;
+      polling = true;
+      await tick();
+    };
+    actions.after(form);
+    name.focus();
+  };
+}
+
+function renderGroupOutcome(container, group, project){
+  const outcome = group.disk_outcome;
+  if(!outcome) return;
+  const box = document.createElement('details'); box.className = 'group-outcome';
+  const key = JSON.stringify([project, group.name]);
+  box.open = groupOutcomeOpen.has(key);
+  box.ontoggle = () => {
+    if(box.open) groupOutcomeOpen.add(key);
+    else groupOutcomeOpen.delete(key);
+  };
+  const summary = document.createElement('summary'); summary.textContent = t().disk_outcome;
+  box.appendChild(summary);
+  for(const [agent, check] of Object.entries(outcome)){
+    const line = document.createElement('div'); line.className = 'row';
+    const name = document.createElement('strong'); name.textContent = agent;
+    const data = document.createElement('span');
+    data.textContent = `${t().disk_members} ${check.found}/${check.expected}`;
+    if(check.instructions !== null) data.textContent += ` · ${t().setup_rules} ${t()[check.instructions ? 'disk_instructions_ok' : 'disk_instructions_missing']}`;
+    line.append(name, data);
+    box.appendChild(line);
+    if(check.missing.length){
+      const missing = document.createElement('div'); missing.className = 'note';
+      missing.textContent = t().disk_missing + ' · ' + check.missing.join(', ');
+      box.appendChild(missing);
+    }
+  }
+  const verify = document.createElement('div'); verify.className = 'note'; verify.textContent = t().disk_verify;
+  box.appendChild(verify);
+  container.appendChild(box);
+}
+
 async function tick(){
   if(!polling) return;
-  const r = await fetch(stateUrl()); const d = await r.json();
+  const url = stateUrl();
+  const r = await fetch(url); const d = await r.json();
+  if(url !== stateUrl()) return;
   const upd = d.panels.find(p => p.panel === 'update');
   renderUpdate(upd); renderOldService(upd);
   const sp = d.panels.find(p => p.tokens) || {};
@@ -4351,11 +4709,14 @@ async function tick(){
   // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
   // 새것으로 바뀌어, 펼쳐 둔 "플러그인 또는 스킬 추가" 목록이 몇 초 만에 닫힌다.
   const busy = document.activeElement;
-  if(app.dataset.tab === activeTab && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
+  const project = d.panels.find(panel => panel.title === activeTab)?.project_dir || '';
+  if(app.dataset.tab === activeTab && app.dataset.project === project
+      && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
   app.dataset.tab = activeTab;
+  app.dataset.project = project;
+  currentProjectDir = project;
   app.innerHTML='';
   for(const p of d.panels){
-    if(p.project_dir) currentProjectDir = p.project_dir;
     if(p.title !== activeTab) continue;
     const c = document.createElement('div'); c.className='card wide';
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
@@ -4394,7 +4755,9 @@ async function tick(){
         e.innerHTML = `<span>🗂</span><span>${t().no_groups}</span>`;
         c.appendChild(e);
       }
-      for(const g of p.groups){
+      const newGroup = savedSetup?.project === p.project_dir ? savedSetup.group : null;
+      const ordered = [...p.groups].sort((a,b) => Number(b.name === newGroup) - Number(a.name === newGroup));
+      for(const g of ordered){
         const wrap = document.createElement('div'); wrap.className = 'section';
         const el = document.createElement('div'); el.className='row sec-head';
 
@@ -4409,6 +4772,10 @@ async function tick(){
           left.appendChild(active);
         }
         left.appendChild(gname);
+        if(g.name === newGroup && !g.assigned){
+          const saved = document.createElement('span'); saved.className = 'tag';
+          saved.textContent = t().setup_saved; left.appendChild(saved);
+        }
         const plugins = g.members.filter(m => m.kind === 'plugin');
         const skills = g.members.filter(m => m.kind === 'skill');
 
@@ -4446,6 +4813,7 @@ async function tick(){
         right.prepend(instructionButton);
         el.appendChild(left); el.appendChild(right);
         wrap.appendChild(el);
+        renderGroupOutcome(wrap, g, p.project_dir);
         const status = g.status;
         if(status && (status.error || ['conflict', 'pending'].includes(status.instructions))){
           const note = document.createElement('div'); note.className = 'note sub';
@@ -4647,18 +5015,9 @@ async function tick(){
         c.appendChild(note);
       }
     } else {
-      const actions = document.createElement('div'); actions.className = 'panel-actions';
-      renderInstructionSync(actions, d.panels.find(panel => panel.files) || {});
-      if(p.project_dir){
-        const save = document.createElement('button'); save.className = 'btn toolbar-end';
-        save.textContent = t().group_snapshot;
-        save.onclick = () => {
-          const name = prompt(t().new_group_name_prompt);
-          if(name?.trim()) editGroup('snapshot', name.trim());
-        };
-        actions.appendChild(save);
-      }
-      if(actions.childElementCount) c.appendChild(actions);
+      const instructions = d.panels.find(panel => panel.files);
+      renderSharingSetup(c, p, instructions);
+      renderSetupSave(c, p, instructions);
       renderTokens(c, p.tokens, p.agents);
       if(p.link_dirs){
         // 공유와 그룹이 어느 폴더에 링크를 만드는지. 쓰지 않는 에이전트의 폴더를 여기서 뺀다.
@@ -5079,7 +5438,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ok, err = set_skill_overrides({payload.get("name", ""): value}, project)
         elif route == "/api/group":
             if action == "snapshot":
-                ok, err = snapshot_group(payload.get("group", ""), project)
+                options = {key: payload[key] for key in ("project_only", "instructions", "selected_skills") if key in payload}
+                if ("project_only" in options and not isinstance(options["project_only"], bool)) or (
+                        "selected_skills" in options and options.get("project_only") is not True):
+                    return self._api_error("bad request")
+                ok, err = snapshot_group(payload.get("group", ""), project, **options)
             else:
                 ok, err = modify_group(payload.get("action", ""), payload.get("group", ""),
                                        payload.get("member", "") or payload.get("plugin", ""),
@@ -5099,12 +5462,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif route == "/api/linkskill":
             names = payload.get("names") or [payload.get("name", "")]
             on = bool(payload.get("on"))
-            errors = []
-            for name in names:
-                linked, error = link_skill(name, on, project)
-                if not linked:
-                    errors.append(f"{name}: {error}")
-            ok, err = not errors, "; ".join(errors[:3])
+            if "source" in payload:
+                if not on or not isinstance(names, list) or len(names) != 1:
+                    return self._api_error("bad request")
+                ok, err = _share_selected_skill(project, names[0], payload["source"])
+            else:
+                errors = []
+                try:
+                    with _group_transaction():
+                        for name in names:
+                            linked, error = link_skill(name, on, project)
+                            if not linked:
+                                errors.append(f"{name}: {error}")
+                except OSError as e:
+                    errors.append(str(e))
+                ok, err = not errors, "; ".join(errors[:3])
         elif route == "/api/register":
             path = payload.get("path", "")
             if path and os.path.isdir(path):
