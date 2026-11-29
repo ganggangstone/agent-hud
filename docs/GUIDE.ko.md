@@ -55,6 +55,7 @@ agent-hud --version                                               # 버전
 **파일을 바꾸는 것: 사용자가 요청했을 때만**
 
 ```bash
+agent-hud groups save <이름> [폴더] # 현재 스킬과 플러그인 스위치를 새 Task Group으로 저장
 agent-hud apply <이름> [폴더]   # 작업 지침, 스킬 링크, Claude Code 설정을 적용
 agent-hud apply --off [폴더]     # 관리한 지침과 링크를 지우고 설정을 되돌림
 agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가

@@ -1180,6 +1180,8 @@ def _scan_skill_root(root, label, agents, found, prefix=None):
                 taken = []
             if not taken and a not in row["agents"]:
                 row["agents"].append(a)
+            if a == "Claude Code" and not taken and ("claude_path" not in row or label.startswith("~/")):
+                row["claude_path"] = md
         READABLE_PATHS.add(md)
 
 
@@ -2457,7 +2459,7 @@ def _modify_group(action, group, member, kind, source):
     key = "skills" if kind == "skill" else "plugins"
     if kind == "plugin" and member not in known_plugin_names():
         return False, "unknown plugin"
-    if kind == "skill" and member not in skill_sources(PROJECT_DIR):
+    if action == "add" and kind == "skill" and member not in skill_sources(PROJECT_DIR):
         return False, "unknown skill"
     if source and (kind != "skill" or source not in skill_candidates().get(member, [])):
         return False, "unknown skill source"
@@ -2501,6 +2503,44 @@ def _modify_group(action, group, member, kind, source):
     else:
         return False, "unknown action"
     return write_sets(sets)
+
+
+def snapshot_group(name, project_dir):
+    name = name.strip() if isinstance(name, str) else ""
+    if not name:
+        return False, "set name required"
+    if not local_path(project_dir) or not os.path.isdir(project_dir):
+        return False, "project not found"
+    try:
+        with _group_transaction():
+            sets = read_sets()
+            if name in sets:
+                return False, "Task Group already exists"
+            enabled, _ = plugin_state(project_dir)
+            overrides, _ = skill_overrides(project_dir)
+            skills, manual, pins = [], [], {}
+            for skill_name, hit in sorted(loose_claude_skills(project_dir).items()):
+                value = overrides.get(skill_name)
+                if value == "off":
+                    continue
+                skill_path = hit["claude_path"]
+                folder = os.path.basename(os.path.dirname(skill_path))
+                source = local_path(os.path.dirname(skill_path))
+                if not _valid_skill_name(folder) or not _skill_file_readable(source):
+                    continue
+                skills.append(folder)
+                pins[folder] = source
+                if value == "user-invocable-only" or _manual_only(skill_path):
+                    manual.append(folder)
+            entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": skills}
+            if pins:
+                entry["sources"] = pins
+            if manual:
+                entry["manual"] = manual
+            sets[name] = entry
+            return write_sets(sets)
+    except (OSError, ValueError) as e:
+        return False, str(e)
 
 
 def _local_switches(project_dir):
@@ -3275,6 +3315,7 @@ const T = {
     group_edit_instructions: 'Edit task instructions',
     group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
     group_save_instructions: 'Save instructions',
+    group_snapshot: 'Save current switches as a Task Group',
     group_cancel_instructions: 'Cancel',
     group_instructions_pending: 'Saved instructions will apply the next time you apply this Task Group.',
     group_instructions_conflict: 'Check the project instruction files before applying this Task Group again.',
@@ -3440,6 +3481,7 @@ const T = {
     group_edit_instructions: '작업 지침 편집',
     group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
     group_save_instructions: '지침 저장',
+    group_snapshot: '지금 스위치를 Task Group으로 저장',
     group_cancel_instructions: '취소',
     group_instructions_pending: '이 Task Group을 다시 적용하면 저장한 지침이 반영됩니다.',
     group_instructions_conflict: 'Task Group을 다시 적용하기 전에 프로젝트 지침 파일을 확인하세요.',
@@ -3882,10 +3924,15 @@ function appendInstructionEditor(container, name, body){
 async function editGroup(action, group, member, kind, source, editor){
   polling = false;
   try{
-    const r = await fetch('/api/group', {method:'POST', body: JSON.stringify({action, group, member, kind: kind || 'plugin', source})});
+    const r = await fetch('/api/group', {method:'POST', body: JSON.stringify({action, group, member, kind: kind || 'plugin', source, project: currentProjectDir})});
     const d = await r.json();
     if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
     else if(editor) editor.remove();
+    else if(action === 'snapshot'){
+      activeTab = 'Groups';
+      localStorage.setItem('agent-hud-tab', activeTab);
+      renderTabs();
+    }
   } catch(e){ alert(t().group_update_failed + e); }
   polling = true;
   await tick();
@@ -4468,6 +4515,16 @@ async function tick(){
     } else {
       // 위계: 상태 한 줄(토큰) → 스위치 뜻 세 줄(흐리게) → 본문 목록 → worktree(접힘, 맨 아래)
       renderTokens(c, p.tokens, p.agents);
+      if(p.project_dir){
+        const row = document.createElement('div'); row.style.textAlign = 'right';
+        const save = document.createElement('button'); save.className = 'card-action';
+        save.textContent = t().group_snapshot;
+        save.onclick = () => {
+          const name = prompt(t().new_group_name_prompt);
+          if(name?.trim()) editGroup('snapshot', name.trim());
+        };
+        row.appendChild(save); c.appendChild(row);
+      }
       if(p.agents){
         // 스위치 세 단계가 무엇을 하는지. 처음 보는 사람이 라벨만 보고는 알 수 없어서 목록 위에 둔다.
         const g = document.createElement('div'); g.className = 'guide';
@@ -4915,9 +4972,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 payload = json.loads(self.rfile.read(length) or b"{}")
             except Exception:
                 return self._send_json({"ok": False, "error": "bad request"}, 400)
-            ok, err = modify_group(payload.get("action", ""), payload.get("group", ""),
-                                   payload.get("member", "") or payload.get("plugin", ""),
-                                   payload.get("kind", "plugin"), payload.get("source"))
+            action = payload.get("action", "")
+            if action == "snapshot":
+                project = payload.get("project")
+                if project not in known_projects():
+                    return self._send_json({"ok": False, "error": "unknown project"}, 400)
+                ok, err = snapshot_group(payload.get("group", ""), project)
+            else:
+                ok, err = modify_group(action, payload.get("group", ""),
+                                       payload.get("member", "") or payload.get("plugin", ""),
+                                       payload.get("kind", "plugin"), payload.get("source"))
             self._send_json({"ok": ok, "error": err})
         elif self.path == "/api/activate":
             length = int(self.headers.get("Content-Length", 0))
@@ -5018,8 +5082,18 @@ def hud_alive(port):
         return False
 
 
-def cli_groups():
-    """설정해둔 그룹과, 지금 폴더에 무엇이 적용돼 있는지."""
+def cli_groups(args=()):
+    """설정한 그룹 목록을 보거나 현재 스위치를 그룹으로 저장한다."""
+    if args:
+        if args[0] != "save" or len(args) not in (2, 3):
+            print(USAGE, file=sys.stderr)
+            return 2
+        ok, error = snapshot_group(args[1], os.path.abspath(args[2]) if len(args) == 3 else os.getcwd())
+        if not ok:
+            print(error, file=sys.stderr)
+            return 1
+        print(f'"{args[1].strip()}" Task Group 저장')
+        return 0
     sets = read_sets()
     if not sets:
         print("정의된 Task Group이 없습니다. 대시보드에서 만들 수 있습니다.")
@@ -5232,6 +5306,7 @@ def cli_worktrees(args):
 USAGE = """agent-hud                      대시보드를 띄웁니다
 agent-hud open                 대시보드를 브라우저로 엽니다 (꺼져 있으면 띄운 뒤 엽니다)
 agent-hud groups               Task Group 목록
+agent-hud groups save <이름> [폴더]  현재 스위치를 Task Group으로 저장
 agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
 agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
@@ -5256,7 +5331,7 @@ def main():
             print(USAGE)
             sys.exit(0)
         if argv[0] == "groups":
-            sys.exit(cli_groups())
+            sys.exit(cli_groups(argv[1:]))
         if argv[0] == "worktrees":
             sys.exit(cli_worktrees(argv[1:]))
         if argv[0] == "tokens":

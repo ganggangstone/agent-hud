@@ -55,6 +55,7 @@ agent-hud --version                                                   # version
 **Changes files: only when the user asks**
 
 ```bash
+agent-hud groups save <name> [folder] # saves current skill and plugin switches as a new Task Group
 agent-hud apply <name> [folder]    # applies task instructions, links and Claude Code settings
 agent-hud apply --off [folder]      # removes managed instructions and links, restoring settings
 agent-hud worktrees apply [folder]  # adds the saved skill set
