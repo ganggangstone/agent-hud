@@ -201,8 +201,9 @@ def check_skill_switch(js):
 def check_fixed_skill(js):
     head = WT_HARNESS.split("__T__")[0]
     method = re.search(r"function fixedSkillHelp.*?\n}\n", js, re.S).group(0)
+    select_tab = re.search(r"function selectTab.*?\n}\n", js, re.S).group(0)
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
-    script = head + table + method + """
+    script = head + table + select_tab + method + """
 const t = () => T.en;
 const helpOpen = {};
 const localStorage = {setItem(){}};

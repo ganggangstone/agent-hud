@@ -2471,17 +2471,15 @@ def _modify_group(action, group, member, kind, source):
         entry = sets.get(group, {})
         if kind != "skill" or member not in entry.get("skills", ()):
             return False, "unknown task group skill"
-        skills = entry.get("manual", [])
         if action == "manual":
             actual = entry.get("sources", {}).get(member) or skill_sources(PROJECT_DIR).get(member)
             if any(local_path(actual) == local_path(path) for rows in plugin_skills().values() for path in rows.values()):
                 return False, "plugin skills switch with their plugin"
-            if member not in skills:
-                entry.setdefault("manual", []).append(member)
-        elif member in skills:
-            skills.remove(member)
-            if not skills:
-                del entry["manual"]
+            manual = entry.setdefault("manual", [])
+            if member not in manual:
+                manual.append(member)
+        else:
+            _remove_manual_skill(entry, member)
         return write_sets(sets)
     if action == "add":
         entry = sets.setdefault(group, {"plugins": [], "skills": []})
@@ -2493,19 +2491,25 @@ def _modify_group(action, group, member, kind, source):
         entry = sets.get(group)
         if entry and member in entry[key]:
             entry[key].remove(member)
-            if kind == "skill" and member in entry.get("manual", ()):
-                entry["manual"].remove(member)
-                if not entry["manual"]:
-                    del entry["manual"]
-            if kind == "skill" and member in entry.get("sources", {}):
-                del entry["sources"][member]
-                if not entry["sources"]:
-                    del entry["sources"]
+            if kind == "skill":
+                _remove_manual_skill(entry, member)
+                sources = entry.get("sources", {})
+                sources.pop(member, None)
+                if not sources:
+                    entry.pop("sources", None)
             if not any(entry.values()) and group not in read_json(SETS_FILE, {}).values():
                 del sets[group]
     else:
         return False, "unknown action"
     return write_sets(sets)
+
+
+def _remove_manual_skill(entry, member):
+    manual = entry.get("manual", [])
+    if member in manual:
+        manual.remove(member)
+        if not manual:
+            del entry["manual"]
 
 
 def snapshot_group(name, project_dir):
@@ -2521,21 +2525,21 @@ def snapshot_group(name, project_dir):
                 return False, "Task Group already exists"
             enabled, _ = plugin_state(project_dir)
             overrides, _ = skill_overrides(project_dir)
-            skills, manual, pins = [], [], {}
+            manual, pins = [], {}
             for skill_name, hit in sorted(loose_claude_skills(project_dir).items()):
                 value = overrides.get(skill_name)
                 if value == "off":
                     continue
                 skill_path = hit["claude_path"]
-                folder = os.path.basename(os.path.dirname(skill_path))
-                source = local_path(os.path.dirname(skill_path))
+                skill_dir = os.path.dirname(skill_path)
+                folder = os.path.basename(skill_dir)
+                source = local_path(skill_dir)
                 if not _valid_skill_name(folder) or not _skill_file_readable(source):
                     continue
-                skills.append(folder)
                 pins[folder] = source
                 if value == "user-invocable-only" or _manual_only(skill_path):
                     manual.append(folder)
-            entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": skills}
+            entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": list(pins)}
             if pins:
                 entry["sources"] = pins
             if manual:
@@ -3001,17 +3005,20 @@ def assign_set_repo(name, project_dir):
                 except (OSError, ValueError) as e:
                     ok, error = False, str(e)
                 results[path] = {"ok": ok, "error": error}
-            assigned = read_json(SETS_FILE, {})
+            success = all(r["ok"] for r in results.values())
             changed = any(r["ok"] or r["error"].startswith("partly applied:") for r in results.values())
-            if name and changed:
-                assigned[repo["common_dir"]] = name
-                write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
-            elif not name and all(r["ok"] for r in results.values()) and repo["common_dir"] in assigned:
-                del assigned[repo["common_dir"]]
-                write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
+            if (name and changed) or (not name and success):
+                assigned = read_json(SETS_FILE, {})
+                key = repo["common_dir"]
+                if assigned.get(key) != (name or None):
+                    if name:
+                        assigned[key] = name
+                    else:
+                        del assigned[key]
+                    write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
     except (OSError, ValueError) as e:
         return {"ok": False, "error": str(e), "results": results}
-    return {"ok": all(r["ok"] for r in results.values()), "error": "", "results": results}
+    return {"ok": success, "error": "", "results": results}
 
 
 SHARED_SETTINGS = os.path.join(".claude", "settings.json")
@@ -3740,6 +3747,11 @@ const TABS = ['Skills (who can see them)', 'Instructions & agents (read-only)', 
 let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
 // 탭 이름이 바뀌면 저장된 값이 어느 패널과도 안 맞아 빈 화면이 된다.
 if(!TABS.includes(activeTab)) activeTab = TABS[0];
+function selectTab(tab){
+  activeTab = tab;
+  localStorage.setItem('agent-hud-tab', tab);
+  renderTabs();
+}
 function renderTabs(){
   const bar = document.getElementById('tabs');
   bar.innerHTML = '';
@@ -3747,7 +3759,7 @@ function renderTabs(){
     const el = document.createElement('span');
     el.className = 'tab-opt' + (activeTab === tabKey ? ' active' : '');
     el.textContent = t()[TITLE_MAP[tabKey]];
-    el.onclick = () => { activeTab = tabKey; localStorage.setItem('agent-hud-tab', tabKey); renderTabs(); rerender(); };
+    el.onclick = () => { selectTab(tabKey); rerender(); };
     bar.appendChild(el);
   }
 }
@@ -3948,9 +3960,8 @@ function fixedSkillHelp(row, skill){
   const link = document.createElement('a'); link.href = '?tab=Groups'; link.textContent = t().title_groups;
   link.onclick = event => {
     event.preventDefault();
-    activeTab = 'Groups';
-    localStorage.setItem('agent-hud-tab', activeTab);
-    renderTabs(); rerender();
+    selectTab('Groups');
+    rerender();
   };
   box.appendChild(link);
   const key = 'fixed:' + skill.id;
@@ -4006,11 +4017,7 @@ async function editGroup(action, group, member, kind, source, editor){
     const d = await r.json();
     if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
     else if(editor) editor.remove();
-    else if(action === 'snapshot'){
-      activeTab = 'Groups';
-      localStorage.setItem('agent-hud-tab', activeTab);
-      renderTabs();
-    }
+    else if(action === 'snapshot') selectTab('Groups');
   } catch(e){ alert(t().group_update_failed + e); }
   polling = true;
   await tick();
@@ -4708,7 +4715,7 @@ async function tick(){
         for(const g of (row.modes||[])){
           const gtag = document.createElement('span');
           gtag.className = 'tag clickable'; gtag.textContent = t().group_tag(g);
-          gtag.onclick = e => { e.stopPropagation(); activeTab = 'Groups'; localStorage.setItem('agent-hud-tab', activeTab); renderTabs(); rerender(); };
+          gtag.onclick = e => { e.stopPropagation(); selectTab('Groups'); rerender(); };
           right.appendChild(gtag);
         }
         el.appendChild(left); el.appendChild(right);
