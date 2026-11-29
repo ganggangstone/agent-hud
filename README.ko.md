@@ -74,6 +74,8 @@ git clone https://github.com/ganggangstone/agent-hud.git agent-hud && cd agent-h
 계속 실행되며, 프로세스가 종료되면 다시 시작된다. Homebrew로 설치하면 `agent-hud` 명령이 생기고,
 같은 서버를 `brew services`가 띄운다.
 
+대시보드에서 다루지 않는 설정은 [에이전트에게 붙여 넣는 문장](docs/GUIDE.ko.md#에이전트에게-붙여-넣는-문장)을 참고한다.
+
 ## 화면 구성
 
 <p align="center">

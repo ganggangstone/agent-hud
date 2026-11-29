@@ -77,6 +77,26 @@ Repository-wide application starts from a checkout root and reports failures per
 2. Tell the user that switch and plugin changes need a new session.
 3. If the real effect matters, check with `/context` inside Claude Code.
 
+### Ask the agent instead
+
+Replace the placeholders in these prompts before sending them.
+
+**Load a skill body at Claude Code session start.** Use this when every new session in one project needs the full text.
+
+```text
+In <absolute project folder>, add a Claude Code SessionStart hook to .claude/settings.local.json that prints the body of <project-relative path to SKILL.md> at session start. Preserve the existing hooks and leave global settings alone.
+```
+
+File changed: `<project>/.claude/settings.local.json`.
+
+**Prepare a persistent Codex skill exclusion.** Use this when the skill should be excluded across projects.
+
+```text
+For <exact skill name or absolute SKILL.md path>, show the skills.config entry that would exclude it across Codex projects, and tell me which config.toml file it belongs in. Preserve the order of existing rules. Wait for my approval before writing any global settings.
+```
+
+File changed after approval: `$CODEX_HOME/config.toml` or `~/.codex/config.toml` if `CODEX_HOME` is unset.
+
 ## Connect an agent with MCP
 
 MCP is optional. Install the SDK in a dedicated Python environment and point the client to the same data folder the dashboard uses. Run the installed copy of `server.py` so both use the same version.

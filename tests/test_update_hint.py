@@ -32,6 +32,21 @@ def check_prompt():
         assert "./install.sh" in body and "git pull" in body, "README 업데이트 절에 git 설치본 방법이 없다"
 
 
+def check_agent_guide_links():
+    for readme_name, guide_name in (("README.md", "GUIDE.md"), ("README.ko.md", "GUIDE.ko.md")):
+        readme = open(os.path.join(ROOT, readme_name), encoding="utf-8").read()
+        guide = open(os.path.join(ROOT, "docs", guide_name), encoding="utf-8").read()
+        for match in re.finditer(rf"\[([^\]]+)\]\(docs/{re.escape(guide_name)}#([^)]*)\)", readme):
+            label, fragment = match.groups()
+            if label not in ("Ask the agent instead", "에이전트에게 붙여 넣는 문장"):
+                continue
+            assert f"### {label}\n" in guide
+            assert fragment == label.lower().replace(" ", "-")
+            break
+        else:
+            raise AssertionError(f"Missing copy-ready guide link in {readme_name}")
+
+
 def check_brew_prefix():
     with tempfile.TemporaryDirectory() as d:
         d = os.path.realpath(d)
@@ -64,6 +79,7 @@ def check_newer():
 def main():
     check_newer()
     check_prompt()
+    check_agent_guide_links()
     check_brew_prefix()
     print("PASS")
 

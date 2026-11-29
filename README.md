@@ -97,6 +97,8 @@ Steps for an agent asked to install, open, or update Agent HUD on the user's Mac
    if you did not install it yourself, ask the user where it is. Tell the user which version
    was installed before and after.
 
+For settings the dashboard leaves to the agent, see [Ask the agent instead](docs/GUIDE.md#ask-the-agent-instead).
+
 ## What it shows
 
 <p align="center">

@@ -77,6 +77,26 @@ agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가
 2. 스위치와 플러그인 변경은 새 세션을 시작해야 적용된다고 사용자에게 알립니다.
 3. 실제 적용 여부가 중요하면 Claude Code 안에서 `/context`로 확인합니다.
 
+### 에이전트에게 붙여 넣는 문장
+
+꺾쇠 안을 실제 폴더나 스킬 이름으로 바꿔 보냅니다.
+
+**Claude Code 세션 시작 때 스킬 본문 읽기.** 한 프로젝트의 새 세션마다 스킬 본문이 필요할 때 씁니다.
+
+```text
+<프로젝트 절대 경로>의 .claude/settings.local.json에 Claude Code SessionStart 훅을 추가해, 세션을 열 때 <프로젝트 기준 SKILL.md 경로>의 본문을 출력해줘. 기존 훅을 보존하고 전역 설정에는 쓰지 마.
+```
+
+바뀌는 파일은 `<프로젝트>/.claude/settings.local.json`입니다.
+
+**Codex에서 스킬을 계속 제외할 설정 준비.** 여러 프로젝트에 걸쳐 같은 스킬을 제외할 때 씁니다.
+
+```text
+<정확한 스킬 이름 또는 SKILL.md 절대 경로>를 Codex의 모든 프로젝트에서 제외하는 skills.config 항목을 보여주고, 어느 config.toml에 넣을지 알려줘. 기존 규칙의 순서를 보존하고 전역 설정은 내가 승인한 뒤에 저장해줘.
+```
+
+승인 뒤 바뀌는 파일은 `$CODEX_HOME/config.toml`입니다. `CODEX_HOME`이 없으면 `~/.codex/config.toml`을 씁니다.
+
 ## MCP로 에이전트 연결
 
 MCP는 선택 기능입니다. 아래 명령으로 SDK를 전용 파이썬 환경에 설치합니다. 에이전트와 대시보드가 같은 버전과 데이터를 쓰도록 대시보드의 `server.py`와 데이터 폴더를 사용합니다.
