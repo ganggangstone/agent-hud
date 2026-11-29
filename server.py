@@ -274,6 +274,7 @@ def collect_groups(ctx):
     sets = read_sets()
     assigned = read_json(SETS_FILE, {}).get(project_dir, "")
     sources = skill_sources(project_dir)
+    plugin_sources = {local_path(path) for skills in plugin_skills().values() for path in skills.values()}
     groups = []
     for gname, entry in sets.items():
         plugins = [m for m in entry["plugins"] if m in installed]
@@ -286,6 +287,8 @@ def collect_groups(ctx):
             "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
             "members": [{"name": m, "kind": "plugin", "on": bool(enabled.get(m, False))} for m in plugins]
                      + [{"name": sk, "kind": "skill", "source": pinned.get(sk) or sources[sk],
+                         "mode": ("manual" if sk in entry.get("manual", ()) else "always")
+                                 if local_path(pinned.get(sk) or sources[sk]) not in plugin_sources else None,
                          "on": all(_skill_path_state(project_dir, d, sk, pinned.get(sk) or sources[sk]) in ("linked", "original")
                                    for d in link_dirs(project_dir))} for sk in skills],
             "still_visible": _still_visible(project_dir, entry) if gname == assigned else {},
@@ -2341,11 +2344,11 @@ def _loose_entries(index):
 
 
 def loose_claude_skills(project_dir):
-    """이 프로젝트에서 Claude Code가 읽는 플러그인 밖 스킬 -> {스킬 이름: 폴더 이름}."""
+    """이 프로젝트에서 Claude Code가 읽는 플러그인 밖 스킬 -> {스킬 이름: 스킬 행}."""
     out = {}
-    for sid, hit in _loose_entries(_skill_root_index(project_dir)):
+    for _, hit in _loose_entries(_skill_root_index(project_dir)):
         if "Claude Code" in hit["agents"]:
-            out[_skill_meta(hit["path"], os.path.basename(os.path.dirname(hit["path"])))[0]] = sid
+            out[_skill_meta(hit["path"], os.path.basename(os.path.dirname(hit["path"])))[0]] = hit
     return out
 
 
@@ -2413,6 +2416,10 @@ def read_sets():
             out[name] = {"plugins": list(v.get("plugins", [])), "skills": list(v.get("skills", []))}
             if isinstance(v.get("sources"), dict) and v["sources"]:     # {스킬: 고른 원본 폴더}
                 out[name]["sources"] = dict(v["sources"])
+            if isinstance(v.get("manual"), list):
+                manual = [skill for skill in out[name]["skills"] if skill in v["manual"]]
+                if manual:
+                    out[name]["manual"] = manual
             if isinstance(v.get("instructions"), str) and v["instructions"].strip():
                 out[name]["instructions"] = v["instructions"]
     return out
@@ -2455,6 +2462,22 @@ def _modify_group(action, group, member, kind, source):
     if source and (kind != "skill" or source not in skill_candidates().get(member, [])):
         return False, "unknown skill source"
     sets = read_sets()
+    if action in ("manual", "always"):
+        entry = sets.get(group, {})
+        if kind != "skill" or member not in entry.get("skills", ()):
+            return False, "unknown task group skill"
+        skills = entry.get("manual", [])
+        if action == "manual":
+            actual = entry.get("sources", {}).get(member) or skill_sources(PROJECT_DIR).get(member)
+            if any(local_path(actual) == local_path(path) for rows in plugin_skills().values() for path in rows.values()):
+                return False, "plugin skills switch with their plugin"
+            if member not in skills:
+                entry.setdefault("manual", []).append(member)
+        elif member in skills:
+            skills.remove(member)
+            if not skills:
+                del entry["manual"]
+        return write_sets(sets)
     if action == "add":
         entry = sets.setdefault(group, {"plugins": [], "skills": []})
         if member not in entry[key]:
@@ -2465,6 +2488,10 @@ def _modify_group(action, group, member, kind, source):
         entry = sets.get(group)
         if entry and member in entry[key]:
             entry[key].remove(member)
+            if kind == "skill" and member in entry.get("manual", ()):
+                entry["manual"].remove(member)
+                if not entry["manual"]:
+                    del entry["manual"]
             if kind == "skill" and member in entry.get("sources", {}):
                 del entry["sources"][member]
                 if not entry["sources"]:
@@ -2857,8 +2884,12 @@ def _assign_set(name, project_dir):
         # 플러그인 밖 스킬도 같은 규칙: 그룹에 있으면 켜고 없으면 끈다. 1)에서 건 링크까지 본 뒤에 센다.
         loose = loose_claude_skills(project_dir)
         if loose:
-            ok, err = _set_skill_overrides({nm: nm in wanted or sid in wanted for nm, sid in loose.items()},
-                                          project_dir)
+            manual = set(entry.get("manual", ()))
+            ok, err = _set_skill_overrides({
+                nm: "user-invocable-only" if hit["name"] in manual or nm in manual
+                else hit["name"] in wanted or nm in wanted
+                for nm, hit in loose.items()
+            }, project_dir)
             if not ok:
                 errors.append(err)
 
@@ -4273,6 +4304,13 @@ async function tick(){
           const kind = document.createElement('span'); kind.className = 'comp';
           kind.textContent = m.kind === 'plugin' ? t().kind_plugin : t().kind_skill;
           mleft.appendChild(kind);
+          if(m.mode){
+            const mode = document.createElement('button');
+            mode.className = 'sw ' + (m.mode === 'manual' ? 'sw-manual' : 'sw-on');
+            mode.textContent = t()[m.mode === 'manual' ? 'manual' : 'on'];
+            mode.onclick = () => editGroup(m.mode === 'manual' ? 'always' : 'manual', g.name, m.name, m.kind);
+            mleft.appendChild(mode);
+          }
           const picked = m.kind === 'skill' && ((p.skill_choices||{})[m.name]||[]).find(f => f.source === m.source);
           if(picked){
             const from = document.createElement('span'); from.className = 'comp'; from.textContent = picked.label;

@@ -66,6 +66,20 @@ def main():
         assert "dev-a" not in hud.read_sets()["video"]["skills"]
         ok, err = hud.modify_group("add", "video", "nope", "skill")
         assert not ok, "모르는 스킬을 그냥 넣었다"
+        hud.CLAUDE_DIR = os.path.join(hud.HOME, ".claude")
+        os.makedirs(hud.CLAUDE_DIR)
+        ok, err = hud.modify_group("manual", "dev", "dev-a", "skill"); assert ok, err
+        assert hud.read_sets()["dev"]["manual"] == ["dev-a"]
+        ok, err = hud.assign_set("dev", proj); assert ok, err
+        assert hud.skill_overrides(proj)[0]["dev-a"] == "user-invocable-only"
+        assert os.path.islink(os.path.join(proj, ".agents", "skills", "dev-a"))
+        ok, err = hud.assign_set("", proj); assert ok, err
+        assert "dev-a" not in hud.skill_overrides(proj)[0]
+        ok, err = hud.modify_group("always", "dev", "dev-a", "skill"); assert ok, err
+        assert "manual" not in hud.read_sets()["dev"]
+        ok, err = hud.modify_group("manual", "dev", "dev-a", "skill"); assert ok, err
+        ok, err = hud.modify_group("remove", "dev", "dev-a", "skill"); assert ok, err
+        assert "dev" not in hud.read_sets()
         print("PASS")
     finally:
         shutil.rmtree(tmp)
