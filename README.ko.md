@@ -71,11 +71,13 @@ git clone https://github.com/ganggangstone/agent-hud.git agent-hud && cd agent-h
 ./install.sh
 ```
 
-설치 스크립트는 `server.py`를 `~/.claude/tools/agent-hud/`에 복사하고, `launchd` 서비스로 등록한다. 터미널을 닫아도 대시보드는
+설치 스크립트는 Agent HUD를 `~/.claude/tools/agent-hud/`에 복사하고, `launchd` 서비스로 등록한다. 터미널을 닫아도 대시보드는
 계속 실행되며, 프로세스가 종료되면 다시 시작된다. Homebrew로 설치하면 `agent-hud` 명령이 생기고,
 같은 서버를 `brew services`가 띄운다.
 
 대시보드에서 다루지 않는 설정은 [에이전트에게 붙여 넣는 문장](docs/GUIDE.ko.md#에이전트에게-붙여-넣는-문장)을 참고한다.
+
+프로젝트의 **라이브 현황**에서 Codex, Claude Code, Antigravity CLI, Pi 세션을 관측할 수 있다. 카드의 **연결**을 열면 선택한 프로젝트용 명령을 확인할 수 있다. [연결 안내](docs/specs/2026-11-30-live-activity.md#connection)
 
 ## 화면 구성
 

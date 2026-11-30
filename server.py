@@ -19,6 +19,9 @@ CLAUDE_DIR = os.path.join(HOME, ".claude")
 # AGENT_HUD_HOME으로 옮길 수 있다. 패키지 매니저로 설치하면 코드가 업그레이드마다 통째로
 # 갈리는 곳에 놓이므로, 사용자 데이터를 거기 두면 그룹과 프로젝트 목록이 날아간다.
 TOOL_DIR = os.environ.get("AGENT_HUD_HOME") or os.path.dirname(os.path.abspath(__file__))
+if __name__ == "__main__" and sys.argv[1:3] == ["activity", "ingest"]:
+    from hud_activity.cli import ingest
+    sys.exit(ingest(sys.argv[3:], TOOL_DIR))
 os.makedirs(TOOL_DIR, exist_ok=True)
 PROJECTS_FILE = os.path.join(TOOL_DIR, "projects.json")
 MODES_FILE = os.path.join(TOOL_DIR, "modes.json")
@@ -1497,30 +1500,7 @@ def _worktree_transaction():
 
 
 def local_path(path):
-    """Resolve local aliases without traversing /Volumes, including symlink aliases.
-
-    Conservatively leave every /Volumes path unchecked: Git's list can mention an
-    unavailable network checkout and inspecting it can mount or scan that share.
-    """
-    if not isinstance(path, str) or not path or "\0" in path:
-        return None
-    path = os.path.abspath(path)
-    for _ in range(40):
-        parts = path.split(os.sep)
-        cur = os.sep
-        for i, part in enumerate(parts[1:], 1):
-            cur = os.path.join(cur, part)
-            if cur == "/Volumes" or cur.startswith("/Volumes/"):
-                return None
-            if os.path.islink(cur):
-                target = os.readlink(cur)
-                if not os.path.isabs(target):
-                    target = os.path.join(os.path.dirname(cur), target)
-                path = os.path.abspath(os.path.join(target, *parts[i + 1:]))
-                break
-        else:
-            return path
-    return None
+    return activity_module().local_path(path)
 
 
 def _git_read(path, *args):
@@ -3280,6 +3260,25 @@ def _group_setup_actions(project_dir, members, rows, project_skills, owned_links
     return actions
 
 
+def activity_launcher():
+    script = os.path.abspath(__file__)
+    installed = shutil.which("agent-hud")
+    launcher = ([installed] if installed and os.path.dirname(script).endswith("/libexec")
+                else [sys.executable, script])
+    if os.environ.get("AGENT_HUD_HOME"):
+        launcher = ["env", "AGENT_HUD_HOME=" + os.path.abspath(TOOL_DIR), *launcher]
+    return launcher
+
+
+def activity_module():
+    # Tests and integrations also load this script by absolute path via importlib.
+    directory = os.path.dirname(os.path.abspath(__file__))
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+    from hud_activity import cli
+    return cli
+
+
 def build_state(project_dir=None):
     ctx = {"project_dir": project_dir}
     panels = [panel(ctx) for panel in PANELS]
@@ -3294,6 +3293,12 @@ def build_state(project_dir=None):
                 project, group["members"], skills["rows"], skills["project_skill_options"], owned)
             if group["assigned"]:
                 group["disk_outcome"] = _group_disk_outcome(project, group["name"], skills["rows"])
+    projects = known_projects()
+    project = project_dir or (projects[0] if projects else PROJECT_DIR)
+    activity = activity_module().read_panel(TOOL_DIR, project, projects)
+    if activity["registered"]:
+        activity["commands"] = activity_module().connection_commands(activity_launcher(), project)
+    panels.append(activity)
     return {"ts": time.time(), "proc": proc_usage(), "panels": panels}
 
 
@@ -3360,6 +3365,7 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
   gap:0 8px;font-variant-numeric:tabular-nums}
 .hl-agent{color:var(--text);font-weight:600}
 .hl-tok{color:var(--text);font-weight:700}
+#h1sub[hidden]{display:none}
 #h1sub:lang(ko){font-family:inherit}
 #h1sub b{color:var(--text);font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));grid-auto-flow:dense;gap:12px}
@@ -3473,6 +3479,16 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
   background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);
   padding:10px 12px;font-size:12px;line-height:1.6;color:var(--text)}
 #installPop.open{display:block}
+.activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}
+.activity-card{border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
+.activity-card h3{margin:0 0 8px;font-size:15px}
+.activity-session+.activity-session{border-top:1px solid var(--border);margin-top:8px;padding-top:8px}
+.activity-row,.activity-events li{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.activity-card time,.activity-events time{white-space:nowrap;color:var(--dim);font-size:11px}
+.activity-row strong[data-state=working],.activity-row strong[data-state=tool_started]{color:var(--text)}
+.activity-events{margin:6px 0 0;padding:0;list-style:none}
+.activity-events li span{overflow-wrap:anywhere}
+.activity-commands{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 </style></head><body>
 <div class="page">
 <aside class="sidebar" id="sidebar"></aside>
@@ -3543,6 +3559,16 @@ const T = {
     headline_none: 'No startup context',
     hl_instr: n => `${n} instruction${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
+    title_activity: 'Activity', activity_unavailable: 'Activity unavailable',
+    activity_project: 'Select a project', activity_unconnected: 'Disconnected', activity_connect: 'Connect',
+    activity_connection: 'Connection commands', activity_settings: 'Connection', activity_guide: 'Setup guide',
+    activity_empty: 'No activity yet', activity_children: n => n + (n === 1 ? ' subagent' : ' subagents'),
+    activity_recent: 'Recent', activity_tool_kinds: {shell:'Shell', read:'Read', edit:'Edit', search:'Search', skill:'Skill', agent:'Agent'},
+    activity_tools: n => n + (n === 1 ? ' tool call' : ' tool calls'),
+    activity_states: {unknown:'Status unknown', session_started:'Session started', working:'Working', model_started:'Calling model', model_finished:'Model call ended',
+      tool_started:'Running a tool', tool_requested:'Tool requested', approval_requested:'Approval requested', turn_ended:'Turn ended',
+      session_ended:'Session ended', skill_invoked:'Skill invoked', instruction_loaded:'Instruction loaded',
+      skill_read:'Skill file read'},
     title_groups: 'Task Groups', title_instructions: 'Agent instructions', title_skills: 'Plugins & skills',
     instruction_sync_copy: 'Copy Codex and Claude Code setup request',
 
@@ -3734,6 +3760,16 @@ const T = {
     headline_none: '시작 지침·스킬 없음',
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
+    title_activity: '라이브 현황', activity_unavailable: '현황을 불러올 수 없음',
+    activity_project: '프로젝트 선택', activity_unconnected: '미연결', activity_connect: '연결',
+    activity_connection: '연결 명령', activity_settings: '연결 설정', activity_guide: '연결 안내',
+    activity_empty: '관측 대기 중', activity_children: n => '하위 에이전트 ' + n,
+    activity_recent: '최근 관측', activity_tool_kinds: {shell:'셸', read:'읽기', edit:'편집', search:'검색', skill:'스킬', agent:'에이전트'},
+    activity_tools: n => '도구 호출 ' + n,
+    activity_states: {unknown:'상태 미확인', session_started:'세션 시작', working:'작업 중', model_started:'모델 호출 중', model_finished:'모델 호출 종료',
+      tool_started:'도구 실행 중', tool_requested:'도구 요청', approval_requested:'승인 요청', turn_ended:'턴 종료',
+      session_ended:'세션 종료', skill_invoked:'스킬 호출', instruction_loaded:'지침 로드',
+      skill_read:'스킬 파일 읽음'},
     title_groups: 'Task Group', title_instructions: '에이전트 지침', title_skills: '플러그인 & 스킬',
     instruction_sync_copy: 'Codex·Claude Code 공유 설정 요청 복사',
 
@@ -3922,7 +3958,9 @@ let lastTokens = null, lastLoad = null;
 // 읽는 것이 하나도 없는 에이전트는 줄을 빼고, 토큰을 못 셌으면 그 칸만 비운다.
 function renderHeadline(){
   const el = document.getElementById('h1sub');
-  const ld = lastLoad; if(!ld){ el.textContent = ''; return; }
+  const ld = lastLoad;
+  el.hidden = activeTab === 'Activity';
+  if(el.hidden || !ld){ el.textContent = ''; return; }
   const rows = Object.entries(ld).filter(([, v]) => v.instructions + v.skills > 0);
   if(!rows.length){ el.textContent = t().headline_none; return; }
   el.innerHTML = `<div class="hl-title">${t().headline_title}</div>` + rows.map(([a, v]) =>
@@ -3992,8 +4030,8 @@ function renderTokens(c, tk, agents){
   c.appendChild(box);
 }
 const fmtTime = ts => new Date(ts*1000).toLocaleDateString(undefined,{month:'2-digit',day:'2-digit'}) + ' ' + new Date(ts*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
-const TITLE_MAP = { Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills' };
-const TABS = ['Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups'];
+const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills' };
+const TABS = ['Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups', 'Activity'];
 // ?tab= 이 있으면 그걸 쓴다. 특정 탭을 링크로 걸거나 캡처할 때 필요하다.
 let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
 // 탭 이름이 바뀌면 저장된 값이 어느 패널과도 안 맞아 빈 화면이 된다.
@@ -4010,7 +4048,7 @@ function renderTabs(){
     const el = document.createElement('span');
     el.className = 'tab-opt' + (activeTab === tabKey ? ' active' : '');
     el.textContent = t()[TITLE_MAP[tabKey]];
-    el.onclick = () => { selectTab(tabKey); rerender(); };
+    el.onclick = () => { selectTab(tabKey); renderHeadline(); rerender(); };
     bar.appendChild(el);
   }
 }
@@ -4842,6 +4880,87 @@ function renderGroupOutcome(container, group, project){
   container.appendChild(box);
 }
 
+let openActivityConnection;
+function renderActivity(container, panel){
+  container.replaceChildren();
+  if(!panel.registered || panel.unavailable){
+    const empty = document.createElement('div'); empty.className = 'empty';
+    empty.textContent = panel.unavailable ? t().activity_unavailable : t().activity_project;
+    container.appendChild(empty);
+    return;
+  }
+  const grid = document.createElement('div'); grid.className = 'activity-grid';
+  const agents = panel.providers;
+  for(const [id, name] of Object.entries(agents)){
+    const section = document.createElement('section'); section.className = 'activity-card';
+    const header = document.createElement('div'); header.className = 'activity-row';
+    const heading = document.createElement('h3'); heading.textContent = name;
+    header.appendChild(heading);
+    const enabled = panel.enabled.includes(id);
+    const expanded = openActivityConnection?.project === panel.project_dir && openActivityConnection.id === id;
+    const connect = document.createElement('button'); connect.className = 'btn sm';
+    connect.textContent = enabled ? t().activity_settings : t().activity_connect;
+    connect.dataset.activityConnect = id;
+    connect.setAttribute('aria-expanded', String(expanded));
+    connect.onclick = () => {
+      openActivityConnection = expanded ? null : {project: panel.project_dir, id};
+      renderActivity(container, panel);
+      container.querySelector(`[data-activity-connect="${id}"]`)?.focus();
+    };
+    header.appendChild(connect);
+    section.appendChild(header);
+    if(expanded){
+      const commands = document.createElement('pre'); commands.className = 'activity-commands';
+      commands.setAttribute('aria-label', t().activity_connection);
+      commands.tabIndex = 0;
+      commands.textContent = enabled ? panel.commands[id].disable : panel.commands[id].enable;
+      const guide = document.createElement('a'); guide.textContent = t().activity_guide;
+      guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
+      guide.target = '_blank'; guide.rel = 'noopener noreferrer';
+      section.append(commands, guide);
+    }
+    const sessions = panel.sessions.filter(s => s.provider === id);
+    if(!sessions.length){
+      const status = document.createElement('div'); status.className = 'muted';
+      status.textContent = enabled ? t().activity_empty : t().activity_unconnected;
+      section.appendChild(status);
+    }
+    for(const s of sessions){
+      const details = document.createElement('section'); details.className = 'activity-session';
+      const row = document.createElement('div'); row.className = 'activity-row';
+      const state = document.createElement('strong'); state.dataset.state = s.state;
+      const words = [t().activity_states[s.state]];
+      if(s.tool_kind) words.push(t().activity_tool_kinds[s.tool_kind]);
+      if(s.children) words.push(t().activity_children(s.children));
+      if(s.tools > 1 || (s.tools && !['tool_started', 'tool_requested'].includes(s.state))) {
+        words.push(t().activity_tools(s.tools));
+      }
+      state.textContent = words.join(' · ');
+      const time = document.createElement('time'); time.textContent = fmtTime(s.at);
+      time.dateTime = new Date(s.at * 1000).toISOString();
+      row.append(state, time);
+      details.appendChild(row);
+      section.appendChild(details);
+    }
+    grid.appendChild(section);
+  }
+  container.appendChild(grid);
+  if(panel.timeline?.length){
+    const heading = document.createElement('h3'); heading.textContent = t().activity_recent;
+    container.appendChild(heading);
+    const list = document.createElement('ul'); list.className = 'activity-events';
+    for(const event of panel.timeline){
+      const item = document.createElement('li');
+      const subject = document.createElement('span');
+      subject.textContent = [agents[event.provider], t().activity_states[event.kind], event.subject].join(' · ');
+      const when = document.createElement('time'); when.textContent = fmtTime(event.at);
+      when.dateTime = new Date(event.at * 1000).toISOString();
+      item.append(subject, when); list.appendChild(item);
+    }
+    container.appendChild(list);
+  }
+}
+
 async function tick(){
   if(!polling) return;
   const url = stateUrl();
@@ -4858,7 +4977,12 @@ async function tick(){
   // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
   // 새것으로 바뀌어, 펼쳐 둔 "플러그인 또는 스킬 추가" 목록이 몇 초 만에 닫힌다.
   const busy = document.activeElement;
-  const project = d.panels.find(panel => panel.title === activeTab)?.project_dir || '';
+  const panel = d.panels.find(panel => panel.title === activeTab);
+  const project = panel?.project_dir || '';
+  const activityState = activeTab === 'Activity' ? JSON.stringify([lang, panel]) : '';
+  if(activityState && app.dataset.activity === activityState
+      && app.dataset.tab === activeTab && app.dataset.project === project) return;
+  app.dataset.activity = activityState;
   if(app.dataset.tab === activeTab && app.dataset.project === project
       && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
   app.dataset.tab = activeTab;
@@ -4869,7 +4993,8 @@ async function tick(){
     if(p.title !== activeTab) continue;
     const c = document.createElement('div'); c.className='card wide';
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
-    if(p.title === 'Groups'){
+    if(p.title === 'Activity') renderActivity(c, p);
+    else if(p.title === 'Groups'){
       const worktrees = sp.worktrees;
       const repoCount = worktrees?.can_apply ? worktrees.rows.filter(r => r.available).length : 0;
       const headerRow = document.createElement('div'); headerRow.className = 'panel-actions';
@@ -6001,6 +6126,7 @@ agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
 agent-hud worktrees [폴더]      같은 저장소의 worktree와 스킬 파일 상태
 agent-hud worktrees apply [폴더] 저장된 스킬 구성 추가 (세션 시작 전 선택 사항)
 agent-hud tokens setup         스킬 토큰 수를 세는 도구(tiktoken)를 이 도구 폴더 안에 설치
+agent-hud activity              프로젝트별 라이브 현황 연결 설정
 agent-hud --version            버전 출력"""
 
 
@@ -6014,6 +6140,8 @@ def main():
         return
     global PROJECT_DIR
     argv = sys.argv[1:]
+    if argv and argv[0] == "activity":
+        sys.exit(activity_module().run(argv[1:], TOOL_DIR, read_json(PROJECTS_FILE), activity_launcher()))
     if argv and argv[0] in ("groups", "apply", "worktrees", "tokens", "-h", "--help", "help"):
         if argv[0] in ("-h", "--help", "help"):
             print(USAGE)

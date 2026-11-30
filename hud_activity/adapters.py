@@ -1,0 +1,184 @@
+"""Translate provider observations into a bounded, content-free event stream."""
+import hashlib
+import os
+from pathlib import Path
+import re
+
+from .local import local_path
+from .model import Event
+
+PROVIDERS = {"codex": "Codex", "claude": "Claude Code", "agy": "Antigravity CLI", "pi": "Pi"}
+_COMMON = {
+    "SessionStart": "session_started",
+    "UserPromptSubmit": "working",
+    "PreToolUse": "tool_started",
+    "PostToolUse": "tool_finished",
+    "PermissionRequest": "approval_requested",
+    "Stop": "turn_ended",
+    "SessionEnd": "session_ended",
+}
+HOOKS = {
+    "codex": _COMMON,
+    "claude": dict(_COMMON, PostToolUseFailure="tool_finished",
+                   SubagentStart="child_started", SubagentStop="child_finished",
+                   InstructionsLoaded="instruction_loaded", UserPromptExpansion="skill_invoked"),
+    "agy": {"SessionStart": "session_started", "PreInvocation": "model_started",
+            "PostInvocation": "model_finished", "PreToolUse": "tool_requested",
+            "PostToolUse": "tool_finished", "Stop": "turn_ended"},
+    "pi": {"session_start": "session_started", "agent_start": "working",
+           "tool_execution_start": "tool_started", "tool_execution_end": "tool_finished",
+           "agent_settled": "turn_ended", "session_shutdown": "session_ended"},
+}
+_ID = re.compile(r"[A-Za-z0-9_.:/-]{1,128}")
+TOOL_NAMES = {
+    "bash": "shell", "run_command": "shell", "read": "read", "view_file": "read",
+    "edit": "edit", "write": "edit", "apply_patch": "edit", "glob": "search",
+    "grep": "search", "websearch": "search", "skill": "skill",
+    "agent": "agent", "task": "agent",
+}
+_NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}(?::[a-zA-Z0-9_-]{1,80})?")
+
+
+def _id(value):
+    if isinstance(value, str) and _ID.fullmatch(value):
+        return hashlib.sha256(value.encode()).hexdigest()[:24]
+    return ""
+
+
+def _path(value):
+    if not isinstance(value, str) or not value.startswith("/") or len(value) > 4096:
+        return None
+    path = local_path(value)
+    return Path(path) if path else None
+
+
+def find_project(roots, raw_paths):
+    """Attribute to the nearest registered project; ambiguous workspaces are dropped."""
+    projects = []
+    for root in roots:
+        path = _path(root)
+        if path and path.is_dir() and path not in (Path("/"), _path(str(Path.home()))):
+            projects.append((root, path))
+    choices = set()
+    for raw in raw_paths:
+        path = _path(raw)
+        if path is None:
+            return None
+        matches = [(root, dest) for root, dest in projects if dest == path or dest in path.parents]
+        if matches:
+            best = max(len(dest.parts) for _, dest in matches)
+            choices.update(root for root, dest in matches if len(dest.parts) == best)
+    return next(iter(choices)) if len(choices) == 1 else None
+
+
+def _project_path(value, project):
+    if not isinstance(value, str) or not value.startswith("/") or len(value) > 4096 or "\0" in value:
+        return None
+    path = Path(os.path.normpath(value))
+    for root in (Path(project), _path(project)):
+        if root is None:
+            continue
+        if root in path.parents:
+            return path.relative_to(root)
+    return None
+
+
+def _instruction(value, project):
+    rel = _project_path(value, project)
+    if rel and rel.suffix.lower() == ".md" and len(str(rel)) <= 180:
+        return str(rel)
+    if value == str(Path.home() / ".claude" / "CLAUDE.md"):
+        return "~/.claude/CLAUDE.md"
+    return ""
+
+
+def _skill_file(value, project):
+    rel = _project_path(value, project)
+    parts = rel.parts if rel else ()
+    if (len(parts) == 4 and parts[:2] in ((".claude", "skills"), (".agents", "skills"))
+            and parts[-1] == "SKILL.md" and _NAME.fullmatch(parts[-2])):
+        return parts[-2]
+    return ""
+
+
+def _is_local_skill(project, skill):
+    path = _path(str(Path(project) / ".claude" / "skills" / skill / "SKILL.md"))
+    return path is not None and path.is_file()
+
+
+def normalize(provider, payload, roots, now, explicit_event=None):
+    if provider not in HOOKS or not isinstance(payload, dict):
+        return []
+    name = payload.get("hook_event_name")
+    if explicit_event is not None:
+        if name is not None and name != explicit_event:
+            return []
+        name = explicit_event
+    if not isinstance(name, str):
+        return []
+    kind = HOOKS[provider].get(name)
+    if not kind:
+        return []
+    if provider == "agy":
+        paths = payload.get("workspacePaths")
+        if not isinstance(paths, list) or len(paths) != 1:
+            return []
+        session = _id(payload.get("conversationId"))
+        if name == "Stop" and payload.get("fullyIdle") is not True:
+            return []
+    else:
+        paths = [payload.get("cwd")]
+        session = _id(payload.get("session_id"))
+    project = find_project(roots, paths)
+    if not session or not project:
+        return []
+    session = _id(f"{provider}:{session}")
+    turn = _id(payload.get("turn_id") or payload.get("prompt_id"))
+    child = _id(payload.get("agent_id" if kind.startswith("child_") else "tool_use_id"))
+    subject = ""
+    tool_call = payload.get("toolCall") if provider == "agy" else None
+    if provider == "agy":
+        seq_name = {"model_started": "invocationNum", "model_finished": "invocationNum",
+                    "turn_ended": "executionNum", "tool_requested": "stepIdx", "tool_finished": "stepIdx"}.get(kind)
+        seq = payload.get(seq_name)
+        if type(seq) is int and 0 <= seq < 10**12:
+            child = _id(f"{seq_name}:{seq}")
+    if kind in ("tool_started", "tool_requested", "approval_requested"):
+        tool = tool_call.get("name") if isinstance(tool_call, dict) else payload.get("tool_name")
+        if isinstance(tool, str):
+            subject = TOOL_NAMES.get(tool.lower(), "")
+    if kind == "instruction_loaded":
+        subject = _instruction(payload.get("file_path"), project)
+        if not subject:
+            return []
+    if name == "UserPromptExpansion":
+        skill = payload.get("command_name")
+        if not (payload.get("expansion_type") == "slash_command"
+                and payload.get("command_source") == "projectSettings"
+                and isinstance(skill, str) and _NAME.fullmatch(skill)
+                and _is_local_skill(project, skill)):
+            return []
+        subject = skill
+    event = Event(provider, project, session, kind, now, turn, child, subject)
+    result = [event]
+    if (provider == "agy" and kind == "tool_finished" and not payload.get("error")
+            and isinstance(tool_call, dict) and tool_call.get("name") == "view_file"):
+        inputs = tool_call.get("args")
+        if isinstance(inputs, dict) and inputs.get("IsSkillFile") is True:
+            skill = _skill_file(inputs.get("AbsolutePath"), project)
+            if skill:
+                result.append(Event(provider, project, session, "skill_read", now, child=child, subject=skill))
+    if provider == "claude" and kind == "tool_finished" and name == "PostToolUse":
+        inputs = payload.get("tool_input")
+        if isinstance(inputs, dict) and payload.get("tool_name") == "Skill":
+            skill = inputs.get("skill")
+            response = payload.get("tool_response")
+            if (isinstance(response, dict) and response.get("success") is True
+                    and isinstance(skill, str) and _NAME.fullmatch(skill)
+                    and response.get("commandName") == skill):
+                result.append(Event(provider, project, session, "skill_invoked", now, turn, child, skill))
+        if isinstance(inputs, dict) and payload.get("tool_name") == "Read":
+            skill = _skill_file(inputs.get("file_path"), project)
+            if skill:
+                result.append(Event(provider, project, session, "skill_read", now, turn, child, skill))
+    return result

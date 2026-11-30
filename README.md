@@ -74,10 +74,12 @@ git clone https://github.com/ganggangstone/agent-hud.git agent-hud && cd agent-h
 ./install.sh
 ```
 
-The install script copies `server.py` to `~/.claude/tools/agent-hud/`
+The install script copies Agent HUD to `~/.claude/tools/agent-hud/`
 and registers a `launchd` service, so the dashboard
 keeps running after you close terminals and restarts if the process exits. Homebrew
 installs an `agent-hud` command and runs the same server with `brew services`.
+
+Select a project and open **Activity** to observe Codex, Claude Code, Antigravity CLI, or Pi. Use **Connect** on an agent card to see the project-specific commands. [Connection guide](docs/specs/2026-11-30-live-activity.md#connection)
 
 ## For AI agents
 

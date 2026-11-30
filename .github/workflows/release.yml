@@ -129,6 +129,12 @@ jobs:
           s = open(path).read()
           s2 = re.sub(r'url "[^"]+"', f'url "{url}"', s, count=1)
           s2 = re.sub(r'sha256 "[^"]+"', f'sha256 "{sha}"', s2, count=1)
+          activity_install = '    libexec.install "hud_activity" if File.directory?("hud_activity")'
+          if activity_install not in s2:
+              entry = '    libexec.install "server.py"'
+              if entry not in s2:
+                  sys.exit("Cannot find Agent HUD Formula installation list")
+              s2 = s2.replace(entry, entry + "\n" + activity_install, 1)
           if s2 == s:
               sys.exit("수식에서 url/sha256을 못 찾았습니다")
           open(path, "w").write(s2)

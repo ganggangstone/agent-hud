@@ -1,0 +1,165 @@
+"""Isolated checks for provider activity, projection, and the installed CLI."""
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from hud_activity.adapters import normalize
+from hud_activity.cli import hook_plan, read_panel
+from hud_activity.model import Event, STALE_SECONDS, project_events
+from hud_activity.store import Store
+
+
+class Activity(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.project = self.home / "project's root"
+        self.project.mkdir()
+        self.roots = [str(self.project)]
+        self.now = time.time()
+
+    def event(self, kind, offset, **fields):
+        return Event("codex", self.roots[0], "session", kind, self.now + offset, **fields)
+
+    def payload(self, kind, **fields):
+        return dict(hook_event_name=kind, session_id="secret-session-id", cwd=self.roots[0],
+                    prompt="private prompt", transcript_path="/private/transcript", **fields)
+
+    def test_projection_replay_parallel_and_stale(self):
+        start = self.event("working", 1, turn="first")
+        left = self.event("tool_started", 2, turn="first", child="left", subject="read")
+        right = self.event("tool_started", 3, turn="first", child="right", subject="shell")
+        completed = self.event("tool_finished", 4, turn="first", child="right")
+        sub = self.event("child_started", 4, child="sub")
+        state = project_events([completed, right, sub, left, start, left], self.now + 5)[0]
+        self.assertEqual((state["state"], state["tools"], state["children"], state["tool_kind"]),
+                         ("tool_started", 1, 1, "read"))
+        duplicate = self.event("tool_started", 5, turn="first", child="right", subject="shell")
+        state = project_events([start, left, right, completed, duplicate], self.now + 5)[0]
+        self.assertEqual((state["tools"], state["at"]), (1, completed.at))
+        next_turn = self.event("working", 6, turn="next")
+        late_tool = self.event("tool_started", 8, turn="first", child="left")
+        late_stop = self.event("turn_ended", 9, turn="first")
+        events = [start, left, completed, next_turn, late_tool, late_stop]
+        state = project_events(events, self.now + 10)[0]
+        self.assertEqual((state["state"], state["at"]), ("working", next_turn.at))
+        self.assertEqual(project_events(events, self.now + STALE_SECONDS + 10)[0]["state"], "unknown")
+        ended = self.event("session_ended", 11)
+        self.assertEqual(project_events([ended, *events], self.now + 12)[0]["state"], "session_ended")
+        turn_end = self.event("turn_ended", 12, turn="first")
+        sub_end = self.event("child_finished", 13, child="sub")
+        state = project_events([start, sub, turn_end, sub_end], self.now + 14)[0]
+        self.assertEqual((state["state"], state["children"], state["at"]),
+                         ("turn_ended", 0, sub_end.at))
+
+    def test_provider_fixtures(self):
+        skill = self.project / ".claude" / "skills" / "outline"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("private instructions")
+        read = self.payload("PostToolUse", tool_name="Read",
+                            tool_input={"file_path": str(skill / "SKILL.md"), "arg": "private data"})
+        invoked = self.payload("PostToolUse", tool_name="Skill", tool_input={"skill": "outline"},
+                               tool_response={"success": True, "commandName": "outline"})
+        failed = dict(invoked, tool_response={"success": False, "commandName": "outline"})
+        slash = self.payload("UserPromptExpansion", command_source="projectSettings",
+                             expansion_type="slash_command", command_name="outline")
+        instructions = self.payload("InstructionsLoaded", file_path=str(self.project / "CLAUDE.md"))
+        for payload, expected in [(read, "skill_read"), (invoked, "skill_invoked"),
+                                  (slash, "skill_invoked"), (instructions, "instruction_loaded"),
+                                  (failed, "tool_finished")]:
+            events = normalize("claude", payload, self.roots, self.now)
+            self.assertEqual(events[-1].kind, expected)
+            self.assertNotIn("private", repr(events).replace(self.roots[0], ""))
+            self.assertNotIn("secret-session-id", repr(events))
+        self.assertFalse(normalize("claude", dict(slash, command_name="other"), self.roots, self.now))
+        codex = self.payload("PermissionRequest", tool_name="Bash", turn_id="turn",
+                             tool_input={"command": "private command"})
+        event, = normalize("codex", codex, self.roots, self.now)
+        self.assertEqual((event.kind, event.subject), ("approval_requested", "shell"))
+        self.assertEqual(normalize("pi", self.payload("agent_settled"), self.roots, self.now)[0].kind,
+                         "turn_ended")
+        agy = {"workspacePaths": self.roots, "conversationId": "fixture", "lastUserInput": "private"}
+        self.assertEqual(normalize("agy", agy, self.roots, self.now, "PreInvocation")[0].kind,
+                         "model_started")
+        self.assertFalse(normalize("agy", agy, self.roots, self.now, "Stop"))
+        self.assertTrue(normalize("agy", dict(agy, fullyIdle=True), self.roots, self.now, "Stop"))
+        plan = hook_plan("agy", ["/fixture/no-observer"])["agent-hud-activity"]
+        with subprocess.Popen(plan["PreToolUse"][0]["hooks"][0]["command"], shell=True,
+                              stdout=subprocess.PIPE, text=True) as command:
+            self.assertEqual(json.loads(command.communicate(timeout=3)[0]), {"decision": "allow"})
+        outside = self.home / "outside"
+        outside.symlink_to("/Volumes/should-not-be-inspected")
+        self.assertFalse(normalize("codex", dict(codex, cwd=str(outside)), self.roots, self.now))
+        nested = self.project / "nested"
+        nested.mkdir()
+        payload = dict(codex, cwd=str(nested))
+        event, = normalize("codex", payload, [*self.roots, str(nested)], self.now)
+        self.assertEqual(event.project, str(nested))
+
+    def test_local_consent_and_bounds(self):
+        store = Store(self.home)
+        inactive = self.event("working", 0)
+        store.append([inactive])
+        self.assertFalse(store.path.exists())
+        store.set_enabled(self.roots[0], "codex", True)
+        store.append([inactive, inactive])
+        self.assertEqual(len(store.read(self.roots[0], self.now)[1]), 1)
+        first = self.event("working", -2, turn="first")
+        replay = self.event("working", -1, turn="first")
+        store.append([first, replay])
+        self.assertEqual(len(store.read(self.roots[0], self.now)[1]), 2)
+        with patch("hud_activity.store.MAX_EVENTS", 3):
+            store.append([self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)])
+            self.assertEqual(len(store.read(self.roots[0], self.now)[1]), 3)
+        self.assertEqual(store.directory.stat().st_mode & 0o777, 0o700)
+        store.set_enabled(self.roots[0], "codex", False)
+        self.assertEqual(store.read(self.roots[0], self.now), ([], []))
+        store.path.write_text("corrupt DB")
+        self.assertTrue(read_panel(self.home, self.roots[0], self.roots)["unavailable"])
+
+    def test_copied_install_cli_and_lock(self):
+        install = self.home / "install"
+        install.mkdir()
+        shutil.copy(ROOT / "server.py", install)
+        shutil.copytree(ROOT / "hud_activity", install / "hud_activity")
+        (self.home / "projects.json").write_text(json.dumps({self.roots[0]: self.now}))
+        env = dict(os.environ, AGENT_HUD_HOME=str(self.home), AGENT_HUD_NO_BROWSER="1")
+
+        def run(*args, payload=""):
+            return subprocess.run([sys.executable, str(install / "server.py"), "activity", *args],
+                                  env=env, input=payload, text=True, capture_output=True, timeout=3)
+
+        self.assertEqual(run("enable", "claude", str(self.project)).returncode, 0)
+        hooks = json.loads(run("hooks", "claude").stdout)
+        self.assertIn(str(install), hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"])
+        payload = json.dumps(self.payload("SessionStart"))
+        store = Store(self.home)
+        with sqlite3.connect(store.path) as lock:
+            lock.execute("BEGIN EXCLUSIVE")
+            blocked = run("ingest", "claude", payload=payload)
+            self.assertEqual((blocked.returncode, blocked.stdout, blocked.stderr), (0, "", ""))
+        self.assertFalse(read_panel(self.home, self.roots[0], self.roots)["sessions"])
+        observed = run("ingest", "claude", payload=payload)
+        self.assertEqual((observed.returncode, observed.stdout, observed.stderr), (0, "", ""))
+        self.assertEqual(read_panel(self.home, self.roots[0], self.roots)["sessions"][0]["state"],
+                         "session_started")
+        self.assertNotIn(b"private prompt", store.path.read_bytes())
+        self.assertEqual(run("ingest", "claude", payload="[" * 3000).returncode, 0)
+        self.assertEqual(run("ingest", "claude", payload="x" * (512 * 1024 + 1)).returncode, 0)
+        self.assertEqual(run("disable", "claude", str(self.project)).returncode, 0)
+        self.assertFalse(read_panel(self.home, self.roots[0], self.roots)["sessions"])
+
+
+if __name__ == "__main__":
+    unittest.main()
