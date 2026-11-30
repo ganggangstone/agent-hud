@@ -353,6 +353,67 @@ assert(!conflictResult.find(e => e.tag === 'button' && e.textContent === T.en.di
     assert result.returncode == 0, result.stderr
 
 
+def check_overview(js):
+    head = WT_HARNESS.split("__T__")[0]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    tabs = js[js.index("const TITLE_MAP"):js.index("function selectTab")]
+    overview = js[js.index("function overviewGroupState"):js.index("let openActivityConnection")]
+    script = head + table + """
+let requested, saved;
+const location = {get search(){ return requested || ''; }};
+const localStorage = {getItem: () => saved};
+function firstTab(){
+""" + tabs + """
+  return activeTab;
+}
+assert.strictEqual(firstTab(), 'Activity');
+saved = 'Activity';
+assert.strictEqual(firstTab(), 'Activity');
+saved = 'Groups';
+assert.strictEqual(firstTab(), 'Groups');
+requested = '?tab=Activity';
+assert.strictEqual(firstTab(), 'Activity');
+requested = '?tab=Overview';
+assert.strictEqual(firstTab(), 'Activity');
+let currentProjectDir = '/root/sample project', selectedProject = currentProjectDir;
+let target;
+const t = () => T.en;
+const baseName = path => path.split('/').pop();
+const selectTab = value => { target = value; };
+const renderHeadline = () => {};
+const renderActivity = box => { box.textContent = 'Live agents'; };
+El.prototype.append = function(...children){ children.forEach(c => this.appendChild(c)); };
+""" + overview + """
+const activity = {registered: true, project_dir: currentProjectDir};
+const status = {definition: 'current', last_apply: 'completed'};
+const group = {assigned: true, status};
+const panel = {assigned: 'Writing', groups: [group]};
+assert.strictEqual(overviewGroupState({assigned: '', groups: []}), 'overview_no_group');
+assert.strictEqual(overviewGroupState({assigned: 'missing', groups: []}), 'group_definition_unknown');
+assert.strictEqual(overviewGroupState(panel), 'overview_group_applied');
+group.disk_outcome = {Codex: {missing: ['outline'], instructions: true}};
+assert.strictEqual(overviewGroupState(panel), 'disk_missing');
+status.definition = 'stale';
+assert.strictEqual(overviewGroupState(panel), 'group_definition_stale');
+status.last_apply = 'partial';
+assert.strictEqual(overviewGroupState(panel), 'overview_group_partial');
+const view = new El('div');
+renderOverview(view, activity, panel);
+assert(view.children[0].textContent.includes('sample project'));
+assert(view.children[0].textContent.includes('Writing · Partially applied'));
+assert.strictEqual(view.children[1].textContent, 'Live agents');
+const button = view.find(node => node.tag === 'button')[0];
+selectedProject = '/different';
+button.onclick();
+assert.strictEqual(target, undefined);
+selectedProject = currentProjectDir;
+button.onclick();
+assert.strictEqual(target, 'Groups');
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -376,6 +437,7 @@ def main():
     check_post_json(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
+    check_overview(max(blocks, key=len))
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")

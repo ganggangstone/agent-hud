@@ -3479,6 +3479,9 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
   background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);
   padding:10px 12px;font-size:12px;line-height:1.6;color:var(--text)}
 #installPop.open{display:block}
+.overview-project{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.overview-project h2{font-size:20px;color:var(--text);margin:0;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}
+.overview-project .btn{white-space:normal;overflow-wrap:anywhere;text-align:left}
 .activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}
 .activity-card{border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
 .activity-card h3{margin:0 0 8px;font-size:15px}
@@ -3559,7 +3562,8 @@ const T = {
     headline_none: 'No startup context',
     hl_instr: n => `${n} instruction${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
-    title_activity: 'Activity', activity_unavailable: 'Activity unavailable',
+    title_activity: 'Overview', overview_no_group: 'None applied',
+    overview_group_partial: 'Partially applied', overview_group_applied: 'Applied', activity_unavailable: 'Activity unavailable',
     activity_project: 'Select a project', activity_unconnected: 'Disconnected', activity_connect: 'Connect',
     activity_connection: 'Connection commands', activity_settings: 'Connection', activity_guide: 'Setup guide',
     activity_empty: 'No activity yet', activity_children: n => n + (n === 1 ? ' subagent' : ' subagents'),
@@ -3760,7 +3764,8 @@ const T = {
     headline_none: '시작 지침·스킬 없음',
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
-    title_activity: '라이브 현황', activity_unavailable: '현황을 불러올 수 없음',
+    title_activity: '개요', overview_no_group: '적용 없음',
+    overview_group_partial: '일부 적용', overview_group_applied: '적용됨', activity_unavailable: '현황을 불러올 수 없음',
     activity_project: '프로젝트 선택', activity_unconnected: '미연결', activity_connect: '연결',
     activity_connection: '연결 명령', activity_settings: '연결 설정', activity_guide: '연결 안내',
     activity_empty: '관측 대기 중', activity_children: n => '하위 에이전트 ' + n,
@@ -4031,9 +4036,10 @@ function renderTokens(c, tk, agents){
 }
 const fmtTime = ts => new Date(ts*1000).toLocaleDateString(undefined,{month:'2-digit',day:'2-digit'}) + ' ' + new Date(ts*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
 const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills' };
-const TABS = ['Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups', 'Activity'];
+const TABS = ['Activity', 'Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
 // ?tab= 이 있으면 그걸 쓴다. 특정 탭을 링크로 걸거나 캡처할 때 필요하다.
 let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
+if(activeTab === 'Overview') activeTab = 'Activity';
 // 탭 이름이 바뀌면 저장된 값이 어느 패널과도 안 맞아 빈 화면이 된다.
 if(!TABS.includes(activeTab)) activeTab = TABS[0];
 function selectTab(tab){
@@ -4089,10 +4095,23 @@ async function forgetProject(path){
   catch(e){ alert(t().error + e); return; }
   favorites = favorites.filter(p => p !== path); saveFavorites();
   delete recents[path]; localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
-  if(selectedProject === path){ selectedProject = ''; localStorage.removeItem('agent-hud-project'); }
+  if(selectedProject === path){
+    selectedProject = ''; localStorage.removeItem('agent-hud-project');
+    clearPreviousOverview();
+  }
   await tick();
 }
+function clearPreviousOverview(){
+  lastStateResponse = ++stateRequest;
+  if(activeTab === 'Activity'){
+    const app = document.getElementById('app');
+    app.replaceChildren();
+    delete app.dataset.project;
+    currentProjectDir = '';
+  }
+}
 function chooseProject(path){
+  if(selectedProject !== path) clearPreviousOverview();
   selectedProject = path; localStorage.setItem('agent-hud-project', path);
   recents[path] = Date.now();
   // 화면엔 최근 5개만 보이므로(renderSidebarList) 저장도 5개로 자른다 -- 안 그러면
@@ -4880,6 +4899,40 @@ function renderGroupOutcome(container, group, project){
   container.appendChild(box);
 }
 
+function overviewGroupState(groups){
+  const group = groups?.groups.find(candidate => candidate.assigned);
+  const status = group?.status;
+  if(!groups?.assigned) return 'overview_no_group';
+  if(status?.error || status?.last_apply === 'partial') return 'overview_group_partial';
+  if(status?.instructions === 'conflict') return 'group_instructions_conflict';
+  if(status?.definition === 'stale') return 'group_definition_stale';
+  if(status?.instructions === 'pending') return 'group_instructions_pending';
+  if(Object.values(group?.disk_outcome || {}).some(check => check.missing.length || check.instructions === false))
+    return 'disk_missing';
+  return status?.definition === 'current' && status?.last_apply === 'completed'
+    ? 'overview_group_applied' : 'group_definition_unknown';
+}
+
+function renderOverview(container, activity, groups){
+  if(activity.registered){
+    const header = document.createElement('div'); header.className = 'overview-project';
+    const project = document.createElement('h2');
+    project.textContent = baseName(activity.project_dir); project.title = activity.project_dir;
+    const button = document.createElement('button'); button.className = 'btn';
+    const state = t()[overviewGroupState(groups)];
+    button.textContent = [t().title_groups, groups?.assigned, state].filter(Boolean).join(' · ') + ' ›';
+    button.onclick = () => {
+      if(currentProjectDir !== activity.project_dir || (selectedProject && selectedProject !== activity.project_dir)) return;
+      selectTab('Groups'); renderHeadline(); rerender();
+    };
+    header.append(project, button);
+    container.appendChild(header);
+  }
+  const live = document.createElement('div');
+  container.appendChild(live);
+  renderActivity(live, activity);
+}
+
 let openActivityConnection;
 function renderActivity(container, panel){
   container.replaceChildren();
@@ -4961,11 +5014,15 @@ function renderActivity(container, panel){
   }
 }
 
+let stateRequest = 0;
+let lastStateResponse = 0;
 async function tick(){
   if(!polling) return;
+  const request = ++stateRequest;
   const url = stateUrl();
   const r = await fetch(url); const d = await r.json();
-  if(url !== stateUrl()) return;
+  if(url !== stateUrl() || request < lastStateResponse) return;
+  lastStateResponse = request;
   const upd = d.panels.find(p => p.panel === 'update');
   renderUpdate(upd); renderOldService(upd);
   const sp = d.panels.find(p => p.tokens) || {};
@@ -4979,7 +5036,10 @@ async function tick(){
   const busy = document.activeElement;
   const panel = d.panels.find(panel => panel.title === activeTab);
   const project = panel?.project_dir || '';
-  const activityState = activeTab === 'Activity' ? JSON.stringify([lang, panel]) : '';
+  const overviewGroups = activeTab === 'Activity'
+    ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
+  const activityState = activeTab === 'Activity'
+    ? JSON.stringify([lang, panel, overviewGroups?.assigned, overviewGroupState(overviewGroups)]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;
@@ -4993,7 +5053,7 @@ async function tick(){
     if(p.title !== activeTab) continue;
     const c = document.createElement('div'); c.className='card wide';
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
-    if(p.title === 'Activity') renderActivity(c, p);
+    if(p.title === 'Activity') renderOverview(c, p, overviewGroups);
     else if(p.title === 'Groups'){
       const worktrees = sp.worktrees;
       const repoCount = worktrees?.can_apply ? worktrees.rows.filter(r => r.available).length : 0;
