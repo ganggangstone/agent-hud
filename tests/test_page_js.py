@@ -281,6 +281,78 @@ const window = {prompt: (label, value) => { displayed = {label, value}; }};
     assert result.returncode == 0, result.stderr
 
 
+def check_group_follow_up(js):
+    head = WT_HARNESS.split("__T__")[0]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    setup = js[js.index("function openSkillSetup"):js.index("function renderSetupSave")]
+    outcome = js[js.index("function renderGroupOutcome"):js.index("async function tick()")]
+    script = head + table + setup + outcome + """
+El.prototype.append = function(...children){ children.forEach(c => this.appendChild(c)); };
+El.prototype.prepend = function(child){ this.children.unshift(child); };
+Object.defineProperty(El.prototype, 'childElementCount', {get(){ return this.children.length; }});
+const t = () => T.en;
+const TABS = ['Skills'];
+let selectedProject = '/registered project', currentProjectDir = selectedProject;
+let tab, copied, setupTarget;
+const setupSharingOpen = new Set(), groupOutcomeOpen = new Set();
+const selectTab = value => { tab = value; };
+const requestAnimationFrame = () => {};
+const renderInstructionSync = () => {};
+const navigator = {clipboard: {writeText: async value => { copied = value; }}};
+const skill = 'outline';
+const origin = '/original outline folder';
+const group = {name: 'Write', status: {definition: 'current', last_apply: 'completed', instructions: 'applied'}, disk_outcome: {
+  Codex: {found: 1, expected: 1, missing: [], instructions: true},
+  'Claude Code': {found: 0, expected: 1, missing: [skill], instructions: true}
+}, setup_actions: {outline: {kind: 'share', source: origin}}};
+const box = new El('div');
+renderGroupOutcome(box, group, currentProjectDir);
+assert.strictEqual(box.find(e => e.textContent === T.en.disk_verify_copy).length, 0);
+const link = box.find(e => e.tag === 'button' && e.textContent === T.en.group_share_claude)[0];
+selectedProject = '/another';
+link.onclick();
+assert(!setupTarget);
+selectedProject = currentProjectDir;
+link.onclick();
+assert.deepStrictEqual([setupTarget.project, setupTarget.name, setupTarget.action.source], [currentProjectDir, skill, origin]);
+assert.strictEqual(tab, 'Skills');
+assert(setupSharingOpen.has(currentProjectDir));
+const different = '/different outline folder';
+const conflict = {kind: 'compare', source: origin, alternatives: [different]};
+group.setup_actions.outline = conflict;
+const conflictOutcome = new El('div');
+renderGroupOutcome(conflictOutcome, group, currentProjectDir);
+const compareButton = conflictOutcome.find(e => e.tag === 'button' && e.textContent === T.en.group_compare_sources)[0];
+assert(compareButton);
+compareButton.onclick();
+assert(setupSharingOpen.has(JSON.stringify([currentProjectDir, skill])));
+const comparison = new El('div');
+const view = {project_dir: currentProjectDir, rows: []};
+const instructions = {sync_project: currentProjectDir};
+renderSharingSetup(comparison, view, instructions, [{name: group.name, setup_actions: {outline: conflict}}]);
+assert.strictEqual(comparison.find(e => e.tag === 'details' && e.open).length, 2);
+assert(comparison.textContent.includes(origin) && comparison.textContent.includes(different));
+const resolved = new El('div');
+renderSharingSetup(resolved, view, instructions, [{name: group.name, setup_actions: {}}]);
+assert(!resolved.textContent.includes(different));
+group.disk_outcome['Claude Code'] = {found: 1, expected: 1, missing: [], instructions: true};
+const ready = new El('div');
+renderGroupOutcome(ready, group, currentProjectDir);
+const verify = ready.find(e => e.tag === 'button' && e.textContent === T.en.disk_verify_copy)[0];
+group.status.instructions = 'conflict';
+const conflictResult = new El('div');
+renderGroupOutcome(conflictResult, group, currentProjectDir);
+assert(!conflictResult.find(e => e.tag === 'button' && e.textContent === T.en.disk_verify_copy).length);
+(async () => {
+  await verify.onclick();
+  assert(copied.includes(JSON.stringify(currentProjectDir)) && copied.includes(JSON.stringify(group.name)));
+  assert(copied.includes('new Codex and Claude Code sessions'));
+})().catch(e => { console.error(e); process.exitCode = 1; });
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -303,6 +375,7 @@ def main():
     check_fixed_skill(max(blocks, key=len))
     check_post_json(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
+    check_group_follow_up(max(blocks, key=len))
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")

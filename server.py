@@ -10,7 +10,7 @@ import json, os, re, shlex, urllib.request, http.server, socketserver, threading
 from collections import deque
 from contextlib import contextmanager
 from typing import Literal
-import copy, stat, tempfile
+import copy, hashlib, stat, tempfile
 import fcntl
 
 HOME = os.path.expanduser("~")
@@ -2652,6 +2652,16 @@ def _local_switches(project_dir):
     return {k: dict(data.get(k)) if isinstance(data.get(k), dict) else {} for k in ("enabledPlugins", "skillOverrides")}
 
 
+def _group_definition_hash(entry):
+    members = {key: sorted(set(entry.get(key, ()))) for key in ("plugins", "skills", "manual")}
+    pins = entry.get("sources", {})
+    members["sources"] = {name: pins[name] for name in members["skills"] if name in pins}
+    members["instructions"] = entry.get("instructions", "").rstrip()
+    members["project_only"] = bool(entry.get("project_only"))
+    data = json.dumps(members, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
 def _record_group_writes(saved, pre, post):
     """그룹이 이번에 바꾼 키만 {적용 전 값, 그룹이 쓴 값}으로 적는다. 그룹이 쓴 값을 사용자가 바꿨으면 그 키는 사용자 것이다."""
     for section in ("enabledPlugins", "skillOverrides"):
@@ -3052,6 +3062,7 @@ def _assign_set(name, project_dir):
         saved["error"] = ("partly applied: " + "; ".join(errors))[:300]
     elif name:
         saved.pop("error", None)
+        saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry)}
     else:
         restore.pop(project_dir, None)
     if name:
@@ -3196,7 +3207,9 @@ def _group_disk_outcome(project_dir, group, rows):
         try:
             path = _project_file_path(project_dir, rel)
             text = _regular_file_text(path)
-            if expected_block and record.get("block") == expected_block and text and expected_block in text:
+            if (expected_block and record.get("block") == expected_block and text
+                    and text.count(expected_block) == 1 and text.count(GROUP_INSTRUCTION_START) == 1
+                    and text.count(GROUP_INSTRUCTION_END) == 1):
                 instruction_paths.add(os.path.realpath(path))
         except (OSError, ValueError):
             continue
@@ -3219,15 +3232,68 @@ def _group_disk_outcome(project_dir, group, rows):
     return results
 
 
+def _group_setup_actions(project_dir, members, rows, project_skills, owned_links):
+    """Return navigation targets only when the matching project source can be shown."""
+    dirs = link_dirs(project_dir)
+    available, origins = {}, {}
+    for row in rows:
+        for skill in row["skills"]:
+            origins.setdefault(skill["folder"], set()).add(skill["real_source"])
+            if skill.get("linkable"):
+                available[(skill["folder"], skill.get("share_source"))] = skill
+    for name, choices in project_skills.items():
+        origins.setdefault(name, set()).update(choice["source"] for choice in choices)
+    actions = {}
+    for member in members:
+        if member["kind"] != "skill":
+            continue
+        name = member["name"]
+        source = local_path(member["source"])
+        if not source or not _valid_skill_name(name):
+            continue
+        conflicts = origins.get(name, set()) - {source}
+        if source not in origins.get(name, ()):
+            conflicts = set()
+        for rel in dirs:
+            state = _skill_path_state(project_dir, rel, name, source)
+            if state not in ("occupied", "conflict", "broken"):
+                continue
+            path = _link_path(project_dir, rel, name)
+            try:
+                if os.path.islink(path) and os.readlink(path) == owned_links.get(f"{rel}/{name}"):
+                    continue
+            except OSError:
+                continue
+            conflicts.add(local_path(path) or path)
+        if conflicts:
+            actions[name] = {"kind": "compare", "source": source, "alternatives": sorted(conflicts)}
+        else:
+            skill = available.get((name, source), {})
+            states = skill.get("share_states", {})
+            claude = ".claude/skills"
+            if skill.get("real_source") == source and all(
+                    state in ("missing", "linked", "original") for state in states.values()):
+                if states.get(claude) == "missing":
+                    actions[name] = {"kind": "share", "source": source}
+                elif claude not in dirs and _skill_path_state(project_dir, claude, name, source) == "missing":
+                    actions[name] = {"kind": "enable_claude", "source": source}
+    return actions
+
+
 def build_state(project_dir=None):
     ctx = {"project_dir": project_dir}
     panels = [panel(ctx) for panel in PANELS]
     groups = next((p for p in panels if "assigned" in p), {})
     skills = next((p for p in panels if "tokens" in p), {})
-    if groups.get("assigned") and skills:
-        active = next((g for g in groups["groups"] if g["assigned"]), None)
-        if active is not None:
-            active["disk_outcome"] = _group_disk_outcome(groups["project_dir"], active["name"], skills["rows"])
+    if groups and skills:
+        project = groups["project_dir"]
+        saved = read_json(SETS_FILE + ".restore", {}).get(project, {})
+        for group in groups["groups"]:
+            owned = saved.get("links", {}) if group["assigned"] else {}
+            group["setup_actions"] = _group_setup_actions(
+                project, group["members"], skills["rows"], skills["project_skill_options"], owned)
+            if group["assigned"]:
+                group["disk_outcome"] = _group_disk_outcome(project, group["name"], skills["rows"])
     return {"ts": time.time(), "proc": proc_usage(), "panels": panels}
 
 
@@ -3528,9 +3594,15 @@ const T = {
     disk_instructions_ok: 'Found',
     disk_instructions_missing: 'Missing',
     disk_missing: 'Missing',
-    disk_verify: 'Verify in a new session',
     group_cancel_instructions: 'Cancel',
-    group_instructions_pending: 'Unapplied instructions',
+    group_instructions_pending: 'Instruction files differ',
+    group_definition_stale: 'Saved changes',
+    group_definition_unknown: 'Applied version unrecorded',
+    group_compare_sources: 'Compare sources',
+    group_share_claude: 'Find Claude skill link',
+    group_claude_settings: 'Claude link settings',
+    disk_verify_copy: 'Copy session check',
+    disk_verify_prompt: (project, group) => `Verify Task Group ${group} in new Codex and Claude Code sessions for ${project}. List the task instructions and skills each agent actually loads, and report any differences from Agent HUD. Use the Task Group Codex launch command if you want to exclude skills outside the group.`,
     group_instructions_conflict: 'Instruction file conflict',
     group_reapply: 'Apply again',
     group_repo_apply: n => `Apply to ${n} repository worktrees`,
@@ -3713,9 +3785,15 @@ const T = {
     disk_instructions_ok: '확인',
     disk_instructions_missing: '누락',
     disk_missing: '누락',
-    disk_verify: '새 세션에서 확인',
     group_cancel_instructions: '취소',
-    group_instructions_pending: '지침 적용 대기',
+    group_instructions_pending: '지침 파일 상태 다름',
+    group_definition_stale: '저장한 변경 있음',
+    group_definition_unknown: '적용 버전 미기록',
+    group_compare_sources: '원본 비교',
+    group_share_claude: 'Claude 스킬 연결 찾기',
+    group_claude_settings: 'Claude 연결 설정',
+    disk_verify_copy: '세션 확인 요청 복사',
+    disk_verify_prompt: (project, group) => `${project}에서 Codex와 Claude Code의 새 세션을 열고 Task Group ${group}을 확인해줘. 두 에이전트가 실제로 읽은 작업 지침과 스킬을 적고 Agent HUD와 다른 부분을 알려줘. 그룹 밖 Codex 스킬을 제외하려면 Task Group의 Codex 실행 명령을 사용해줘.`,
     group_instructions_conflict: '지침 파일 충돌',
     group_reapply: '다시 적용',
     group_repo_apply: n => `이 저장소의 워크트리 ${n}곳에 적용`,
@@ -3951,6 +4029,7 @@ let worktreeOpen = false;
 const setupSharingOpen = new Set();
 const groupOutcomeOpen = new Set();
 let savedSetup = null;
+let setupTarget = null;
 const missingInstructionOpen = {};
 // 사이드바 상태: 지금 프로젝트 선택(agent-hud-project)과 같은 자리(localStorage)에 둔다.
 // 서버 쪽 파일을 늘리지 않아도 되고, 기기별로 다른 즐겨찾기를 갖는 게 오히려 자연스럽다.
@@ -4513,7 +4592,24 @@ function renderInstructionSync(container, panel){
   container.appendChild(button);
 }
 
-function renderSharingSetup(container, panel, instructions){
+function openSkillSetup(project, group, name, action){
+  if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
+  setupTarget = {project, group, name, action, focused: false};
+  setupSharingOpen.add(project);
+  if(action.kind === 'compare') setupSharingOpen.add(JSON.stringify([project, name]));
+  selectTab(TABS[0]);
+  rerender();
+}
+
+function setupActionButton(project, group, name, action){
+  const button = document.createElement('button'); button.className = 'btn';
+  button.textContent = t()[action.kind === 'compare' ? 'group_compare_sources' : 'group_share_claude'];
+  button.ariaLabel = `${button.textContent} ${name}`;
+  button.onclick = () => openSkillSetup(project, group, name, action);
+  return button;
+}
+
+function renderSharingSetup(container, panel, instructions, groups){
   if(!instructions?.sync_project || (selectedProject && selectedProject !== panel.project_dir)) return;
   const details = document.createElement('details'); details.className = 'setup-tools';
   details.open = setupSharingOpen.has(panel.project_dir);
@@ -4544,11 +4640,25 @@ function renderSharingSetup(container, panel, instructions){
     }
     byFolder.set(folder, variants);
   }
+  let target = setupTarget?.project === panel.project_dir ? setupTarget : null;
+  if(target?.action.kind === 'compare'){
+    const fresh = (groups || []).find(group => group.name === target.group)?.setup_actions?.[target.name];
+    if(fresh?.kind === 'compare' && fresh.source === target.action.source) target.action = fresh;
+    else setupTarget = target = null;
+  }
+  if(target?.action.kind === 'compare'){
+    const variants = byFolder.get(target.name) || new Map();
+    for(const source of [target.action.source, ...target.action.alternatives]){
+      if(!variants.has(source)) variants.set(source, {name: target.name, real_source: source});
+    }
+    byFolder.set(target.name, variants);
+  }
   const list = document.createElement('div'); list.className = 'setup-skills';
   for(const [folder, variants] of byFolder){
     const entries = [...variants.values()];
     if(entries.length < 2 && !entries[0].linkable && !(folder in projectSkills)) continue;
     const line = document.createElement('div'); line.className = 'row';
+    let focus = line;
     const skill = entries[0];
     if(entries.length > 1){
       const sources = document.createElement('details');
@@ -4561,6 +4671,7 @@ function renderSharingSetup(container, panel, instructions){
       const heading = document.createElement('summary');
       heading.textContent = `${folder} · ${t().setup_sources}`;
       sources.appendChild(heading);
+      focus = heading;
       for(const source of entries){
         const path = document.createElement('div'); path.className = 'setup-skill-path';
         path.textContent = source.real_source;
@@ -4584,13 +4695,32 @@ function renderSharingSetup(container, panel, instructions){
           }
         };
         line.appendChild(button);
+        focus = button;
       } else {
         const status = document.createElement('span'); status.className = 'tag';
         status.textContent = blocked ? t().setup_unlinked : t().share_done;
         line.appendChild(status);
       }
     }
-    list.appendChild(line);
+    if(target?.name === folder && variants.has(target.action.source)){
+      if(target.action.kind === 'enable_claude' && !panel.link_dirs.some(dir => dir.dir === '.claude/skills' && dir.on)){
+        const settings = document.createElement('button'); settings.className = 'btn';
+        settings.textContent = t().group_claude_settings;
+        settings.onclick = () => container.querySelector('[data-skill-link=".claude/skills"]')?.focus();
+        line.appendChild(settings);
+        focus = settings;
+      }
+      list.prepend(line);
+      if(!target.focused){
+        if(focus === line) line.tabIndex = -1;
+        requestAnimationFrame(() => {
+          if(focus.isConnected && setupTarget === target){
+            target.focused = true;
+            focus.focus();
+          }
+        });
+      }
+    } else list.appendChild(line);
   }
   if(!list.childElementCount) list.textContent = t().setup_empty;
   details.appendChild(list);
@@ -4674,6 +4804,7 @@ function renderGroupOutcome(container, group, project){
   };
   const summary = document.createElement('summary'); summary.textContent = t().disk_outcome;
   box.appendChild(summary);
+  const displayedActions = new Set();
   for(const [agent, check] of Object.entries(outcome)){
     const line = document.createElement('div'); line.className = 'row';
     const name = document.createElement('strong'); name.textContent = agent;
@@ -4685,11 +4816,29 @@ function renderGroupOutcome(container, group, project){
     if(check.missing.length){
       const missing = document.createElement('div'); missing.className = 'note';
       missing.textContent = t().disk_missing + ' · ' + check.missing.join(', ');
+      for(const skill of check.missing){
+        const action = group.setup_actions?.[skill];
+        const claude = agent === 'Claude Code' && group.status?.definition !== 'stale';
+        if(displayedActions.has(skill) || !action || (action.kind !== 'compare' && !claude)) continue;
+        missing.appendChild(setupActionButton(project, group.name, skill, action));
+        displayedActions.add(skill);
+      }
       box.appendChild(missing);
     }
   }
-  const verify = document.createElement('div'); verify.className = 'note'; verify.textContent = t().disk_verify;
-  box.appendChild(verify);
+  const matches = Object.values(outcome).every(check => !check.missing.length && check.instructions !== false);
+  if(matches && group.status?.definition === 'current' && group.status.last_apply === 'completed'
+      && !['pending', 'conflict'].includes(group.status.instructions)){
+    const verify = document.createElement('button'); verify.className = 'btn';
+    verify.textContent = t().disk_verify_copy;
+    verify.onclick = async () => {
+      if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
+      const prompt = t().disk_verify_prompt(JSON.stringify(project), JSON.stringify(group.name));
+      try { await navigator.clipboard.writeText(prompt); verify.textContent = t().instruction_sync_copied; }
+      catch(error){ window.prompt(t().disk_verify_copy, prompt); }
+    };
+    box.appendChild(verify);
+  }
   container.appendChild(box);
 }
 
@@ -4815,14 +4964,30 @@ async function tick(){
         wrap.appendChild(el);
         renderGroupOutcome(wrap, g, p.project_dir);
         const status = g.status;
-        if(status && (status.error || ['conflict', 'pending'].includes(status.instructions))){
-          const note = document.createElement('div'); note.className = 'note sub';
-          note.textContent = status.error || (status.instructions === 'pending' ? t().group_instructions_pending : t().group_instructions_conflict);
-          wrap.appendChild(note);
-          if(!status.error && status.instructions === 'pending'){
+        if(status){
+          const stale = status.definition === 'stale';
+          const unknown = status.definition === 'unknown';
+          const diskIssue = ['conflict', 'pending'].includes(status.instructions);
+          if(stale || unknown || diskIssue || status.error){
+            const note = document.createElement('div'); note.className = 'note sub';
+            const notices = [];
+            if(stale || unknown) notices.push(t()[stale ? 'group_definition_stale' : 'group_definition_unknown']);
+            if(status.error) notices.push(status.error);
+            else if(diskIssue && (!stale || status.instructions === 'conflict')){
+              notices.push(t()[status.instructions === 'pending' ? 'group_instructions_pending' : 'group_instructions_conflict']);
+            }
+            note.textContent = notices.join(' · ');
+            wrap.appendChild(note);
+          }
+          if(stale || unknown || status.instructions === 'pending'){
             const reapply = document.createElement('button'); reapply.className = 'btn';
             reapply.textContent = t().group_reapply;
-            reapply.onclick = () => assignSet(g.name, reapply);
+            reapply.onclick = () => {
+              if(currentProjectDir !== p.project_dir || (selectedProject && selectedProject !== p.project_dir)) return;
+              if(confirm(t().assign_confirm(g.name, p.project_dir, plugins.map(m=>m.name).join(', ') || '-', skills.length, !!g.instructions))){
+                assignSet(g.name, reapply);
+              }
+            };
             wrap.appendChild(reapply);
           }
         }
@@ -4856,6 +5021,11 @@ async function tick(){
           rm.title = t().remove_tip(m.name, g.name);
           rm.ariaLabel = rm.title;
           rm.onclick = () => { if(confirm(t().remove_confirm(m.name, g.name))) editGroup('remove', g.name, m.name, m.kind); };
+          const action = g.setup_actions?.[m.name];
+          if(m.kind === 'skill' && action?.kind === 'compare'
+              && !Object.values(g.disk_outcome || {}).some(check => check.missing.includes(m.name))){
+            mleft.appendChild(setupActionButton(p.project_dir, g.name, m.name, action));
+          }
           mrow.appendChild(mleft); mrow.appendChild(rm);
           wrap.appendChild(mrow);
         }
@@ -5016,7 +5186,7 @@ async function tick(){
       }
     } else {
       const instructions = d.panels.find(panel => panel.files);
-      renderSharingSetup(c, p, instructions);
+      renderSharingSetup(c, p, instructions, d.panels.find(panel => panel.groups)?.groups);
       renderSetupSave(c, p, instructions);
       renderTokens(c, p.tokens, p.agents);
       if(p.link_dirs){
@@ -5027,6 +5197,7 @@ async function tick(){
         for(const d of p.link_dirs){
           const label = document.createElement('label'); label.className = 'share';
           const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = d.on;
+          cb.dataset.skillLink = d.dir;
           // 마지막 하나는 끌 수 없다. 공유할 곳이 없으면 체크박스가 아무 일도 못 한다.
           cb.disabled = d.on && p.link_dirs.filter(x => x.on).length === 1;
           cb.onchange = () => {
@@ -5582,7 +5753,11 @@ def _task_group_status(project, entry=None):
             instruction_status = "pending" if changes else "applied"
         except (OSError, ValueError):
             instruction_status = "conflict"
-    return {"project": project, "task_group": assigned, "instructions": instruction_status,
+    record = saved.get("applied_definition", {})
+    definition = "off" if not assigned else "unknown"
+    if assigned and record.get("name") == assigned:
+        definition = "current" if record.get("hash") == _group_definition_hash(entry) else "stale"
+    return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",
             "error": error}
 

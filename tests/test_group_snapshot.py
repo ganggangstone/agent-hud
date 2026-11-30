@@ -118,6 +118,14 @@ def main():
         result = next(g["disk_outcome"] for p in panels if "groups" in p for g in p["groups"] if g["assigned"])
         assert result == {"Codex": {"expected": 1, "found": 1, "missing": [], "instructions": True},
                           "Claude Code": {"expected": 1, "found": 1, "missing": [], "instructions": True}}, result
+        instructions = check_project / "AGENTS.md"
+        clean_instructions = instructions.read_bytes()
+        instructions.write_bytes(clean_instructions + clean_instructions)
+        broken_panels = hud.build_state(str(check_project))["panels"]
+        broken = next(g for p in broken_panels if "groups" in p for g in p["groups"] if g["assigned"])
+        assert broken["status"]["instructions"] == "conflict"
+        assert all(not v["instructions"] for v in broken["disk_outcome"].values())
+        instructions.write_bytes(clean_instructions)
         (check_project / ".agents/skills/outline").unlink()
         panels = hud.build_state(str(check_project))["panels"]
         result = next(g["disk_outcome"] for p in panels if "groups" in p for g in p["groups"] if g["assigned"])
@@ -125,6 +133,28 @@ def main():
         assert result["Claude Code"]["found"] == 1
         assert hud.assign_set("", str(check_project))[0]
         assert preexisting.is_symlink(), "project snapshots retain links they did not create"
+        recovery = root / "recovery"
+        recovery.mkdir()
+        assert hud.assign_set("Selected", str(recovery))[0]
+        claude_link = recovery / ".claude/skills/outline"
+        claude_link.unlink()
+
+        def recovery_actions():
+            panels = hud.build_state(str(recovery))["panels"]
+            return next(g["setup_actions"] for p in panels if "groups" in p
+                        for g in p["groups"] if g["name"] == "Selected")
+
+        assert recovery_actions()["outline"] == {"kind": "share", "source": str(codex_only)}
+        other_codex = skill(recovery / ".codex/skills/outline", "Codex-only conflicting source")
+        assert recovery_actions()["outline"] == {
+            "kind": "compare", "source": str(codex_only), "alternatives": [str(other_codex)]}
+        (other_codex / "SKILL.md").unlink()
+        assert hud.set_link_dirs(str(recovery), [".agents/skills"])[0]
+        assert recovery_actions()["outline"] == {"kind": "enable_claude", "source": str(codex_only)}
+        assert hud.set_link_dirs(str(recovery), hud.GROUP_LINK_DIRS)[0]
+        skill(claude_link, "A different source")
+        assert recovery_actions()["outline"] == {
+            "kind": "compare", "source": str(codex_only), "alternatives": [str(claude_link)]}
         share_target = root / "share"
         share_target.mkdir()
         keep_source = home / ".claude/skills/keep"
@@ -136,6 +166,45 @@ def main():
         assert (occupying / "SKILL.md").is_file()
         assert hud._share_selected_skill(str(share_target), "omit", str(home / ".claude/skills/omit"))[0]
         assert (share_target / ".agents/skills/omit").is_symlink()
+        revision_project = root / "revision"
+        revision_project.mkdir()
+        settings = revision_project / hud.LOCAL_SETTINGS
+        settings.parent.mkdir()
+        initial = {"enabledPlugins": {"a@m": False, "b@m": True}, "skillOverrides": {"keep": "off"}}
+        hud.write_json(str(settings), initial)
+        assert hud.assign_set("Snapshot", str(revision_project))[0]
+        status = lambda: hud._task_group_status(str(revision_project))
+        assert status()["definition"] == "current"
+        assert hud.modify_group("manual", "Snapshot", "keep", "skill")[0]
+        assert status()["definition"] == "stale"
+        assert hud.assign_set("Snapshot", str(revision_project))[0]
+        assert status()["definition"] == "current"
+        assert hud.skill_overrides(str(revision_project))[0]["keep"] == "user-invocable-only"
+        assert hud.modify_group("add", "Snapshot", "b@m", "plugin")[0]
+        assert status()["definition"] == "stale"
+        assert hud.modify_group("remove", "Snapshot", "keep", "skill")[0]
+        assert status()["definition"] == "stale"
+        previous = hud._set_plugins
+        hud._set_plugins = lambda *a: (False, "simulated write error")
+        try:
+            assert not hud.assign_set("Snapshot", str(revision_project))[0]
+            assert status()["definition"] == "stale" and status()["last_apply"] == "partial"
+        finally:
+            hud._set_plugins = previous
+        assert hud.assign_set("Snapshot", str(revision_project))[0]
+        assert status()["definition"] == "current"
+        assert hud.modify_group("instructions", "Snapshot", "Revised task instructions.")[0]
+        assert status()["definition"] == "stale" and status()["instructions"] == "pending"
+        assert hud.assign_set("Snapshot", str(revision_project))[0]
+        restore_path = hud.SETS_FILE + ".restore"
+        restore = hud.read_json(restore_path)
+        del restore[str(revision_project)]["applied_definition"]
+        hud.write_json(restore_path, restore)
+        assert status()["definition"] == "unknown" and status()["instructions"] == "applied"
+        assert hud.assign_set("Snapshot", str(revision_project))[0]
+        assert status()["definition"] == "current"
+        assert hud.assign_set("", str(revision_project))[0]
+        assert hud.read_json(str(settings)) == initial
         print("PASS")
 
 
