@@ -2,6 +2,16 @@
 
 각 항목은 한국어 먼저, 영어 다음. Each entry is Korean first, then English.
 
+## v0.7.1
+
+- 스킬 원본과 충돌을 확인하고, 필요한 프로젝트 스킬과 선택 지침을 골라 Task Group으로 저장한다.
+- 그룹 적용 결과에서 에이전트별로 찾은 스킬과 지침을 확인하고, 빠진 Claude Code 링크나 원본 비교로 바로 이동한다.
+- 저장한 그룹이 마지막 적용과 다르면 확인 후 재적용할 수 있다. 파일과 설정이 맞으면 새 세션 확인 요청을 복사할 수 있다.
+
+- Review skill sources and conflicts, then save selected project skills and optional instructions as a Task Group.
+- Compare the skills and instructions found for each agent, and jump to missing Claude Code links or conflicting sources.
+- Reapply a changed Task Group after confirming it. When files and settings match, copy a request to verify them in fresh sessions.
+
 ## v0.7.0
 
 - **Task Group.** 프로젝트에서 작업 지침, 스킬, 플러그인을 함께 전환한다. 해제하면 그룹이 바꾼 설정을 복원한다.
