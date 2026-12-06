@@ -3591,7 +3591,7 @@ const T = {
     member_plugin_tip: 'ALWAYS in this project',
     member_skill_tip: 'Linked into this project',
     assign_failed: 'There was a problem applying that Task Group: ',
-    on: 'Always', off: 'Off', manual: 'By name', name_only: 'NAME ONLY',
+    on: 'Always', off: 'Off', manual: 'By name', name_only: 'Name only',
     remove: '×', remove_tip: (m,g) => `take ${m} out of "${g}"`,
     remove_confirm: (m,g) => `Remove ${m} from Task Group "${g}"?`,
 
@@ -3793,7 +3793,7 @@ const T = {
     member_plugin_tip: '이 프로젝트에서 항상',
     member_skill_tip: '이 프로젝트에 걸려 있음',
     assign_failed: 'Task Group을 적용하는 중 문제가 생겼습니다: ',
-    on: '항상', off: '제외', manual: '이름만', name_only: '이름만',
+    on: '항상', off: '제외', manual: '이름 칠 때만', name_only: '이름만 노출',
     remove: '×', remove_tip: (m,g) => `"${g}" 그룹에서 ${m} 빼기`,
     remove_confirm: (m,g) => `"${g}" Task Group에서 ${m} 뺄까요?`,
 
