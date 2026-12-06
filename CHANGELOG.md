@@ -2,6 +2,16 @@
 
 각 항목은 한국어 먼저, 영어 다음. Each entry is Korean first, then English.
 
+## Unreleased
+
+- 탭 이름을 스킬·지침·그룹으로 줄이고, 스위치 칩은 항상·이름만·제외로 바꾼다. 요청 복사와 그룹 저장 버튼 문구, 머리말 제목도 짧게 고친다. (#51)
+- 글자 크기를 다섯 단계로 줄이고, 2차 버튼과 다크 테두리, 행 구분선 색을 정리한다. (#50)
+- 탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문을 바로 그린다. 스킬 공유 설정은 스킬 탭에서 열린다. (#49)
+
+- Shorter tab names (Skills, Instructions, Groups) and switch chips (Always, By name, Off); shorter copy-request, save-group and headline labels. (#51)
+- Type scale reduced to five sizes; secondary buttons, the dark border and row dividers get their own tokens. (#50)
+- Clicking a tab draws that tab's body at once instead of waiting for the server response. Opening skill sharing setup goes to the Skills tab. (#49)
+
 ## v0.7.1
 
 - 스킬 원본과 충돌을 확인하고, 필요한 프로젝트 스킬과 선택 지침을 골라 Task Group으로 저장한다.

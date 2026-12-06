@@ -3558,7 +3558,7 @@ const T = {
 
   wt_detail: 'Details', wt_skill_col: 'Skill', wt_source_detail: 'Source path',
 
-    headline_title: 'Session startup',
+    headline_title: 'Read at session start',
     headline_none: 'No startup context',
     hl_instr: n => `${n} instruction${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
@@ -3573,8 +3573,8 @@ const T = {
       tool_started:'Running a tool', tool_requested:'Tool requested', approval_requested:'Approval requested', turn_ended:'Turn ended',
       session_ended:'Session ended', skill_invoked:'Skill invoked', instruction_loaded:'Instruction loaded',
       skill_read:'Skill file read'},
-    title_groups: 'Task Groups', title_instructions: 'Agent instructions', title_skills: 'Plugins & skills',
-    instruction_sync_copy: 'Copy Codex and Claude Code setup request',
+    title_groups: 'Groups', title_instructions: 'Instructions', title_skills: 'Skills',
+    instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
     instruction_sync_prompt: project => `For this project (absolute path ${project}), inspect the instructions and skill sources Codex and Claude Code actually load. Propose sharing common instructions and linking selected skill originals through Agent HUD. Preserve existing files and global settings. Flag instruction overrides, exclusions, and same-name skills with different sources. Show the proposed changes and wait for my approval before editing. After applying, verify the instructions and skills in a new session of each agent.`,
@@ -3591,7 +3591,7 @@ const T = {
     member_plugin_tip: 'ALWAYS in this project',
     member_skill_tip: 'Linked into this project',
     assign_failed: 'There was a problem applying that Task Group: ',
-    on: 'ALWAYS', off: 'EXCLUDED', manual: 'Type /name', name_only: 'NAME ONLY',
+    on: 'Always', off: 'Off', manual: 'By name', name_only: 'NAME ONLY',
     remove: '×', remove_tip: (m,g) => `take ${m} out of "${g}"`,
     remove_confirm: (m,g) => `Remove ${m} from Task Group "${g}"?`,
 
@@ -3608,7 +3608,7 @@ const T = {
     group_edit_instructions: 'Instructions',
     group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
     group_save_instructions: 'Save instructions',
-    group_snapshot: 'Save as Task Group',
+    group_snapshot: 'Save current switches as a group',
     setup_share: 'Share skills',
     setup_rules: 'Instructions',
     setup_sources: 'Source conflict',
@@ -3760,7 +3760,7 @@ const T = {
 
   wt_detail: '상세', wt_skill_col: '스킬', wt_source_detail: '원본 경로',
 
-    headline_title: '세션 시작',
+    headline_title: '세션 시작 시 읽는 양',
     headline_none: '시작 지침·스킬 없음',
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
@@ -3775,8 +3775,8 @@ const T = {
       tool_started:'도구 실행 중', tool_requested:'도구 요청', approval_requested:'승인 요청', turn_ended:'턴 종료',
       session_ended:'세션 종료', skill_invoked:'스킬 호출', instruction_loaded:'지침 로드',
       skill_read:'스킬 파일 읽음'},
-    title_groups: 'Task Group', title_instructions: '에이전트 지침', title_skills: '플러그인 & 스킬',
-    instruction_sync_copy: 'Codex·Claude Code 공유 설정 요청 복사',
+    title_groups: '그룹', title_instructions: '지침', title_skills: '스킬',
+    instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
     instruction_sync_prompt: project => `프로젝트 절대 경로 ${project}에서 Codex와 Claude Code가 실제로 읽는 지침과 스킬 원본을 확인해줘. 공통 지침을 공유하고 Agent HUD로 선택한 스킬 원본을 연결하는 방법을 제안해줘. 기존 파일과 전역 설정을 보존하고 지침 우선순위, 제외 설정, 이름은 같지만 원본이 다른 스킬을 알려줘. 변경안을 먼저 보여주고 내가 확인한 뒤에만 파일을 바꿔줘. 적용 후 두 에이전트의 새 세션에서 실제로 읽는 지침과 스킬을 확인해줘.`,
@@ -3793,7 +3793,7 @@ const T = {
     member_plugin_tip: '이 프로젝트에서 항상',
     member_skill_tip: '이 프로젝트에 걸려 있음',
     assign_failed: 'Task Group을 적용하는 중 문제가 생겼습니다: ',
-    on: '항상', off: '제외', manual: '/이름으로 호출', name_only: '이름만',
+    on: '항상', off: '제외', manual: '이름만', name_only: '이름만',
     remove: '×', remove_tip: (m,g) => `"${g}" 그룹에서 ${m} 빼기`,
     remove_confirm: (m,g) => `"${g}" Task Group에서 ${m} 뺄까요?`,
 
@@ -3810,7 +3810,7 @@ const T = {
     group_edit_instructions: '지침 편집',
     group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
     group_save_instructions: '지침 저장',
-    group_snapshot: 'Task Group으로 저장',
+    group_snapshot: '지금 스위치를 그룹으로 저장',
     setup_share: '스킬 공유',
     setup_rules: '지침',
     setup_sources: '원본 충돌',

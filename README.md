@@ -53,8 +53,8 @@ To do it yourself:
    added for you. Agent HUD does not search your disk for projects. The sidebar lists only
    folders added one of these two ways, so projects you opened before adding the hook need
    "+ add a folder" once.
-3. Select a project and check the startup counts. In **Plugins & skills → Share skills**, connect the skills you need. Open **Instructions** to see the current files or copy the setup request to review changes with an agent.
-4. Choose **Save as Task Group**, select project skills, and add task instructions if needed. **Apply** the saved group, then compare the results by agent and verify them in new sessions.
+3. Select a project and check the startup counts. In **Skills → Share skills**, connect the skills you need. Open **Instructions** to see the current files or copy the request for your agent to review changes with an agent.
+4. Choose **Save current switches as a group**, select project skills, and add task instructions if needed. **Apply** the saved group, then compare the results by agent and verify them in new sessions.
 
 ## Install
 
@@ -105,19 +105,19 @@ For settings the dashboard leaves to the agent, see [Ask the agent instead](docs
 ## What it shows
 
 <p align="center">
-  <img src="docs/images/groups.png" alt="Task Groups tab" width="560">
+  <img src="docs/images/groups.png" alt="Groups tab" width="560">
   <img src="docs/images/skills.png" alt="Plugins &amp; skills tab: every skill with a badge per agent" width="560">
-  <img src="docs/images/instructions.png" alt="Agent instructions tab" width="560">
+  <img src="docs/images/instructions.png" alt="Instructions tab" width="560">
 </p>
 
-- **Task Groups**: work-specific sets of skills, plugins and optional instructions. Applying a Task Group to a project
+- **Groups**: work-specific sets of skills, plugins and optional instructions. Applying a Task Group to a project
   links the Task Group's skills into that project's skill folders and turns on its plugins and
   skills. Every other plugin, and every skill outside a plugin, is turned off for Claude
   Code. Other projects are not changed.
-- **Plugins & skills**: every installed skill, listed by plugin, with a badge for each
+- **Skills**: every installed skill, listed by plugin, with a badge for each
   agent that can read it in the selected project. Plugins, and skills that aren't part of
   a plugin, have a switch for Claude Code. For skills outside a plugin it has three
-  positions: ON, MANUAL (hidden from Claude until you type `/name`) and OFF. A skill whose `SKILL.md` sets `disable-model-invocation: true` moves only between MANUAL and OFF.
+  positions: Always, By name (hidden from Claude until you type `/name`) and Off. A skill whose `SKILL.md` sets `disable-model-invocation: true` moves only between By name and Off.
   A skill with `skillOverrides: name-only` shows NAME ONLY.
 - **Reference token counts**: next to each skill, and as a total for every skill Agent HUD
   found plus a total per agent. See [Token counts](#token-counts).
@@ -127,7 +127,7 @@ For settings the dashboard leaves to the agent, see [Ask the agent instead](docs
   description. Only files read at session start count, not instructions in subfolders. For Claude Code that includes
   parent-folder instructions, `.claude/CLAUDE.md`, rules and `@` imports, and leaves out files excluded by `claudeMdExcludes`
   and unapproved imports outside the project. Per-agent rules are in [docs/GUIDE.md](docs/GUIDE.md).
-- **Agent instructions**: 31 kinds of instruction files in the project, such as
+- **Instructions**: 31 kinds of instruction files in the project, such as
   `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/`, with their size and modified time,
   plus the user-level `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`.
   Files that read another file are nested under it, with the actual `@path` line or symlink arrow shown next to the name. Documents mentioned by path or link appear
@@ -137,7 +137,7 @@ For settings the dashboard leaves to the agent, see [Ask the agent instead](docs
 
 ## Token counts
 
-The Plugins & skills tab counts the tokens in each skill's name and description: the text
+The Skills tab counts the tokens in each skill's name and description: the text
 `name`, a line break, then `description` from `SKILL.md`, counted with the `o200k_base`
 tokenizer. The skill body is not counted. These are reference counts made on your computer,
 not any provider's own count or bill, and they do not say how many skills a session loaded.
@@ -197,7 +197,7 @@ context until you call it, the same effect as `disable-model-invocation: true` i
 skill's frontmatter, without editing the skill.
 
 A skill inside a plugin is read only by Claude Code, while that plugin is on. The checkbox
-on the Plugins & skills tab links it into the project's skill folders, so the other agents
+on the Skills tab links it into the project's skill folders, so the other agents
 read it too, and Claude Code reads it even with the plugin off.
 
 ### Instruction file
@@ -230,10 +230,10 @@ the file from the list.
 
 ## Setting up Task Groups
 
-1. In the Task Groups tab, click "+ create a new Task Group".
+1. In the Groups tab, click "+ create a new Task Group".
 2. Enter a name and choose the first plugin or skill. Leave the choice blank to start with instructions.
 3. Add more plugins and skills, or choose **Edit task instructions** and save Markdown.
-4. Pick a project in the sidebar, then click "Apply to this project" in the Task Groups tab.
+4. Pick a project in the sidebar, then click "Apply to this project" in the Groups tab.
 
 ### Which agents it applies to
 
@@ -255,7 +255,7 @@ Under an applied Task Group, the dashboard lists by agent the skills outside the
 Codex can't disable global skills from project config, so a button copies a `codex -c ...` command that hides them for that run only.
 The Codex count includes Codex plugins and built-in skills.
 
-Choose the folders that get links per project in the Plugins & skills tab. If you don't choose, `.claude/skills` is used only when `~/.claude` exists. Without `.claude/skills`, Task Groups don't write Claude Code settings either.
+Choose the folders that get links per project in the Skills tab. If you don't choose, `.claude/skills` is used only when `~/.claude` exists. Without `.claude/skills`, Task Groups don't write Claude Code settings either.
 If you install Claude Code later, the dashboard lists the missing links and connects them only when you click.
 
 The share checkbox of a plugin skill links only into `.agents/skills`. Claude Code reads a link in `.claude/skills` separately from the plugin, so it is read even with the plugin off, and its own row has the switch.
@@ -291,7 +291,7 @@ plugins only.
 }
 ```
 
-Plugin names must match the names on the Plugins & skills tab, including the
+Plugin names must match the names on the Skills tab, including the
 `@marketplace` part. A skill name is the skill's folder name. The dashboard picks up the
 saved file on its next refresh, so you don't need to restart anything.
 
@@ -300,7 +300,7 @@ saved file on its next refresh, so you don't need to restart anything.
 One server runs on the computer and every project uses it. Opening or closing terminals
 does not restart the server or change its port.
 
-In **Plugins & skills**, expand **Worktrees in this repository** to see checkouts of
+In **Skills**, expand **Worktrees in this repository** to see checkouts of
 the same Git repository. Select skills, directories and worktrees, preview the paths,
 then add missing skills. Existing directories, broken links and links to a different
 source are kept and reported. This shares skill files only; it does not copy plugin
