@@ -231,8 +231,8 @@ assert.strictEqual(fixedSkillHelp(row, {id:'ordinary'}), null);
 assert.strictEqual(row.children.length, 0);
 const help = fixedSkillHelp(row, {id:'plugin:skill', fixed:'codex-global'});
 const button = row.children[0];
-assert.strictEqual(button.className, 'switch sw-manual');
-assert.strictEqual(button.textContent, T.en.fixed_codex);
+assert.strictEqual(button.className, 'skt-fixed');
+assert.strictEqual(button.textContent, T.en.fixed_codex_label);
 assert.strictEqual(help.style.display, 'none');
 button.onclick({stopPropagation(){}});
 assert.strictEqual(help.style.display, '');
@@ -243,6 +243,98 @@ assert.strictEqual(activeTab, 'Groups');
     assert "if(!fixedHelp && !isPlugin && s.enabled !== undefined)" in js
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+SKILLS_TABLE_CHECKS = r"""
+Object.defineProperty(El.prototype, 'classList', {get(){ const el = this; return {contains: c => el.className.split(' ').includes(c),
+  toggle(c){ const l = el.className.split(' ').filter(Boolean); el.className = (l.includes(c) ? l.filter(x => x !== c) : [...l, c]).join(' '); }}; }});
+function t(){ return T[lang]; }
+const shortAgent = a => a;
+const skillsOpen = {'plug@m': true}, helpOpen = {};
+let polling = true, lastState = null, activeTab = 'Skills';
+const calls = [];
+const toggle = (...a) => calls.push(['toggle', a[0], a[1]]);
+const toggleSkill = (...a) => calls.push(['skill', a[0], a[1]]);
+const linkSkill = (...a) => calls.push(['link', a[0], a[1]]);
+const selectTab = () => {}, tick = () => {}, paintBody = () => {};
+const renderSharingSetup = () => {}, renderSetupSave = () => {}, renderWorktrees = () => {};
+const AGENTS = ['Claude Code', 'Codex'];
+const sk = (name, extra = {}) => ({id: name, name, desc: 'd', agents: ['Claude Code'], issues: [], tokens: 10, ...extra});
+const rows = [
+  {name: 'plug@m', version: '1.0', enabled: true, section_state: {'Claude Code': 'all', Codex: 'none'}, modes: ['dev'], components: [],
+   skills: [sk('ps', {manual_only: true, linkable: true, shared: true, missing: ['Codex']})]},
+  {name: '', version: '', enabled: null, section_state: {}, modes: [], skills: [
+    sk('on-one', {enabled: true, override: 'on', manual_only: false}),
+    sk('man-one', {enabled: false, override: 'user-invocable-only', manual_only: false}),
+    sk('off-one', {enabled: false, override: 'off', manual_only: false}),
+    sk('name-one', {enabled: true, override: 'name-only', manual_only: false}),
+    sk('cx', {fixed: 'codex-global', roots: ['Codex plugin openai'], agents: ['Codex'], desc: ''})]}];
+const draw = (rs = rows, tk = {state: 'ok', encoding: 'x', skills: 6, measured: 6, total: 60}) => {
+  const c = new El('div');
+  renderSkillsTab(c, {rows: rs, agents: AGENTS, tokens: tk}, {panels: []});
+  return c;
+};
+const trs = c => c.find(e => e.tag === 'tr');
+const label = tr => tr.children[0].textContent;
+let c = draw();
+assert.strictEqual(c.className, 'skills-tab');
+const table = c.find(e => e.tag === 'table')[0];
+assert.strictEqual(table.find(e => e.tag === 'th').length, 5);
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent),
+  ['Plugins · 1', 'Standalone skills · 4', 'Codex plugin skills · 1 — cannot be changed here']);
+// 칩 개수: 전체 6, 항상 1(on-one), 이름 칠 때만 3(ps 수동 전용·man-one·name-one), 제외 1, Codex 1
+assert.deepStrictEqual(c.find(e => e.className === 'skt-chip' || e.className === 'skt-chip is-on').map(e => e.children[0].textContent), ['6', '1', '3', '1', '1']);
+// 플러그인 행: 켬/끔 두 칸, 끔을 누르면 플러그인이 꺼진다
+const plug = trs(c).find(tr => label(tr).includes('plug@m'));
+const pseg = plug.find(e => e.className === 'skt-seg')[0];
+assert.deepStrictEqual(pseg.children.map(b => b.textContent), ['On', 'Off']);
+pseg.children[1].onclick({stopPropagation(){}});
+assert.deepStrictEqual(calls.pop(), ['toggle', 'plug@m', false]);
+// 개별 스킬: 세 칸, 직접 값을 정한다. name-only일 때만 네 번째 칸
+const loose = n => trs(c).find(tr => label(tr).startsWith(n)).find(e => e.className === 'skt-seg')[0];
+assert.deepStrictEqual(loose('on-one').children.map(b => b.textContent), ['Always', 'By name', 'Off']);
+loose('on-one').children[1].onclick({stopPropagation(){}});
+assert.deepStrictEqual(calls.pop(), ['skill', 'on-one', 'user-invocable-only']);
+loose('off-one').children[0].onclick({stopPropagation(){}});
+assert.deepStrictEqual(calls.pop(), ['skill', 'off-one', 'on']);
+loose('man-one').children[2].onclick({stopPropagation(){}});
+assert.deepStrictEqual(calls.pop(), ['skill', 'man-one', 'off']);
+assert.deepStrictEqual(loose('name-one').children.map(b => b.textContent), ['Always', 'By name', 'Off', 'Name only']);
+// 플러그인 스킬: 상태 컨트롤 없이 공유 스위치만. 켜진 스위치를 누르면 끈다
+const ps = trs(c).find(tr => label(tr).startsWith('ps'));
+assert.strictEqual(ps.find(e => e.className === 'skt-seg').length, 0);
+const sw = ps.find(e => e.tag === 'button' && e.className.startsWith('skt-sw'))[0];
+assert.strictEqual(sw.ariaChecked, 'true');
+sw.onclick({stopPropagation(){}});
+assert.deepStrictEqual(calls.pop(), ['link', 'ps', false]);
+// Codex 전역 행: 점선 표시, 상태 컨트롤 없음
+const cx = trs(c).find(tr => label(tr).startsWith('cx'));
+assert.strictEqual(cx.find(e => e.className === 'skt-fixed')[0].textContent, T.en.fixed_codex_label);
+assert.strictEqual(cx.find(e => e.className === 'skt-seg').length, 0);
+// 필터: 제외만 남기면 off-one 하나, 플러그인·Codex 묶음은 사라진다
+skillFilter = 'off'; c = draw();
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), ['Standalone skills · 1']);
+skillFilter = 'codex'; c = draw();
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), [T.en.grp_codex(1)]);
+skillFilter = 'all';
+// 스킬이 없으면 표 대신 빈 상태
+c = draw([]); assert.strictEqual(c.find(e => e.tag === 'table').length, 0);
+assert.strictEqual(c.find(e => e.className === 'empty').length, 1);
+lang = 'ko'; draw(); lang = 'en';
+"""
+
+
+def check_skills_table(js):
+    """스킬 탭이 만드는 표(#52)를 최소 DOM 위에서 실제로 그린다."""
+    head = WT_HARNESS.split("__T__")[0]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    fns = (re.search(r"function tokTag.*?\nfunction renderTokens.*?\n}\n", js, re.S).group(0)
+           + re.search(r"function fixedSkillHelp.*?\n}\n", js, re.S).group(0)
+           + re.search(r"function skillSwitch\(s\)\{.*?\n\}", js, re.S).group(0)
+           + js[js.index("let skillFilter"):js.index("function drawPanel")])
+    script = head + table + "\nlet lang = 'en';\n" + fns + SKILLS_TABLE_CHECKS
+    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert r.returncode == 0, f"스킬 표 실행 검사 실패:\n{r.stderr}"
 
 
 def check_instruction_sync(js):
@@ -489,6 +581,7 @@ def main():
     check_tokens(max(blocks, key=len))
     check_skill_switch(max(blocks, key=len))
     check_fixed_skill(max(blocks, key=len))
+    check_skills_table(max(blocks, key=len))
     check_post_json(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))

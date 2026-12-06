@@ -114,11 +114,11 @@ For settings the dashboard leaves to the agent, see [Ask the agent instead](docs
   links the Task Group's skills into that project's skill folders and turns on its plugins and
   skills. Every other plugin, and every skill outside a plugin, is turned off for Claude
   Code. Other projects are not changed.
-- **Skills**: every installed skill, listed by plugin, with a badge for each
-  agent that can read it in the selected project. Plugins, and skills that aren't part of
-  a plugin, have a switch for Claude Code. For skills outside a plugin it has three
-  positions: Always, By name (hidden from Claude until you type `/name`) and Off. A skill whose `SKILL.md` sets `disable-model-invocation: true` moves only between By name and Off.
-  A skill with `skillOverrides: name-only` shows NAME ONLY.
+- **Skills**: a fixed-column table (name, tokens, agents that can read it, state, share) of every installed skill,
+  grouped into plugins, standalone skills and Codex plugin skills. A dot shows each agent that can read a skill in the selected project; grey means it can't.
+  Filter chips above the table (All, Always, By name, Off, Codex global) show counts and filter the rows. Plugins have a segmented On / Off control for Claude Code.
+  Standalone skills have Always, By name (hidden from Claude until you type `/name`) and Off; clicking a segment sets that state directly. A skill whose `SKILL.md` sets `disable-model-invocation: true` moves only between By name and Off.
+  A skill with `skillOverrides: name-only` also shows a Name only segment. The share toggle at the end of a row links the skill into the other agents' folders.
 - **Reference token counts**: next to each skill, and as a total for every skill Agent HUD
   found plus a total per agent. See [Token counts](#token-counts).
 - **Header**: for the selected project, what each agent reads at the start of every session
@@ -196,7 +196,7 @@ only Claude Code reads. Manual-only keeps the skill in the `/` menu but out of t
 context until you call it, the same effect as `disable-model-invocation: true` in the
 skill's frontmatter, without editing the skill.
 
-A skill inside a plugin is read only by Claude Code, while that plugin is on. The checkbox
+A skill inside a plugin is read only by Claude Code, while that plugin is on. The share toggle
 on the Skills tab links it into the project's skill folders, so the other agents
 read it too, and Claude Code reads it even with the plugin off.
 
@@ -258,7 +258,7 @@ The Codex count includes Codex plugins and built-in skills.
 Choose the folders that get links per project in the Skills tab. If you don't choose, `.claude/skills` is used only when `~/.claude` exists. Without `.claude/skills`, Task Groups don't write Claude Code settings either.
 If you install Claude Code later, the dashboard lists the missing links and connects them only when you click.
 
-The share checkbox of a plugin skill links only into `.agents/skills`. Claude Code reads a link in `.claude/skills` separately from the plugin, so it is read even with the plugin off, and its own row has the switch.
+The share toggle of a plugin skill links only into `.agents/skills`. Claude Code reads a link in `.claude/skills` separately from the plugin, so it is read even with the plugin off, and its own row has the switch.
 
 If you use more than one agent, keep your skills in `~/.claude/skills` and link them with
 Task Groups. Codex and Antigravity then read a skill only in the projects a Task Group

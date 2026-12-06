@@ -3327,7 +3327,7 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .page{display:flex;align-items:stretch;min-height:100vh}
 .main{flex:1;min-width:0;background:var(--panel);display:flex;flex-direction:column}
 .body{padding:20px 24px 24px}
-.sidebar{flex:0 0 232px;padding:14px 12px;position:sticky;top:0;align-self:flex-start;height:100vh;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:14px}
+.sidebar{flex:0 0 232px;min-width:0;padding:14px 12px;position:sticky;top:0;align-self:flex-start;height:100vh;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:14px}
 .sb-brand{display:flex;align-items:center;gap:7px;padding:0 4px}
 .sb-brand h1{font-size:15px}
 .sb-list{display:flex;flex-direction:column;gap:14px;min-width:0;flex:1;overflow-y:auto}
@@ -3364,6 +3364,7 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .sb-add{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;padding:0 8px}
 .sb-add:hover{opacity:.75}
 @media (max-width:640px){
+  .skt-chips{margin-left:0}
   .page{flex-direction:column}
   .sidebar{position:static;flex:none;width:100%;height:auto;padding:16px;border-right:0;border-bottom:1px solid var(--border)}
   .sb-list{overflow:visible;flex:none}
@@ -3393,13 +3394,6 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .sec-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1}
 .sec-name{overflow-wrap:anywhere;min-width:0}
 .sec-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;max-width:100%}
-.sec-meta{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;
-  flex-wrap:wrap;padding:0 0 10px;border-bottom:1px solid var(--line)}
-.badges{display:flex;align-items:center;gap:5px 7px;flex-wrap:wrap;min-width:0}
-.skill-row{align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
-.skill-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 240px}
-.skill-name{font-weight:600;color:var(--text)}
-.skill-desc{font-size:12px;line-height:1.5}
 .note.sub{padding-left:18px}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:8px;cursor:pointer;transition:transform .1s}
 .dot:hover{transform:scale(1.4)}
@@ -3407,7 +3401,6 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .on{background:var(--on)} .off{background:var(--off)}
 .switch{display:inline-flex;align-items:center;justify-content:center;min-width:44px;text-align:center;font-size:11px;font-weight:600;letter-spacing:.02em;padding:3px 8px;border-radius:4px;cursor:pointer;flex:0 0 auto;user-select:none;transition:background .12s,color .12s,transform .12s}
 .sw-on.switch:hover{background:var(--on);color:var(--panel);border-color:var(--on)}
-.sw-off.switch:hover{background:var(--accent);color:var(--bg);border-color:var(--accent)}
 .switch:active{transform:scale(.96)}
 .switch.busy{opacity:.4;cursor:wait}
 .lang-opt{display:inline-flex;align-items:center;padding:0 11px;cursor:pointer;color:var(--dim);transition:background .12s,color .12s;font-size:12px}
@@ -3419,13 +3412,68 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .tab-opt:hover{color:var(--text)}
 .tab-opt.active{background:var(--accent);color:var(--bg)}
 .sw-on{background:var(--on-tint);color:var(--on);border:1px solid color-mix(in srgb,var(--on) 35%,transparent)}
-.sw-off{background:var(--off-tint);color:var(--off);border:1px solid var(--border)}
 .sw-manual{background:transparent;color:var(--dim);border:1px dashed var(--dim)}
+.setup-tools,.wt-panel{border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12px}
+.wt-panel summary,.setup-tools summary{cursor:pointer;font-weight:600}
+.panel-sub{color:var(--dim);font-weight:400}
+.skills-tab{grid-column:1/-1;min-width:0}
+.skills-head{display:flex;align-items:center;gap:6px 12px;padding:0 0 12px;flex-wrap:wrap}
+.skills-head .loadline{background:none;border:0;padding:0;margin:0;font-size:13px;color:var(--dim)}
+.skills-head .loadline-off{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.skt-chips{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.skt-chip{border:1px solid var(--border);border-radius:999px;height:28px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text);background:var(--panel);font-family:inherit;cursor:pointer}
+.skt-chip b{color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums}
+.skt-chip.is-on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}
+.skt-chip.is-on b{color:var(--accent)}
+.skt-panels{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.skt-panels .panel-actions{margin:0}
+.skt-opts{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-bottom:12px}
+.skt-opts .link-options{margin:0}
+.skt-opts .skt-connect{margin:0 0 0 auto;margin-top:0}
+.lk-opt{display:inline-flex;gap:5px;align-items:center;color:var(--text);cursor:pointer}
+.lk-opt input{accent-color:var(--accent);margin:0;cursor:pointer}
+.skt-wrap{overflow-x:auto}
+table.skt{width:100%;border-collapse:collapse;min-width:900px}
+.skt th{font-size:11px;font-weight:600;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.skt th:nth-child(1){width:36%}.skt th:nth-child(2){width:8%}.skt th:nth-child(4){width:150px}.skt th:nth-child(5){width:60px}
+.skt td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.skt tr.clickable{cursor:pointer}
+.skt tr.clickable:hover td{background:var(--off-tint)}
+.skt tr.skt-grp td{background:var(--bg);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);padding:6px 10px}
+.skt td.skt-indent{padding-left:28px}
+.skt tr.skt-help td{padding:0 10px;border-bottom:0}
+.skt tr.skt-help .help-box{margin:0 0 8px}
+.skt .skt-tok{text-align:right}
+td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.skt-name{font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.skt-name.skt-child{font-weight:500}
+.skt-gtag{font-size:11px;color:var(--accent);font-weight:600;margin-left:6px}
+.skt-sub{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.skt-desc{display:flex;gap:4px}
+.skt-desc>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.skt-more{color:var(--accent);flex:none}
+.skt-ag{display:flex;gap:6px;flex-wrap:wrap}
+.skt-a{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text);white-space:nowrap}
+.skt-a i{width:6px;height:6px;border-radius:50%;background:var(--on);display:inline-block}
+.skt-a.no{color:var(--dim);opacity:.6}
+.skt-a.no i{background:var(--border)}
+.skt-a.partial{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
+.skt-seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;height:26px}
+.skt-seg button{border:0;border-right:1px solid var(--border);background:var(--panel);color:var(--dim);font-size:11px;font-weight:600;padding:0 9px;font-family:inherit;cursor:pointer;white-space:nowrap}
+.skt-seg button:last-child{border-right:0}
+.skt-seg button:disabled{cursor:not-allowed;opacity:.5}
+.skt-seg button.is-on{background:var(--on-tint);color:var(--on);cursor:default}
+.skt-seg button.is-on.m{background:var(--accent-tint);color:var(--accent)}
+.skt-seg button.is-on.x{background:var(--off-tint);color:var(--off)}
+.skt-seg button.busy,.skt-sw.busy{opacity:.4;cursor:wait}
+.skt-sw{width:30px;height:18px;border-radius:999px;background:var(--border);position:relative;display:inline-block;border:0;padding:0;cursor:pointer;vertical-align:middle}
+.skt-sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--panel)}
+.skt-sw.is-on{background:var(--on)}
+.skt-sw.is-on::after{left:14px}
+.skt-fixed{font-size:11px;color:var(--dim);border:1px dashed var(--dim);border-radius:6px;padding:4px 9px;white-space:nowrap;background:transparent;font-family:inherit;cursor:pointer}
 .panel-actions,.link-options{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 12px}
-.link-options .share{margin-left:0}
 .link-options{font-size:12px;color:var(--dim)}
 .toolbar-end{margin-left:auto}
-.setup-tools{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
 .setup-tools summary{cursor:pointer;font-weight:600}
 .setup-skills{max-height:300px;overflow:auto}
 .setup-skill-path{font-size:12px;color:var(--dim);overflow-wrap:anywhere}
@@ -3443,22 +3491,11 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .note{color:var(--dim);font-size:12px;margin-top:6px;line-height:1.65;text-wrap:pretty}
 .clickable{cursor:pointer}
 .row.clickable:hover{background:var(--off-tint)}
-span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
+span.clickable:hover{color:var(--accent)}
 .content{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin:6px 0 10px;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;max-height:360px;overflow:auto;display:none}
 .content.open{display:block}
 .badge{background:var(--accent);color:var(--bg);padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
 .dim{color:var(--dim);font-size:13px}
-.skill-desc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.share{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);margin-left:auto;
-  white-space:nowrap;cursor:pointer;user-select:none;flex:0 0 auto}
-.share:hover{color:var(--text)}
-.share-done{color:var(--on)}
-.share input{accent-color:var(--accent);cursor:pointer;margin:0}
-.share.busy{opacity:.4;cursor:wait}
-.agenttag{border:1px solid var(--border);padding:1px 7px;border-radius:999px;font-size:11px;white-space:nowrap}
-.agenttag.yes{color:var(--text)}
-.agenttag.no{color:var(--dim);opacity:.45;text-decoration:line-through}
-.agenttag.partial{color:var(--dim);text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
 .loadline{font-size:13px;color:var(--text);background:var(--off-tint);border:1px solid var(--border);
   border-radius:6px;padding:8px 11px;margin:2px 0 10px;cursor:help;line-height:1.6;font-variant-numeric:tabular-nums}
 .warn{margin-left:8px;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600;
@@ -3550,7 +3587,7 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 <script>
 const T = {
   en: {
-  wt_title: 'Worktrees',
+  wt_title: 'Share to worktrees',
 
   wt_root_only: 'Select a checkout root to apply.',
   wt_query_failed: 'Worktree list unavailable.',
@@ -3599,7 +3636,6 @@ const T = {
   badge_off_tip: a => `Unavailable in ${a}`,
   no_skills: 'No skills found',
   link_failed: 'Could not share that skill: ',
-  loose_skills: 'Standalone skills',
     set_apply: 'Apply', set_applied: 'Applied', set_clear: 'Clear',
     assign_confirm: (g, p, pl, sk, instructions) => `Apply "${g}" to this project?\n${p}\n\nALWAYS: ${pl}\n${sk} skill${sk===1?'':'s'} linked in${instructions ? '\nTask instructions applied' : ''}\nEverything else: EXCLUDED (in this project only)\nCheck in a new session.`,
     unassign_confirm: (g, p) => `Stop applying "${g}" here?\n${p}\n\nTask instructions and group-owned skill links are removed. Plugins and ALWAYS / EXCLUDED go back to what they were before. Values you changed yourself afterwards stay. Check in a new session.`,
@@ -3617,6 +3653,14 @@ const T = {
 
     fixed_codex: 'Codex global',
     fixed_codex_tip: 'Global skill. Use the Task Group launch command.',
+    fixed_codex_label: 'Codex global · turn off in a Group',
+    fixed_codex_sub: n => `Codex plugin ${n} · set by Codex global settings`,
+    chip_all: 'All', col_name: 'Name', col_tokens: 'Tokens', col_agents: 'Read by', col_state: 'State',
+    grp_plugins: n => `Plugins · ${n}`, grp_loose: n => `Standalone skills · ${n}`,
+    grp_codex: n => `Codex plugin skills · ${n} — cannot be changed here`,
+    grp_tag: g => 'Group ' + g, plugin_seg_on: 'On', plugin_seg_off: 'Off', read_full_short: 'Read all',
+    setup_share_sub: 'Link agents to the same skill folders',
+    wt_sub: n => `${n} other checkout${n === 1 ? '' : 's'} of this repository`,
     group_codex_copy: 'Copy Codex launch command',
     group_codex_copied: 'Copied',
     new_group: '+ New Task Group', new_group_tip: 'e.g. one for coding, one for video',
@@ -3626,7 +3670,7 @@ const T = {
     group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
     group_save_instructions: 'Save instructions',
     group_snapshot: 'Save current switches as a group',
-    setup_share: 'Share skills',
+    setup_share: 'Skill sharing setup',
     setup_rules: 'Instructions',
     setup_sources: 'Source conflict',
     setup_unlinked: 'Blocked',
@@ -3736,7 +3780,6 @@ const T = {
     skill_manual_md_tip: 'This skill\'s own SKILL.md says disable-model-invocation: true, so it works this way in every project. Click to exclude it from this project (from the next session). To let the AI use it on its own, change that file',
     skill_toggle_failed: 'Could not switch that skill: ',
     skills_count: n => n + (n === 1 ? ' skill' : ' skills'),
-    group_tag: g => 'Task Group: ' + g,
     from: 'from: ',
     read_full_tip: 'Read the full description',
     no_skills_found: 'No skills',
@@ -3752,7 +3795,7 @@ const T = {
     feedback_open: 'send feedback ↗',
   },
   ko: {
-  wt_title: '워크트리',
+  wt_title: '워크트리에 공유',
 
   wt_root_only: '적용하려면 체크아웃 루트를 선택하세요.',
   wt_query_failed: '워크트리 목록을 읽지 못했습니다.',
@@ -3801,7 +3844,6 @@ const T = {
   badge_off_tip: a => `${a}에서 사용 불가`,
   no_skills: '스킬 없음',
   link_failed: '스킬을 넣지 못했습니다: ',
-  loose_skills: '개별 스킬',
     set_apply: '적용', set_applied: '적용 중', set_clear: '해제',
     assign_confirm: (g, p, pl, sk, instructions) => `"${g}"를 이 프로젝트에 적용할까요?\n${p}\n\n항상: ${pl}\n스킬 ${sk}개 연결${instructions ? '\n작업 지침 적용' : ''}\n그 밖의 플러그인과 스킬: 제외 (이 프로젝트에서만)\n새 세션에서 확인하세요.`,
     unassign_confirm: (g, p) => `"${g}" 적용을 풀까요?\n${p}\n\n작업 지침과 스킬 링크를 정리합니다. 플러그인과 항상·제외 상태를 적용 전으로 되돌립니다. 적용 뒤 직접 바꾼 값은 그대로입니다. 새 세션에서 확인하세요.`,
@@ -3819,6 +3861,14 @@ const T = {
 
     fixed_codex: 'Codex 전역',
     fixed_codex_tip: '전역 스킬. Task Group 실행 명령을 사용하세요.',
+    fixed_codex_label: 'Codex 전역 · 그룹에서 끄기',
+    fixed_codex_sub: n => `Codex 플러그인 ${n} · Codex 전역 설정이 정함`,
+    chip_all: '전체', col_name: '이름', col_tokens: '토큰', col_agents: '읽는 에이전트', col_state: '상태',
+    grp_plugins: n => `플러그인 · ${n}`, grp_loose: n => `개별 스킬 · ${n}`,
+    grp_codex: n => `Codex 플러그인 스킬 · ${n} — 여기서 바꿀 수 없음`,
+    grp_tag: g => '그룹 ' + g, plugin_seg_on: '켬', plugin_seg_off: '끔', read_full_short: '전체 보기',
+    setup_share_sub: '에이전트끼리 같은 스킬 폴더를 보게 연결',
+    wt_sub: n => `이 저장소의 다른 체크아웃 ${n}곳`,
     group_codex_copy: 'Codex 실행 명령 복사',
     group_codex_copied: '복사됨',
     new_group: '+ Task Group 만들기', new_group_tip: '예: 개발용, 영상제작용',
@@ -3828,7 +3878,7 @@ const T = {
     group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
     group_save_instructions: '지침 저장',
     group_snapshot: '지금 스위치를 그룹으로 저장',
-    setup_share: '스킬 공유',
+    setup_share: '스킬 공유 설정',
     setup_rules: '지침',
     setup_sources: '원본 충돌',
     setup_unlinked: '연결 불가',
@@ -3938,7 +3988,6 @@ const T = {
     skill_manual_md_tip: '이 스킬의 SKILL.md에 disable-model-invocation: true가 적혀 있어 모든 프로젝트에서 이렇게 동작합니다. 누르면 이 프로젝트에서 제외됩니다 (다음 세션부터). 자동으로 쓰게 하려면 그 파일을 고칩니다',
     skill_toggle_failed: '스킬을 켜고 끄지 못했습니다: ',
     skills_count: n => '스킬 ' + n + '개',
-    group_tag: g => 'Task Group: ' + g,
     from: '출처: ',
     read_full_tip: '설명 전체 보기',
     no_skills_found: '스킬이 없습니다',
@@ -4268,8 +4317,6 @@ function renderSidebarList(){
 const helpOpen = {};
 const skillsOpen = Object.fromEntries((new URLSearchParams(location.search).get('open')||'')
   .split(',').filter(Boolean).map(k => [k, true]));
-// 플러그인 밖의 스킬은 펼친 채로 시작한다. 보통 몇 개뿐이고, 접어두면 있는 줄도 모른다.
-if(!('__loose__' in skillsOpen)) skillsOpen['__loose__'] = true;
 function stateUrl(){
   return '/api/state' + (selectedProject ? ('?project=' + encodeURIComponent(selectedProject)) : '');
 }
@@ -4300,8 +4347,8 @@ async function toggle(name, enable, dotEl){
 function fixedSkillHelp(row, skill){
   if(skill.fixed !== 'codex-global') return null;
   const button = document.createElement('button');
-  button.className = 'switch sw-manual';
-  button.textContent = t().fixed_codex;
+  button.className = 'skt-fixed';
+  button.textContent = t().fixed_codex_label;
   button.title = t().fixed_codex_tip;
   const box = document.createElement('div'); box.className = 'note help-box';
   box.appendChild(document.createTextNode(t().fixed_codex_tip + ' '));
@@ -4518,11 +4565,13 @@ function worktreeRequest(action, project, extra){
 }
 function renderWorktrees(container, w, project){
   if(!w) return;
-  const wrap = document.createElement('details'); wrap.style.cssText = 'margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:8px';
+  const wrap = document.createElement('details'); wrap.className = 'wt-panel';
   wrap.open = worktreeOpen;
   wrap.ontoggle = () => { worktreeOpen = wrap.open; };
   const summary = document.createElement('summary'); summary.textContent = t().wt_title;
-  summary.style.cursor = 'pointer'; wrap.appendChild(summary);
+  const others = (w.rows || []).filter(r => r.path !== project).length;
+  if(others) panelSub(summary, t().wt_sub(others));
+  wrap.appendChild(summary);
   const note = (text) => { const n = document.createElement('div'); n.className = 'note'; n.textContent = text; wrap.appendChild(n); return n; };
   if(w.query_failed){ note(t().wt_query_failed); container.appendChild(wrap); return; }
   if(!w.can_apply) note(t().wt_root_only);
@@ -4699,6 +4748,9 @@ function setupActionButton(project, group, name, action){
   return button;
 }
 
+function panelSub(summary, text){
+  const sub = document.createElement('span'); sub.className = 'panel-sub'; sub.textContent = ' · ' + text; summary.appendChild(sub);
+}
 function renderSharingSetup(container, panel, instructions, groups){
   if(!instructions?.sync_project || (selectedProject && selectedProject !== panel.project_dir)) return;
   const details = document.createElement('details'); details.className = 'setup-tools';
@@ -4708,6 +4760,7 @@ function renderSharingSetup(container, panel, instructions, groups){
     else setupSharingOpen.delete(panel.project_dir);
   };
   const summary = document.createElement('summary'); summary.textContent = t().setup_share;
+  panelSub(summary, t().setup_share_sub);
   details.appendChild(summary);
   const toolbar = document.createElement('div'); toolbar.className = 'panel-actions';
   const rules = document.createElement('button'); rules.className = 'btn'; rules.textContent = t().setup_rules;
@@ -5047,6 +5100,310 @@ function renderActivity(container, panel){
   }
 }
 
+// ---- 스킬 탭 (#52): 고정 열 표 ----
+let skillFilter = 'all';
+const SKILL_CHIPS = ['all', 'on', 'manual', 'off', 'codex'];
+// 스킬 하나가 지금 어느 칸(칩)에 드는지. null이면 이 화면에서 바꿀 수 없는 스킬이라 "전체"에만 센다.
+// name-only는 이름 칠 때만 쪽에 센다(둘 다 설명을 통째로 싣지 않는다).
+function skillStateOf(row, s){
+  if(s.fixed) return 'codex';
+  if(row.enabled !== null) return !row.enabled ? 'off' : s.manual_only ? 'manual' : 'on';
+  if(s.enabled === undefined) return null;
+  const st = skillSwitch(s).st;
+  return st === 'name_only' ? 'manual' : st;
+}
+function agentDot(a, cls, title){
+  const el = document.createElement('span'); el.className = 'skt-a' + cls;
+  el.appendChild(document.createElement('i'));
+  el.appendChild(document.createTextNode(shortAgent(a)));
+  if(title) el.title = title;
+  return el;
+}
+// 세그먼트 컨트롤. 누르면 그 값으로 바로 정한다(돌려 가며 바꾸지 않는다).
+function segControl(options, current, pick){
+  const seg = document.createElement('div'); seg.className = 'skt-seg';
+  for(const o of options){
+    const b = document.createElement('button');
+    b.className = o.key === current ? ('is-on ' + (o.cls || '')).trim() : '';
+    b.textContent = o.label; b.ariaPressed = String(o.key === current);
+    if(o.title) b.title = o.title;
+    b.disabled = !!o.disabled;
+    b.onclick = e => { e.stopPropagation(); if(o.key !== current) pick(o.key, b); };
+    seg.appendChild(b);
+  }
+  return seg;
+}
+function shareSwitch(on, title, label, pick){
+  const b = document.createElement('button');
+  b.className = 'skt-sw' + (on ? ' is-on' : '');
+  b.role = 'switch'; b.ariaChecked = String(on); b.ariaLabel = label;
+  if(title) b.title = title;
+  b.onclick = e => { e.stopPropagation(); pick(b); };
+  return b;
+}
+function sktRow(tbody, cls){
+  const tr = document.createElement('tr'); if(cls) tr.className = cls;
+  tbody.appendChild(tr); return tr;
+}
+function sktCell(tr, cls){
+  const td = document.createElement('td'); if(cls) td.className = cls;
+  tr.appendChild(td); return td;
+}
+function sktFullRow(tbody, node){
+  const tr = sktRow(tbody, ''); const td = sktCell(tr, ''); td.colSpan = 5; td.appendChild(node); return tr;
+}
+// 설명 한 줄. 잘렸으면 「전체 보기」로 아래에 전체 글을 연다(열려 있는 동안 갱신을 멈춘다).
+function skillSubLine(tbody, text, full){
+  const sub = document.createElement('div'); sub.className = 'skt-sub skt-desc'; sub.title = full;
+  const line = document.createElement('span'); line.textContent = text; sub.appendChild(line);
+  if(full && (full.length > 60 || text !== full)){
+    const more = document.createElement('span'); more.className = 'skt-more clickable'; more.textContent = t().read_full_short;
+    more.title = t().read_full_tip;
+    const dbox = document.createElement('div'); dbox.className = 'content'; dbox.textContent = full;
+    const dtr = sktFullRow(tbody, dbox); dtr.hidden = true;
+    more.onclick = e => {
+      e.stopPropagation();
+      const opening = !dbox.classList.contains('open');
+      dbox.classList.toggle('open'); dtr.hidden = !opening;
+      polling = !opening;
+      if(!opening) tick();
+    };
+    sub.appendChild(more);
+  }
+  return sub;
+}
+function skillRowTable(tbody, p, row, s, indent){
+  const isPlugin = row.enabled !== null;
+  const agents = p.agents || [];
+  const tr = sktRow(tbody, '');
+  const nameTd = sktCell(tr, indent ? 'skt-indent' : '');
+  const name = document.createElement('div'); name.className = 'skt-name' + (indent ? ' skt-child' : '');
+  name.textContent = s.name;
+  const ttag = tokTag(s, p.tokens);
+  if(ttag) name.appendChild(ttag);
+  if((s.issues||[]).length){
+    // 명세 위반이지 로드 실패가 아니다. 표현을 그렇게 유지할 것.
+    const w = document.createElement('span'); w.className = 'warn';
+    w.textContent = t().spec_issue;
+    w.title = s.issues.map(i => (t().issue[i.code] || (x=>i.code))(i)).join('\n');
+    name.appendChild(w);
+  }
+  nameTd.appendChild(name);
+  const full = s.desc || '';
+  const plugin = s.fixed ? ((s.roots||[])[0] || '').replace(/^Codex plugin /, '') : '';
+  nameTd.appendChild(skillSubLine(tbody, s.fixed ? t().fixed_codex_sub(plugin) : full, full));
+  sktCell(tr, 'skt-tok');
+  const agTd = sktCell(tr, ''); const ag = document.createElement('div'); ag.className = 'skt-ag';
+  for(const a of agents){
+    // 스위치로 끈 스킬은 Claude Code가 읽지 않는다. 폴더를 볼 수 있어도 꺼진 것으로 그린다.
+    const on = (s.agents||[]).includes(a) && !(a === 'Claude Code' && s.enabled === false);
+    ag.appendChild(agentDot(a, on ? '' : ' no', on ? t().badge_on_tip(a) : t().badge_off_tip(a)));
+  }
+  agTd.appendChild(ag);
+  const stateTd = sktCell(tr, '');
+  const fixedHelp = fixedSkillHelp(stateTd, s);
+  if(!fixedHelp && !isPlugin && s.enabled !== undefined){
+    // 플러그인 밖 스킬만 상태 컨트롤이 있다. 플러그인 스킬은 플러그인째 켜고 끈다.
+    const st = skillSwitch(s).st;
+    const tip = s.manual_only && st === 'manual' ? t().skill_manual_md_tip
+      : { on: t().skill_on_tip, name_only: t().skill_name_only_tip, manual: t().skill_manual_tip, off: t().skill_off_tip }[st];
+    const opts = [
+      {key: 'on', label: t().on, disabled: !!s.manual_only, title: st === 'on' ? tip : (s.manual_only ? t().skill_manual_md_tip : '')},
+      {key: 'manual', label: t().manual, cls: 'm', title: st === 'manual' ? tip : ''},
+      {key: 'off', label: t().off, cls: 'x', title: st === 'off' ? tip : ''}];
+    if(st === 'name_only') opts.push({key: 'name_only', label: t().name_only, cls: 'x', title: tip});
+    const value = {on: 'on', manual: 'user-invocable-only', off: 'off'};
+    stateTd.appendChild(segControl(opts, st, (k, b) => toggleSkill(s.name, value[k], b)));
+  }
+  const shareTd = sktCell(tr, '');
+  if(s.linkable){
+    // 섹션과 같은 말이면 글자를 반복하지 않는다. 뱃지와 같은 규칙.
+    const miss = (s.missing||[]).map(shortAgent);
+    shareTd.appendChild(shareSwitch(!!s.shared, miss.length ? t().share_to(miss) : t().share_done,
+      t().share_short + ' ' + s.name, b => linkSkill(s.id, !s.shared, b)));
+  }
+  if(fixedHelp) sktFullRow(tbody, fixedHelp).className = 'skt-help';
+}
+function pluginRowTable(tbody, p, row, shown){
+  const agents = p.agents || [];
+  const key = row.name;
+  const skills = row.skills || [];
+  const hasSkills = skills.length > 0;
+  const st = row.section_state || {};
+  const tr = sktRow(tbody, hasSkills ? 'clickable' : '');
+  const nameTd = sktCell(tr, '');
+  const name = document.createElement('div'); name.className = 'skt-name';
+  const label = document.createElement('span');
+  label.textContent = (hasSkills ? (skillsOpen[key] ? '▾ ' : '▸ ') : '') + row.name;
+  label.title = row.source ? t().from + row.source : '';
+  name.appendChild(label);
+  for(const g of (row.modes||[])){
+    const gtag = document.createElement('span'); gtag.className = 'skt-gtag clickable'; gtag.textContent = t().grp_tag(g);
+    gtag.onclick = e => { e.stopPropagation(); selectTab('Groups'); rerender(); };
+    name.appendChild(gtag);
+  }
+  nameTd.appendChild(name);
+  // 버전 · 스킬 수 · 함께 든 구성요소. 구성요소 표시는 체크(공유 스위치)가 스킬만 옮긴다는 걸 알려 준다.
+  const sub = document.createElement('div'); sub.className = 'skt-sub';
+  const parts = [];
+  parts.push(document.createTextNode('v' + row.version));
+  if(hasSkills) parts.push(document.createTextNode(t().skills_count(skills.length)));
+  for(const comp of (row.components||[])){
+    const tag = document.createElement('span');
+    tag.className = 'comp' + (comp.portable ? '' : ' stays');
+    const cl = t().comp[comp.name] || comp.name;
+    tag.textContent = t().comp_count(cl, comp.n || 1);
+    tag.title = t().comp_tip(cl);
+    parts.push(tag);
+  }
+  parts.forEach((n, i) => { if(i) sub.appendChild(document.createTextNode(' · ')); sub.appendChild(n); });
+  nameTd.appendChild(sub);
+  const tokTd = sktCell(tr, 'skt-tok');
+  const nums = p.tokens && p.tokens.state === 'ok' ? skills.map(x => x.tokens).filter(n => typeof n === 'number') : [];
+  tokTd.textContent = nums.length ? nums.reduce((a, b) => a + b, 0).toLocaleString() : '—';
+  const agTd = sktCell(tr, ''); const ag = document.createElement('div'); ag.className = 'skt-ag';
+  for(const a of agents){
+    const v = st[a] || 'none';
+    ag.appendChild(agentDot(a, v === 'all' ? '' : v === 'some' ? ' partial' : ' no',
+      v === 'all' ? t().badge_on_tip(a) : v === 'some' ? t().partly(a) : t().badge_off_tip(a)));
+  }
+  agTd.appendChild(ag);
+  const stateTd = sktCell(tr, '');
+  stateTd.appendChild(segControl([
+    {key: 'on', label: t().plugin_seg_on, title: row.enabled ? t().plugin_on_tip : ''},
+    {key: 'off', label: t().plugin_seg_off, cls: 'x', title: row.enabled ? '' : t().plugin_off_tip}],
+    row.enabled ? 'on' : 'off', (k, b) => toggle(row.name, k === 'on', b)));
+  const shareTd = sktCell(tr, '');
+  const ids = skills.filter(x => x.linkable).map(x => x.id);
+  if(ids.length){
+    const miss = agents.filter(a => (st[a] || 'none') !== 'all');
+    shareTd.appendChild(shareSwitch(skills.every(x => x.shared), miss.length ? t().share_to(miss.map(shortAgent)) : t().share_done,
+      t().share_short + ' ' + row.name, b => linkSkill(ids, !skills.every(x => x.shared), b)));
+  }
+  if(hasSkills) tr.onclick = e => { if(!e.target.closest('button,.skt-gtag')){ skillsOpen[key] = !skillsOpen[key]; rerender(); } };
+  if(skillsOpen[key]){
+    if(hasSkills) for(const s of shown) skillRowTable(tbody, p, row, s, true);
+    else { const note = document.createElement('div'); note.className = 'note'; note.textContent = t().no_skills_found; sktFullRow(tbody, note); }
+  }
+}
+function renderSkillsTab(c, p, d){
+  c.className = 'skills-tab';
+  const instructions = d.panels.find(panel => panel.files);
+  const rows = p.rows || [];
+  const counts = {all: 0, on: 0, manual: 0, off: 0, codex: 0};
+  for(const row of rows) for(const s of row.skills || []){
+    counts.all++;
+    const k = skillStateOf(row, s); if(k) counts[k]++;
+  }
+  const keep = (row, s) => skillFilter === 'all' || skillStateOf(row, s) === skillFilter;
+
+  // 머리 줄: 제목 + 개수·토큰 + 필터 칩
+  const head = document.createElement('div'); head.className = 'skills-head';
+  const h1 = document.createElement('h1'); h1.textContent = t().title_skills; head.appendChild(h1);
+  renderTokens(head, p.tokens, p.agents);
+  const chips = document.createElement('div'); chips.className = 'skt-chips';
+  for(const k of SKILL_CHIPS){
+    const chip = document.createElement('button'); chip.className = 'skt-chip' + (skillFilter === k ? ' is-on' : '');
+    chip.textContent = (k === 'all' ? t().chip_all : k === 'codex' ? t().fixed_codex : t()[k]) + ' ';
+    const n = document.createElement('b'); n.textContent = counts[k]; chip.appendChild(n);
+    chip.onclick = () => { skillFilter = k; if(lastState) paintBody(lastState); };
+    chips.appendChild(chip);
+  }
+  head.appendChild(chips);
+  c.appendChild(head);
+
+  // 접이식 패널 둘과 연결 폴더 줄
+  const panels = document.createElement('div'); panels.className = 'skt-panels';
+  renderSharingSetup(panels, p, instructions, d.panels.find(panel => panel.groups)?.groups);
+  renderSetupSave(panels, p, instructions);
+  renderWorktrees(panels, p.worktrees, p.project_dir);
+  const opts = document.createElement('div'); opts.className = 'skt-opts';
+  if(p.link_dirs){
+    // 공유와 그룹이 어느 폴더에 링크를 만드는지. 쓰지 않는 에이전트의 폴더를 여기서 뺀다.
+    const box = document.createElement('div'); box.className = 'link-options';
+    box.title = t().link_dirs_tip;
+    box.appendChild(document.createTextNode(t().link_dirs_label + ' '));
+    for(const dir of p.link_dirs){
+      const label = document.createElement('label'); label.className = 'lk-opt';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = dir.on;
+      cb.dataset.skillLink = dir.dir;
+      // 마지막 하나는 끌 수 없다. 공유할 곳이 없으면 체크박스가 아무 일도 못 한다.
+      cb.disabled = dir.on && p.link_dirs.filter(x => x.on).length === 1;
+      cb.onchange = () => {
+        cb.blur();
+        setLinkDirs(p.link_dirs.filter(x => x.dir === dir.dir ? cb.checked : x.on).map(x => x.dir));
+      };
+      label.appendChild(cb);
+      label.title = dir.dir;
+      label.appendChild(document.createTextNode(dir.dir));
+      box.appendChild(label);
+    }
+    opts.appendChild(box);
+  }
+  if(p.claude_connect){
+    // 설치 뒤에 빠진 링크. 저장소에 파일이 말없이 생기지 않도록 누를 때만 만든다.
+    const cc = p.claude_connect;
+    const box = document.createElement('div'); box.className = 'note skt-connect';
+    const line = document.createElement('div');
+    line.textContent = cc.group ? t().claude_connect_group(cc.group) : t().claude_connect(cc.names.length);
+    box.appendChild(line);
+    if(cc.names.length){
+      const list = document.createElement('div');
+      list.textContent = cc.names.slice(0, 5).join(', ') + (cc.names.length > 5 ? ' ' + t().group_more(cc.names.length - 5) : '');
+      list.title = cc.names.join(', ');
+      box.appendChild(list);
+    }
+    const actions = document.createElement('div'); actions.style.marginTop = '6px';
+    const yes = document.createElement('button'); yes.className = 'btn'; yes.textContent = t().claude_connect_yes;
+    yes.onclick = () => connectClaude(false);
+    const no = document.createElement('button'); no.className = 'btn'; no.style.marginLeft = '8px'; no.textContent = t().claude_connect_no;
+    no.title = t().claude_connect_no_tip;
+    no.onclick = () => connectClaude(true);
+    actions.appendChild(yes); actions.appendChild(no);
+    box.appendChild(actions);
+    opts.appendChild(box);
+  }
+  if(panels.children.length) c.appendChild(panels);
+  if(opts.children.length) c.appendChild(opts);
+
+  if(!rows.length){
+    const e = document.createElement('div'); e.className = 'empty';
+    e.innerHTML = `<span>📦</span><span>${t().no_skills}</span>`;
+    c.appendChild(e);
+    return;
+  }
+
+  // 표: 묶음 행(플러그인 · 개별 스킬 · Codex 플러그인 스킬) 아래에 행을 둔다.
+  const box = document.createElement('div'); box.className = 'skt-wrap';
+  const table = document.createElement('table'); table.className = 'skt';
+  const thead = document.createElement('thead'); const htr = document.createElement('tr');
+  for(const [i, text] of [t().col_name, t().col_tokens, t().col_agents, t().col_state, t().share_short].entries()){
+    const th = document.createElement('th'); th.scope = 'col'; th.textContent = text;
+    if(i === 1) th.className = 'skt-tok';
+    htr.appendChild(th);
+  }
+  thead.appendChild(htr); table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  const group = text => { const tr = sktRow(tbody, 'skt-grp'); const td = sktCell(tr, ''); td.colSpan = 5; td.textContent = text; };
+  const plugins = rows.filter(r => r.enabled !== null && (skillFilter === 'all' || (r.skills||[]).some(s => keep(r, s))));
+  const loose = rows.find(r => r.enabled === null);
+  const looseShown = loose ? (loose.skills||[]).filter(s => !s.fixed && keep(loose, s)) : [];
+  const fixedShown = loose ? (loose.skills||[]).filter(s => s.fixed && keep(loose, s)) : [];
+  if(plugins.length){
+    group(t().grp_plugins(plugins.length));
+    for(const row of plugins) pluginRowTable(tbody, p, row, (row.skills||[]).filter(s => keep(row, s)));
+  }
+  if(looseShown.length){
+    group(t().grp_loose(looseShown.length));
+    for(const s of looseShown) skillRowTable(tbody, p, loose, s, false);
+  }
+  if(fixedShown.length){
+    group(t().grp_codex(fixedShown.length));
+    for(const s of fixedShown) skillRowTable(tbody, p, loose, s, false);
+  }
+  table.appendChild(tbody); box.appendChild(table); c.appendChild(box);
+}
+
 function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
     if(p.title === 'Activity') renderOverview(c, p, overviewGroups);
@@ -5366,242 +5723,7 @@ function drawPanel(c, p, d, sp, overviewGroups){
         c.appendChild(note);
       }
     } else {
-      const instructions = d.panels.find(panel => panel.files);
-      renderSharingSetup(c, p, instructions, d.panels.find(panel => panel.groups)?.groups);
-      renderSetupSave(c, p, instructions);
-      renderTokens(c, p.tokens, p.agents);
-      if(p.link_dirs){
-        // 공유와 그룹이 어느 폴더에 링크를 만드는지. 쓰지 않는 에이전트의 폴더를 여기서 뺀다.
-        const box = document.createElement('div'); box.className = 'link-options';
-        box.title = t().link_dirs_tip;
-        box.appendChild(document.createTextNode(t().link_dirs_label + ' '));
-        for(const d of p.link_dirs){
-          const label = document.createElement('label'); label.className = 'share';
-          const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = d.on;
-          cb.dataset.skillLink = d.dir;
-          // 마지막 하나는 끌 수 없다. 공유할 곳이 없으면 체크박스가 아무 일도 못 한다.
-          cb.disabled = d.on && p.link_dirs.filter(x => x.on).length === 1;
-          cb.onchange = () => {
-            cb.blur();
-            setLinkDirs(p.link_dirs.filter(x => x.dir === d.dir ? cb.checked : x.on).map(x => x.dir));
-          };
-          label.appendChild(cb);
-          label.title = d.dir;
-          label.appendChild(document.createTextNode(d.dir));
-          box.appendChild(label);
-        }
-        c.appendChild(box);
-      }
-      if(p.claude_connect){
-        // 설치 뒤에 빠진 링크. 저장소에 파일이 말없이 생기지 않도록 누를 때만 만든다.
-        const cc = p.claude_connect;
-        const box = document.createElement('div'); box.className = 'note';
-        const head = document.createElement('div');
-        head.textContent = cc.group ? t().claude_connect_group(cc.group) : t().claude_connect(cc.names.length);
-        box.appendChild(head);
-        if(cc.names.length){
-          const list = document.createElement('div');
-          list.textContent = cc.names.slice(0, 5).join(', ') + (cc.names.length > 5 ? ' ' + t().group_more(cc.names.length - 5) : '');
-          list.title = cc.names.join(', ');
-          box.appendChild(list);
-        }
-        const actions = document.createElement('div'); actions.style.marginTop = '6px';
-        const yes = document.createElement('span'); yes.className = 'btn'; yes.textContent = t().claude_connect_yes;
-        yes.onclick = () => connectClaude(false);
-        const no = document.createElement('span'); no.className = 'btn'; no.style.marginLeft = '8px'; no.textContent = t().claude_connect_no;
-        no.title = t().claude_connect_no_tip;
-        no.onclick = () => connectClaude(true);
-        actions.appendChild(yes); actions.appendChild(no);
-        box.appendChild(actions);
-        c.appendChild(box);
-      }
-      if(!p.rows.length){
-        const e = document.createElement('div'); e.className = 'empty';
-        e.innerHTML = `<span>📦</span><span>${t().no_skills}</span>`;
-        c.appendChild(e);
-      }
-      for(const row of p.rows){
-        const wrap = document.createElement('div');
-        wrap.className = 'section';
-        const isPlugin = row.enabled !== null;
-        const key = row.name || '__loose__';
-        const hasSkills = (row.skills||[]).length > 0;
-
-        // 1행: 스위치 · 이름 · 버전 · 개수 ......... 그룹
-        const el = document.createElement('div'); el.className = 'row sec-head';
-        const left = document.createElement('span'); left.className = 'sec-left';
-        if(isPlugin){
-          const sw = document.createElement('span');
-          sw.className = 'switch ' + (row.enabled?'sw-on':'sw-off');
-          sw.textContent = row.enabled ? t().on : t().off;
-          sw.title = row.enabled ? t().plugin_on_tip : t().plugin_off_tip;
-          sw.onclick = e => { e.stopPropagation(); toggle(row.name, !row.enabled, sw); };
-          left.appendChild(sw);
-        }
-        const label = document.createElement('span');
-        label.className = 'sec-name' + (hasSkills ? ' clickable' : '');
-        label.textContent = (hasSkills ? (skillsOpen[key] ? '▾ ' : '▸ ') : '') +
-          (isPlugin ? row.name : t().loose_skills);
-        label.title = row.source ? t().from + row.source : '';
-        left.appendChild(label);
-        const right = document.createElement('span'); right.className = 'sec-right';
-        for(const g of (row.modes||[])){
-          const gtag = document.createElement('span');
-          gtag.className = 'tag clickable'; gtag.textContent = t().group_tag(g);
-          gtag.onclick = e => { e.stopPropagation(); selectTab('Groups'); rerender(); };
-          right.appendChild(gtag);
-        }
-        el.appendChild(left); el.appendChild(right);
-        if(hasSkills){
-          el.classList.add('clickable');
-          el.onclick = e => { if(!e.target.closest('.switch,.share,.tag')) { skillsOpen[key] = !skillsOpen[key]; rerender(); } };
-        }
-        wrap.appendChild(el);
-
-        // 2행: 뱃지 ......... 체크박스. 폭이 좁아지면 이 줄 안에서만 접힌다.
-        const meta = document.createElement('div'); meta.className = 'sec-meta';
-        const badges = document.createElement('span'); badges.className = 'badges';
-        if(isPlugin){
-          const v = document.createElement('span'); v.className='tag'; v.textContent = 'v' + row.version;
-          badges.appendChild(v);
-        }
-        if(hasSkills){
-          const c = document.createElement('span'); c.className='tag';
-          c.textContent = t().skills_count(row.skills.length);
-          badges.appendChild(c);
-        }
-        // 스킬 말고 또 뭐가 들었는지. 체크박스는 스킬만 옮기므로 이게 안 보이면
-        // 사용자는 플러그인이 통째로 간다고 오해한다.
-        for(const comp of (row.components||[])){
-          const tag = document.createElement('span');
-          tag.className = 'comp' + (comp.portable ? '' : ' stays');
-          const label = t().comp[comp.name] || comp.name;
-          tag.textContent = t().comp_count(label, comp.n || 1);
-          tag.title = t().comp_tip(label);
-          badges.appendChild(tag);
-        }
-        const st = row.section_state || {};
-        // 플러그인 밖 스킬은 출처도 대상도 제각각이라 한 줄로 요약할 수 없다.
-        // 꺼진(no) 에이전트는 뱃지로 안 그린다 -- 누가 보는지만 보여주고, 빠진 곳은
-        // 아래 체크박스 툴팁으로 옮긴다. 줄마다 뱃지 6개가 늘어서던 것을 줄인다.
-        for(const a of (isPlugin ? (p.agents||[]) : [])){
-          const v = st[a] || 'none';
-          if(v === 'none') continue;
-          const tag = document.createElement('span');
-          tag.className = 'agenttag ' + (v === 'all' ? 'yes' : 'partial');
-          tag.textContent = shortAgent(a);
-          tag.title = v === 'some' ? t().partly(a) : t().badge_on_tip(a);
-          badges.appendChild(tag);
-        }
-        meta.appendChild(badges);
-        const secMiss = (p.agents||[]).filter(a => (st[a] || 'none') !== 'all');
-        const ids = (row.skills||[]).filter(x => x.linkable).map(x => x.id);
-        if(ids.length && isPlugin){
-          const share = document.createElement('label');
-          share.className = 'share' + (secMiss.length ? '' : ' share-done');
-          const cb = document.createElement('input'); cb.type = 'checkbox';
-          cb.checked = (row.skills||[]).every(x => x.shared);
-          cb.onclick = e => { e.stopPropagation(); linkSkill(ids, cb.checked, share); };
-          share.appendChild(cb);
-          share.appendChild(document.createTextNode(secMiss.length ? t().share_short : t().share_done));
-          share.title = secMiss.length ? t().share_to(secMiss.map(shortAgent)) : '';
-          meta.appendChild(share);
-        }
-        wrap.appendChild(meta);
-
-        if(skillsOpen[key]){
-          if(hasSkills){
-            const secUniform = isPlugin && (p.agents||[]).every(a => (row.section_state||{})[a] !== 'some');
-            const sec = (p.agents||[]).filter(a => (row.section_state||{})[a] === 'all').join('|');
-            for(const s of row.skills){
-              const srow = document.createElement('div'); srow.className = 'row sub skill-row';
-              const fixedHelp = fixedSkillHelp(srow, s);
-              if(!fixedHelp && !isPlugin && s.enabled !== undefined){
-                // 플러그인 밖 스킬만 스위치가 있다. 플러그인 스킬은 플러그인째 켜고 끈다.
-                const ssw = document.createElement('span');
-                // 켜짐 → 수동 → 꺼짐 → 켜짐. name-only 는 쓰는 사람이 드물어 스위치에 안 넣었다.
-                const {st, next} = skillSwitch(s);
-                ssw.className = 'switch sw-' + (st === 'name_only' ? 'on' : st);
-                ssw.textContent = t()[st];
-                ssw.title = s.manual_only && st === 'manual' ? t().skill_manual_md_tip : { on: t().skill_on_tip, name_only: t().skill_name_only_tip, manual: t().skill_manual_tip, off: t().skill_off_tip }[st];
-                ssw.onclick = e => { e.stopPropagation(); toggleSkill(s.name, next, ssw); };
-                srow.appendChild(ssw);
-              }
-
-              const stext = document.createElement('div'); stext.className = 'skill-text';
-              const sname = document.createElement('div'); sname.className = 'skill-name';
-              sname.textContent = s.name;
-              const ttag = tokTag(s, p.tokens);
-              if(ttag) sname.appendChild(ttag);
-              if((s.issues||[]).length){
-                // 명세 위반이지 로드 실패가 아니다. 표현을 그렇게 유지할 것.
-                const w = document.createElement('span'); w.className = 'warn';
-                w.textContent = t().spec_issue;
-                w.title = s.issues.map(i => (t().issue[i.code] || (x=>i.code))(i)).join('\n');
-                sname.appendChild(w);
-              }
-              const full = s.desc||'';
-              const sdesc = document.createElement('div'); sdesc.className = 'dim skill-desc';
-              sdesc.textContent = full;
-              stext.appendChild(sname); stext.appendChild(sdesc);
-
-              // 섹션과 같으면 아무것도 안 그린다. 같은 사실을 줄마다 되풀이하지 않는다.
-              // 다르면 켜진 것과 꺼진 것을 다 그린다. 여기서 꺼진 것을 빼면 "아무 데서도
-              // 안 보이는 스킬"이 뱃지 0개가 되어 "섹션과 같음"과 화면에서 구별되지 않는다.
-              const badges = document.createElement('span');
-              const sameAsSection = secUniform && (s.agents||[]).join('|') === sec;
-              if(!sameAsSection){
-                for(const a of (p.agents||[])){
-                  // 스위치로 끈 스킬은 Claude Code가 읽지 않는다. 폴더를 볼 수 있어도 꺼진 것으로 그린다.
-                  const on = (s.agents||[]).includes(a) && !(a === 'Claude Code' && s.enabled === false);
-                  const tag = document.createElement('span');
-                  tag.className = 'agenttag ' + (on ? 'yes' : 'no');
-                  tag.textContent = shortAgent(a);
-                  tag.title = on ? t().badge_on_tip(a) : t().badge_off_tip(a);
-                  badges.appendChild(tag);
-                }
-              }
-              srow.appendChild(stext); srow.appendChild(badges);
-              if(s.linkable){
-                // 섹션과 같은 말이면 글자를 반복하지 않는다. 뱃지와 같은 규칙.
-                const miss = (s.missing||[]).map(shortAgent);
-                const share = document.createElement('label');
-                share.className = 'share' + (miss.length ? '' : ' share-done');
-                const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!s.shared;
-                cb.onclick = e => { e.stopPropagation(); linkSkill(s.id, cb.checked, share); };
-                share.appendChild(cb);
-                if(!sameAsSection){
-                  share.appendChild(document.createTextNode(miss.length ? t().share_short : t().share_done));
-                }
-                share.title = miss.length ? t().share_to(miss) : t().share_done;
-                srow.appendChild(share);
-              }
-              wrap.appendChild(srow);
-              if(fixedHelp) wrap.appendChild(fixedHelp);
-              if(full.length > 40){
-                sdesc.classList.add('clickable');
-                sdesc.title = t().read_full_tip;
-                const dbox = document.createElement('div'); dbox.className = 'content';
-                dbox.textContent = full;
-                sdesc.onclick = (e) => {
-                  e.stopPropagation();
-                  const opening = !dbox.classList.contains('open');
-                  dbox.classList.toggle('open');
-                  polling = !opening;
-                  if(!opening) tick();
-                };
-                wrap.appendChild(dbox);
-              }
-            }
-          } else {
-            const note = document.createElement('div'); note.className = 'note sub';
-            note.textContent = t().no_skills_found;
-            wrap.appendChild(note);
-          }
-        }
-        c.appendChild(wrap);
-      }
-      renderWorktrees(c, p.worktrees, p.project_dir);
+      renderSkillsTab(c, p, d);
     }
 }
 let stateRequest = 0;

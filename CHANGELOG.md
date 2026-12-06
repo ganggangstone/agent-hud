@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 스킬 탭을 고정 열 표(이름·토큰·읽는 에이전트·상태·공유)로 바꾼다. 필터 칩에 개수를 보이고, 플러그인·개별 스킬·Codex 플러그인 스킬을 묶음 행으로 나눈다. 상태는 세그먼트를 눌러 바로 정하고, 공유는 토글로 바꾼다. Codex 전역 스킬 행에는 점선 표시를 둔다. 탭 순서는 개요·스킬·지침·그룹이고, 그룹이 없는 폴더는 사이드바 이름 옆을 비운다. (#52, #47)
 - 사이드바를 232px 전체 높이로 바꾸고, 항목 오른쪽에 적용 그룹명과 「전체」 옆에 프로젝트 수를 보이며, 하단에 세션 시작 시 읽는 양 카드를 둔다. 본문 위에는 프로젝트·적용 그룹 경로와 탭, 요청 복사·설치·언어·테마 막대를 둔다. 머리글의 토큰 표는 없앤다. (#56)
 - 탭 이름을 스킬·지침·그룹으로 줄이고, 스위치 칩은 항상·이름 칠 때만·제외로 바꾼다. 요청 복사와 그룹 저장 버튼 문구, 머리말 제목도 짧게 고친다. (#51)
 - 글자 크기를 다섯 단계로 줄이고, 2차 버튼과 다크 테두리, 행 구분선 색을 정리한다. (#50)
@@ -12,6 +13,7 @@
 - Sidebar is 232px full height with the applied group name on each item and the project count beside All, plus a session-start summary card at the bottom. A top bar above the body holds the project / applied-group breadcrumb, tabs, copy-request, install, language and theme controls. The header token table is removed. (#56)
 - Shorter tab names (Skills, Instructions, Groups) and switch chips (Always, By name, Off); shorter copy-request, save-group and headline labels. (#51)
 - Type scale reduced to five sizes; secondary buttons, the dark border and row dividers get their own tokens. (#50)
+- The Skills tab is a fixed-column table (name, tokens, agents, state, share) with filter chips that show counts and group rows for plugins, standalone skills and Codex plugin skills. State is set by clicking a segment and sharing by a toggle. Codex global skill rows get a dashed marker. Tabs run Overview, Skills, Instructions, Groups, and a folder with no group leaves its sidebar group slot empty. (#52, #47)
 - Clicking a tab draws that tab's body at once instead of waiting for the server response. Opening skill sharing setup goes to the Skills tab. (#49)
 
 ## v0.7.1
