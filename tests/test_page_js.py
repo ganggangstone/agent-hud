@@ -461,6 +461,14 @@ const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
     assert r.returncode == 0, f"탭 클릭 검사 실패:\n{r.stderr}"
 
 
+def check_type_scale():
+    """글자 크기는 11/12/13/15/20px 다섯 단계만 쓴다(#50). <style> 안의 font-size와 font 약식을 본다."""
+    css = re.search(r"<style>(.*?)</style>", hud.PAGE, re.S).group(1)
+    sizes = set(re.findall(r"font-size:\s*([^;}]+)", css)) | set(re.findall(r"[^-]font:\s*(?:\w+\s+)*?(\d[\d.]*px)", css))
+    bad = sorted(s.strip() for s in sizes if s.strip() not in {"11px", "12px", "13px", "15px", "20px"})
+    assert not bad, f"다섯 단계 밖의 글자 크기: {bad}"
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -486,6 +494,7 @@ def main():
     check_group_follow_up(max(blocks, key=len))
     check_overview(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
+    check_type_scale()
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")

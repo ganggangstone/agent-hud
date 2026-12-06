@@ -3312,27 +3312,27 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
    중성색을 분홍 쪽(#faf9f5 계열)으로 두면 Claude 브랜드와 사촌이 된다. 이 도구는
    서드파티 개인 프로젝트라 그렇게 보이면 안 된다. */
 :root{
-  --bg:#eeefe9;--panel:#ffffff;--border:#d3d6ca;--text:#23251d;--dim:#6c6e63;
+  --bg:#eeefe9;--panel:#ffffff;--border:#d3d6ca;--line:#e3e5dc;--text:#23251d;--dim:#6c6e63;
   --accent:#836313;--on:#2f7a4f;--off:#62655a;--on-tint:#e6f2ea;--off-tint:#e7e9df;--accent-tint:#f6efd9;
   --shadow:0 1px 2px rgba(35,37,29,.05),0 1px 6px rgba(35,37,29,.04);
 }
 :root[data-theme="dark"]{
-  --bg:#14150f;--panel:#1c1e17;--border:#2c2e25;--text:#eceee4;--dim:#8f9284;
+  --bg:#14150f;--panel:#1c1e17;--border:#3a3d32;--line:#2c2e25;--text:#eceee4;--dim:#8f9284;
   --accent:#e8bb4e;--on:#6bbf8a;--off:#8f9284;--on-tint:rgba(107,191,138,.13);--off-tint:rgba(143,146,132,.11);--accent-tint:rgba(232,187,78,.14);
   --shadow:0 1px 2px rgba(0,0,0,.34),0 1px 6px rgba(0,0,0,.26);
 }
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"SF Pro Text","Pretendard",Inter,sans-serif;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro Text","Pretendard",Inter,sans-serif;margin:0;padding:0;-webkit-font-smoothing:antialiased}
 .page{display:flex;align-items:flex-start;max-width:1180px;margin:0 auto}
 .main{flex:1;min-width:0;padding:28px 28px 28px 18px}
 .sidebar{flex:0 0 220px;padding:28px 12px 28px 28px;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
 .sb-list{display:flex;flex-direction:column;gap:14px;min-width:0}
 .sb-search{display:flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:var(--panel)}
 .sb-search svg{flex-shrink:0;color:var(--dim)}
-.sb-search input{border:0;background:transparent;outline:0;font:inherit;font-size:12.5px;color:var(--text);width:100%}
+.sb-search input{border:0;background:transparent;outline:0;font:inherit;font-size:12px;color:var(--text);width:100%}
 .sb-search input::placeholder{color:var(--dim)}
 .sb-group{display:flex;flex-direction:column;gap:2px}
-.sb-label{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:4px 8px 2px}
+.sb-label{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:4px 8px 2px}
 .sb-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--text);position:relative}
 .sb-item:hover{background:var(--off-tint)}
 .sb-item.active{background:var(--accent-tint);color:var(--accent);font-weight:600}
@@ -3345,7 +3345,7 @@ body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"SF Pro 
 .sb-item:hover .sb-pin{opacity:1}
 .sb-item.active .sb-pin{opacity:1;color:var(--accent)}
 .sb-item.pinned .sb-pin{opacity:1;color:var(--accent)}
-.sb-item .sb-pin.sb-rm{margin-left:0;font-size:14px;line-height:1;opacity:0;color:var(--dim)}
+.sb-item .sb-pin.sb-rm{margin-left:0;font-size:13px;line-height:1;opacity:0;color:var(--dim)}
 .sb-item:hover .sb-pin.sb-rm{opacity:1}
 .sb-empty{font-size:12px;color:var(--dim);padding:6px 8px}
 .sb-add{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;padding:0 8px}
@@ -3355,7 +3355,7 @@ body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"SF Pro 
   .sidebar{position:static;width:100%;padding:16px;max-height:none;border-bottom:1px solid var(--border)}
   .main{padding:16px}
 }
-h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1;color:var(--text)}
+h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1;color:var(--text)}
 .hdr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 16px;margin-bottom:20px}
 .hdr-ctl{display:flex;gap:8px;align-items:center;flex-shrink:0;white-space:nowrap}
 .seg{display:inline-flex;height:28px;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:12px;font-weight:600}
@@ -3373,7 +3373,7 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .card.wide{grid-column:1/-1}
 .empty{color:var(--dim);font-size:13px;padding:6px 0;display:flex;align-items:center;gap:8px}
 .card h2{font-size:11px;color:var(--dim);margin:0 0 10px;font-weight:600;letter-spacing:.09em;text-transform:uppercase}
-.row{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px;font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
 .row:last-child{border-bottom:none}
 .row.sub{padding-left:18px;font-size:13px;font-weight:500}
 .section{margin-bottom:6px}
@@ -3382,7 +3382,7 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .sec-name{overflow-wrap:anywhere;min-width:0}
 .sec-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;max-width:100%}
 .sec-meta{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;
-  flex-wrap:wrap;padding:0 0 10px;border-bottom:1px solid var(--border)}
+  flex-wrap:wrap;padding:0 0 10px;border-bottom:1px solid var(--line)}
 .badges{display:flex;align-items:center;gap:5px 7px;flex-wrap:wrap;min-width:0}
 .skill-row{align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
 .skill-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 240px}
@@ -3413,7 +3413,7 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .link-options .share{margin-left:0}
 .link-options{font-size:12px;color:var(--dim)}
 .toolbar-end{margin-left:auto}
-.setup-tools{border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:12px}
+.setup-tools{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
 .setup-tools summary{cursor:pointer;font-weight:600}
 .setup-skills{max-height:300px;overflow:auto}
 .setup-skill-path{font-size:12px;color:var(--dim);overflow-wrap:anywhere}
@@ -3427,7 +3427,7 @@ h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .missing-files{margin:6px 0;color:var(--dim);font-size:12px}
 .loadline.loadline-off{background:transparent;border-color:transparent;padding-left:0;padding-right:0}
 .loadline-off .note{margin-top:2px}
-.help-box{margin:2px 0 8px;font-size:11.5px}
+.help-box{margin:2px 0 8px;font-size:11px}
 .note{color:var(--dim);font-size:12px;margin-top:6px;line-height:1.65;text-wrap:pretty}
 .clickable{cursor:pointer}
 .row.clickable:hover{background:var(--off-tint)}
@@ -3449,23 +3449,23 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 .agenttag.partial{color:var(--dim);text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
 .loadline{font-size:13px;color:var(--text);background:var(--off-tint);border:1px solid var(--border);
   border-radius:6px;padding:8px 11px;margin:2px 0 10px;cursor:help;line-height:1.6;font-variant-numeric:tabular-nums}
-.warn{margin-left:8px;padding:1px 7px;border-radius:4px;font-size:10.5px;font-weight:600;
+.warn{margin-left:8px;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600;
   background:var(--off-tint);color:var(--text);cursor:help;white-space:nowrap;vertical-align:middle}
 .comp{color:var(--dim);font-size:11px;white-space:nowrap;cursor:help;font-variant-numeric:tabular-nums;
   font-family:ui-monospace,"SF Mono",Menlo,monospace;border-bottom:1px dotted var(--border)}
 .comp:hover{color:var(--text);border-bottom-color:var(--dim)}
 .tooltag{border:1px solid var(--border);color:var(--dim);padding:1px 7px;border-radius:999px;font-size:11px;white-space:nowrap;margin-left:8px}
-.tag{font-size:11px;color:var(--dim);font-family:ui-monospace,"SF Mono",Menlo,monospace;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{font-size:11px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag.danger{cursor:pointer;background:transparent;border:0;padding:4px 6px}
 .tag.danger:hover{color:#f04452}
 .mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
 .card-action{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;white-space:nowrap}
 .card-action:hover{opacity:.75}
-.btn{border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:4px;
+.btn{border:1px solid var(--border);color:var(--text);background:transparent;border-radius:4px;
   padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-.btn:hover{background:var(--accent);color:var(--panel)}
+.btn:hover{background:var(--off-tint);border-color:var(--dim)}
 .btn-on{border-color:var(--on);color:var(--on);background:var(--on-tint)}
-.btn-on:hover{background:var(--on);color:var(--panel)}
+.btn-on:hover{background:var(--on);border-color:var(--on);color:var(--panel)}
 #ts{color:var(--dim);font-size:11px;margin-top:16px;display:flex;align-items:center;gap:8px}
 #period{background:transparent;color:var(--dim);border:1px solid var(--border);border-radius:4px;
   padding:1px 4px;font-size:11px;font-family:inherit;cursor:pointer}
@@ -3485,7 +3485,7 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 .activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}
 .activity-card{border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
 .activity-card h3{margin:0 0 8px;font-size:15px}
-.activity-session+.activity-session{border-top:1px solid var(--border);margin-top:8px;padding-top:8px}
+.activity-session+.activity-session{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .activity-row,.activity-events li{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .activity-card time,.activity-events time{white-space:nowrap;color:var(--dim);font-size:11px}
 .activity-row strong[data-state=working],.activity-row strong[data-state=tool_started]{color:var(--text)}
