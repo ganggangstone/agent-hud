@@ -225,6 +225,7 @@ const helpOpen = {};
 const localStorage = {setItem(){}};
 let activeTab = 'Skills';
 function renderTabs(){}
+const lastState = null;
 const row = new El('div');
 assert.strictEqual(fixedSkillHelp(row, {id:'ordinary'}), null);
 assert.strictEqual(row.children.length, 0);
@@ -315,7 +316,7 @@ assert(!setupTarget);
 selectedProject = currentProjectDir;
 link.onclick();
 assert.deepStrictEqual([setupTarget.project, setupTarget.name, setupTarget.action.source], [currentProjectDir, skill, origin]);
-assert.strictEqual(tab, 'Skills');
+assert.strictEqual(tab, 'Skills (who can see them)');
 assert(setupSharingOpen.has(currentProjectDir));
 const different = '/different outline folder';
 const conflict = {kind: 'compare', source: origin, alternatives: [different]};
@@ -414,6 +415,52 @@ assert.strictEqual(target, 'Groups');
     assert result.returncode == 0, result.stderr
 
 
+def check_tab_click(js):
+    """탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문이 바로 그려진다(#49).
+    그룹 -> 스킬 -> 지침 순서로 누르고, 응답이 안 온 상태에서 본문을 본다."""
+    pieces = js[js.index("function selectTab"):js.index("function renderTabs")]
+    pieces += js[js.index("let stateRequest"):js.index("\n}\n", js.index("async function tick()")) + 3]
+    pieces += js[js.index("function openSkillSetup"):js.index("function setupActionButton")]
+    script = r"""
+const assert = require('assert');
+class El { constructor(){ this.children = []; this.dataset = {}; this._text = ''; }
+  appendChild(c){ this.children.push(c); return c; }
+  set innerHTML(v){ this.children = []; } set textContent(v){ this._text = String(v); }
+  get textContent(){ return this._text + this.children.map(c => c.textContent).join(''); }
+  querySelector(){ return null; } contains(){ return false; } }
+const els = {}, app = new El();
+const document = { activeElement: null, createElement: () => new El(), getElementById: id => id === 'app' ? app : (els[id] = els[id] || new El()) };
+const localStorage = {setItem(){}};
+const T = {en: {updated: '', usage: () => ''}}; let lang = 'en'; const t = () => T.en;
+let activeTab = 'Groups', polling = true, lastTokens, lastLoad, currentProjectDir = '', selectedProject = '';
+const setupSharingOpen = new Set(); let setupTarget = null;
+const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
+const renderTabs = () => {}, renderHeadline = () => {}, renderUpdate = () => {}, renderOldService = () => {};
+const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {};
+const TITLES = ['Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
+const state = {ts: 1, proc: {}, panels: TITLES.map(title => ({title, project_dir: '/p'}))};
+let hold = null;
+const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
+""" + pieces + r"""
+(async () => {
+  await tick();
+  assert.strictEqual(app.textContent, 'Groups');
+  hold = new Promise(() => {});  // 서버 응답이 오래 걸리는 상황
+  tick();
+  selectTab(TITLES[1]);
+  assert.strictEqual(app.textContent, TITLES[1], 'tab click must paint its own body at once');
+  selectTab(TITLES[2]);
+  assert.strictEqual(app.textContent, TITLES[2]);
+  openSkillSetup('/p', 'g', 'n', {kind: 'share'}) ;
+  currentProjectDir = '/p'; openSkillSetup('/p', 'g', 'n', {kind: 'share'});
+  assert.strictEqual(activeTab, TITLES[1], 'skill setup is drawn on the Skills tab');
+  assert.strictEqual(app.textContent, TITLES[1]);
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert r.returncode == 0, f"탭 클릭 검사 실패:\n{r.stderr}"
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -438,6 +485,7 @@ def main():
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
     check_overview(max(blocks, key=len))
+    check_tab_click(max(blocks, key=len))
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
     print(f"PASS ({len(blocks)} script block)")

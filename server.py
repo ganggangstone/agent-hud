@@ -4046,6 +4046,8 @@ function selectTab(tab){
   activeTab = tab;
   localStorage.setItem('agent-hud-tab', tab);
   renderTabs();
+  // 탭 본문은 서버 응답을 기다리지 않고 마지막 상태로 먼저 그린다. 이 함수를 거치는 모든 호출이 같다.
+  if(lastState && lastStateUrl === stateUrl()) paintBody(lastState);
 }
 function renderTabs(){
   const bar = document.getElementById('tabs');
@@ -4654,7 +4656,7 @@ function openSkillSetup(project, group, name, action){
   setupTarget = {project, group, name, action, focused: false};
   setupSharingOpen.add(project);
   if(action.kind === 'compare') setupSharingOpen.add(JSON.stringify([project, name]));
-  selectTab(TABS[0]);
+  selectTab('Skills (who can see them)');
   rerender();
 }
 
@@ -5014,44 +5016,7 @@ function renderActivity(container, panel){
   }
 }
 
-let stateRequest = 0;
-let lastStateResponse = 0;
-async function tick(){
-  if(!polling) return;
-  const request = ++stateRequest;
-  const url = stateUrl();
-  const r = await fetch(url); const d = await r.json();
-  if(url !== stateUrl() || request < lastStateResponse) return;
-  lastStateResponse = request;
-  const upd = d.panels.find(p => p.panel === 'update');
-  renderUpdate(upd); renderOldService(upd);
-  const sp = d.panels.find(p => p.tokens) || {};
-  lastTokens = sp.tokens || null; lastLoad = sp.load || null;
-  renderHeadline();
-  if(upd) renderFeedback(upd);
-  renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
-  const app = document.getElementById('app');
-  // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
-  // 새것으로 바뀌어, 펼쳐 둔 "플러그인 또는 스킬 추가" 목록이 몇 초 만에 닫힌다.
-  const busy = document.activeElement;
-  const panel = d.panels.find(panel => panel.title === activeTab);
-  const project = panel?.project_dir || '';
-  const overviewGroups = activeTab === 'Activity'
-    ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
-  const activityState = activeTab === 'Activity'
-    ? JSON.stringify([lang, panel, overviewGroups?.assigned, overviewGroupState(overviewGroups)]) : '';
-  if(activityState && app.dataset.activity === activityState
-      && app.dataset.tab === activeTab && app.dataset.project === project) return;
-  app.dataset.activity = activityState;
-  if(app.dataset.tab === activeTab && app.dataset.project === project
-      && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
-  app.dataset.tab = activeTab;
-  app.dataset.project = project;
-  currentProjectDir = project;
-  app.innerHTML='';
-  for(const p of d.panels){
-    if(p.title !== activeTab) continue;
-    const c = document.createElement('div'); c.className='card wide';
+function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
     if(p.title === 'Activity') renderOverview(c, p, overviewGroups);
     else if(p.title === 'Groups'){
@@ -5607,11 +5572,58 @@ async function tick(){
       }
       renderWorktrees(c, p.worktrees, p.project_dir);
     }
+}
+let stateRequest = 0;
+let lastStateResponse = 0;
+let lastState = null, lastStateUrl = '';
+// 탭을 누르면 서버 응답을 기다리지 않고 마지막으로 받은 상태로 본문을 바로 그린다.
+function paintBody(d){
+  const sp = d.panels.find(p => p.tokens) || {};
+  const app = document.getElementById('app');
+  // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
+  // 새것으로 바뀌어, 펼쳐 둔 "플러그인 또는 스킬 추가" 목록이 몇 초 만에 닫힌다.
+  const busy = document.activeElement;
+  const panel = d.panels.find(panel => panel.title === activeTab);
+  const project = panel?.project_dir || '';
+  const overviewGroups = activeTab === 'Activity'
+    ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
+  const activityState = activeTab === 'Activity'
+    ? JSON.stringify([lang, panel, overviewGroups?.assigned, overviewGroupState(overviewGroups)]) : '';
+  if(activityState && app.dataset.activity === activityState
+      && app.dataset.tab === activeTab && app.dataset.project === project) return;
+  app.dataset.activity = activityState;
+  if(app.dataset.tab === activeTab && app.dataset.project === project
+      && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
+  app.dataset.tab = activeTab;
+  app.dataset.project = project;
+  currentProjectDir = project;
+  app.innerHTML='';
+  for(const p of d.panels){
+    if(p.title !== activeTab) continue;
+    const c = document.createElement('div'); c.className='card wide';
+    drawPanel(c, p, d, sp, overviewGroups);
     app.appendChild(c);
   }
   const pr = d.proc || {};
   document.getElementById('tsText').textContent = t().updated + new Date(d.ts*1000).toLocaleTimeString() +
     (pr.mb ? ` · ${t().usage(pr.mb, pr.cpu)}` : '');
+}
+async function tick(){
+  if(!polling) return;
+  const request = ++stateRequest;
+  const url = stateUrl();
+  const r = await fetch(url); const d = await r.json();
+  if(url !== stateUrl() || request < lastStateResponse) return;
+  lastStateResponse = request;
+  const upd = d.panels.find(p => p.panel === 'update');
+  renderUpdate(upd); renderOldService(upd);
+  const sp = d.panels.find(p => p.tokens) || {};
+  lastTokens = sp.tokens || null; lastLoad = sp.load || null;
+  renderHeadline();
+  if(upd) renderFeedback(upd);
+  renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
+  lastState = d; lastStateUrl = url;
+  paintBody(d);
 }
 
 // 갱신 주기는 사용자가 정한다. 3초는 켜두고 보는 화면에는 과할 수 있고,
