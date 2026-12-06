@@ -302,7 +302,8 @@ def collect_groups(ctx):
             "all_plugins": sorted(installed), "all_skills": sorted(sources),
             "skill_choices": {n: [{"source": d, "label": d.replace(HOME, "~", 1)} for d in dirs]
                               for n, dirs in skill_candidates().items() if len(dirs) > 1},
-            "assigned": assigned, "project_dir": project_dir, "known_projects": known_projects()}
+            "assigned": assigned, "project_dir": project_dir, "known_projects": known_projects(),
+            "project_groups": {p: g for p, g in read_json(SETS_FILE, {}).items() if g}}
 
 
 def _outside_group(project_dir, entry):
@@ -3323,10 +3324,13 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro Text","Pretendard",Inter,sans-serif;margin:0;padding:0;-webkit-font-smoothing:antialiased}
-.page{display:flex;align-items:flex-start;max-width:1180px;margin:0 auto}
-.main{flex:1;min-width:0;padding:28px 28px 28px 18px}
-.sidebar{flex:0 0 220px;padding:28px 12px 28px 28px;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
-.sb-list{display:flex;flex-direction:column;gap:14px;min-width:0}
+.page{display:flex;align-items:stretch;min-height:100vh}
+.main{flex:1;min-width:0;background:var(--panel);display:flex;flex-direction:column}
+.body{padding:20px 24px 24px}
+.sidebar{flex:0 0 232px;padding:14px 12px;position:sticky;top:0;align-self:flex-start;height:100vh;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:14px}
+.sb-brand{display:flex;align-items:center;gap:7px;padding:0 4px}
+.sb-brand h1{font-size:15px}
+.sb-list{display:flex;flex-direction:column;gap:14px;min-width:0;flex:1;overflow-y:auto}
 .sb-search{display:flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:var(--panel)}
 .sb-search svg{flex-shrink:0;color:var(--dim)}
 .sb-search input{border:0;background:transparent;outline:0;font:inherit;font-size:12px;color:var(--text);width:100%}
@@ -3341,33 +3345,41 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .sb-dot.idle{background:var(--dim);opacity:.5}
 .sb-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .sb-parent{color:var(--dim);font-size:11px;font-weight:400;flex-shrink:0}
-.sb-pin{margin-left:auto;background:none;border:0;padding:2px;color:var(--dim);cursor:pointer;opacity:0;flex-shrink:0;line-height:0}
-.sb-item:hover .sb-pin{opacity:1}
-.sb-item.active .sb-pin{opacity:1;color:var(--accent)}
-.sb-item.pinned .sb-pin{opacity:1;color:var(--accent)}
-.sb-item .sb-pin.sb-rm{margin-left:0;font-size:13px;line-height:1;opacity:0;color:var(--dim)}
-.sb-item:hover .sb-pin.sb-rm{opacity:1}
+.sb-grp{color:var(--dim);font-size:11px;font-weight:400;flex-shrink:0;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-pin{display:none;background:none;border:0;padding:2px;color:var(--dim);cursor:pointer;flex-shrink:0;line-height:0}
+.sb-item:hover .sb-pin{display:inline-block}
+.sb-item.active .sb-pin,.sb-item.pinned .sb-pin{display:inline-block;color:var(--accent)}
+.sb-item .sb-pin.sb-rm{font-size:13px;line-height:1;color:var(--dim)}
+.sb-count{font-weight:400;text-transform:none;letter-spacing:0}
+.sb-sum{flex:none;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
+.sb-sum[hidden]{display:none}
+.sb-sum .r{display:flex;justify-content:space-between;gap:8px}
+.sb-sum .r b{font-weight:600}
+.sb-sum .t{font-weight:700}
+.sb-sum .t i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--on);margin-right:6px;vertical-align:middle}
+.sb-sum .f{color:var(--dim);font-size:11px}
+.sb-sum .f a{cursor:pointer;color:var(--dim)}
+.sb-sum .f a:hover{color:var(--text)}
 .sb-empty{font-size:12px;color:var(--dim);padding:6px 8px}
 .sb-add{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;padding:0 8px}
 .sb-add:hover{opacity:.75}
 @media (max-width:640px){
   .page{flex-direction:column}
-  .sidebar{position:static;width:100%;padding:16px;max-height:none;border-bottom:1px solid var(--border)}
-  .main{padding:16px}
+  .sidebar{position:static;flex:none;width:100%;height:auto;padding:16px;border-right:0;border-bottom:1px solid var(--border)}
+  .sb-list{overflow:visible;flex:none}
+  .top{padding:12px 16px}
+  .body{padding:16px}
 }
 h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1;color:var(--text)}
-.hdr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 16px;margin-bottom:20px}
-.hdr-ctl{display:flex;gap:8px;align-items:center;flex-shrink:0;white-space:nowrap}
 .seg{display:inline-flex;height:28px;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:12px;font-weight:600}
-#h1sub{grid-column:1/-1;display:block;font-size:13px;line-height:1.5;color:var(--dim)}
-.hl-title{margin-bottom:4px}
-.hl-row{display:grid;grid-template-columns:minmax(75px,9em) minmax(65px,7em) minmax(40px,5em) minmax(55px,1fr);
-  gap:0 8px;font-variant-numeric:tabular-nums}
-.hl-agent{color:var(--text);font-weight:600}
-.hl-tok{color:var(--text);font-weight:700}
-#h1sub[hidden]{display:none}
-#h1sub:lang(ko){font-family:inherit}
-#h1sub b{color:var(--text);font-weight:700}
+.top{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.crumb{font-size:13px;color:var(--dim)}
+.crumb b{color:var(--text);font-weight:600}
+.ctl{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.top .seg,#installBtn,.top .btn{height:30px}
+.top .btn{border-radius:6px;padding:0 11px}
+#tabs{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;height:30px}
+#updateBanner,#oldServiceBanner{margin:12px 24px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));grid-auto-flow:dense;gap:12px}
 .card{background:var(--panel);border:1px solid var(--border);box-shadow:var(--shadow);border-radius:8px;padding:14px}
 .card.wide{grid-column:1/-1}
@@ -3402,7 +3414,7 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .lang-opt:hover{color:var(--text)}
 .lang-opt.active{background:var(--accent);color:var(--bg)}
 .quiet-toggle .lang-opt.active{background:var(--off-tint);color:var(--text)}
-.tab-opt{padding:7px 14px;cursor:pointer;color:var(--dim);font-size:13px;font-weight:600;transition:background .12s,color .12s}
+.tab-opt{display:flex;align-items:center;padding:0 14px;cursor:pointer;color:var(--dim);font-size:13px;font-weight:600;transition:background .12s,color .12s}
 .tab-opt:not(:last-child){border-right:1px solid var(--border)}
 .tab-opt:hover{color:var(--text)}
 .tab-opt.active{background:var(--accent);color:var(--bg)}
@@ -3471,8 +3483,8 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
   padding:1px 4px;font-size:11px;font-family:inherit;cursor:pointer}
 #period:hover{color:var(--text)}
 #installWrap{position:relative}
-#installBtn{background:transparent;color:var(--dim);border:1px solid var(--border);height:28px;
-  border-radius:8px;padding:0 11px;font-size:12px;font-weight:600;white-space:nowrap;
+#installBtn{background:transparent;color:var(--dim);border:1px solid var(--border);
+  border-radius:6px;padding:0 11px;font-size:12px;font-weight:600;white-space:nowrap;
   font-family:inherit;cursor:pointer}
 #installBtn:hover{color:var(--text);border-color:var(--accent)}
 #installPop{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:10;width:230px;
@@ -3494,21 +3506,28 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
 .activity-commands{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 </style></head><body>
 <div class="page">
-<aside class="sidebar" id="sidebar"></aside>
+<aside class="sidebar" id="sidebar">
+  <div class="sb-brand">
+    <svg width="18" height="18" viewBox="0 0 96 96" aria-hidden="true" style="flex-shrink:0">
+      <defs><clipPath id="hullMark"><circle cx="48" cy="48" r="23"/></clipPath></defs>
+      <rect x="25" y="52" width="46" height="22" fill="var(--accent)" clip-path="url(#hullMark)"/>
+      <circle cx="48" cy="48" r="23" fill="none" stroke="currentColor" stroke-width="6"/>
+      <line x1="15" y1="52" x2="81" y2="52" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+    </svg>
+    <h1>Agent HUD</h1>
+  </div>
+  <label class="sb-search"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="sbSearchInput"></label>
+  <div class="sb-list"></div>
+  <section class="sb-sum" id="sbSummary" hidden></section>
+</aside>
 <main class="main">
-<div class="hdr">
-  <span>
-    <span style="display:flex;align-items:center;gap:8px">
-      <svg width="22" height="22" viewBox="0 0 96 96" aria-hidden="true" style="flex-shrink:0">
-        <defs><clipPath id="hullMark"><circle cx="48" cy="48" r="23"/></clipPath></defs>
-        <rect x="25" y="52" width="46" height="22" fill="var(--accent)" clip-path="url(#hullMark)"/>
-        <circle cx="48" cy="48" r="23" fill="none" stroke="currentColor" stroke-width="6"/>
-        <line x1="15" y1="52" x2="81" y2="52" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
-      </svg>
-      <h1>Agent HUD</h1>
-    </span>
-  </span>
-  <span class="hdr-ctl">
+<div class="note" id="updateBanner" style="display:none"></div>
+<div class="note" id="oldServiceBanner" style="display:none"></div>
+<header class="top">
+  <span class="crumb" id="crumb"></span>
+  <div id="tabs" role="tablist"></div>
+  <span class="ctl">
+    <span id="topCopy"></span>
     <span id="installWrap">
       <button id="installBtn"></button>
       <div id="installPop"></div>
@@ -3520,14 +3539,12 @@ span.clickable:hover,div.skill-desc.clickable:hover{color:var(--accent)}
       <span id="themeLight" class="lang-opt">☀</span><span id="themeDark" class="lang-opt">☾</span>
     </span>
   </span>
-  <span id="h1sub"></span>
-</div>
-<div class="note" id="updateBanner" style="margin-bottom:12px;display:none"></div>
-<div class="note" id="oldServiceBanner" style="margin-bottom:12px;display:none"></div>
-<div id="tabs" style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px"></div>
+</header>
+<div class="body">
 <div class="grid" id="app"></div>
 <div style="max-width:920px;margin-top:16px"><a id="fbLink" class="card-action" href="#" target="_blank" rel="noopener"></a></div>
 <div id="ts"><span id="tsText"></span><select id="period" title=""></select></div>
+</div>
 </main>
 </div>
 <script>
@@ -3558,7 +3575,7 @@ const T = {
 
   wt_detail: 'Details', wt_skill_col: 'Skill', wt_source_detail: 'Source path',
 
-    headline_title: 'Read at session start',
+    headline_title: 'Read at session start', crumb_project: 'Projects', crumb_group: 'Applied group', sb_sum_more: 'Details',
     headline_none: 'No startup context',
     hl_instr: n => `${n} instruction${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
@@ -3760,7 +3777,7 @@ const T = {
 
   wt_detail: '상세', wt_skill_col: '스킬', wt_source_detail: '원본 경로',
 
-    headline_title: '세션 시작 시 읽는 양',
+    headline_title: '세션 시작 시 읽는 양', crumb_project: '프로젝트', crumb_group: '적용 그룹', sb_sum_more: '자세히',
     headline_none: '시작 지침·스킬 없음',
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
@@ -3944,6 +3961,7 @@ function renderLangToggle(){
   document.getElementById('langEn').classList.toggle('active', lang === 'en');
   document.getElementById('langKo').classList.toggle('active', lang === 'ko');
   document.getElementById('installBtn').textContent = t().install_app;
+  document.getElementById('sbSearchInput').placeholder = t().sidebar_search_ph;
   closeInstallPop();
 }
 function setLang(l){
@@ -3951,6 +3969,7 @@ function setLang(l){
   localStorage.setItem('agent-hud-lang', lang);
   renderLangToggle();
   renderHeadline();
+  renderTopBar();
   renderPeriod();
   renderTabs();
   tick();
@@ -3959,17 +3978,37 @@ document.getElementById('langEn').onclick = () => setLang('en');
 document.getElementById('langKo').onclick = () => setLang('ko');
 renderLangToggle();
 let lastTokens = null, lastLoad = null;
-// 머리글: 에이전트마다 세션 시작 때 읽히는 지침·스킬 수와 토큰. 메시지마다 다시 보내지는 양이기도 하다.
-// 읽는 것이 하나도 없는 에이전트는 줄을 빼고, 토큰을 못 셌으면 그 칸만 비운다.
+// 사이드바 아래 카드: 에이전트마다 세션 시작 때 읽히는 토큰, 맨 아래 줄은 첫 에이전트의 지침·스킬 수.
+// 읽는 것이 하나도 없는 에이전트는 줄을 빼고, 토큰을 못 셌으면 그 칸만 비운다. 모든 탭에서 보인다.
 function renderHeadline(){
-  const el = document.getElementById('h1sub');
+  const el = document.getElementById('sbSummary');
   const ld = lastLoad;
-  el.hidden = activeTab === 'Activity';
-  if(el.hidden || !ld){ el.textContent = ''; return; }
+  el.hidden = !ld;
+  if(!ld){ el.textContent = ''; return; }
   const rows = Object.entries(ld).filter(([, v]) => v.instructions + v.skills > 0);
-  if(!rows.length){ el.textContent = t().headline_none; return; }
-  el.innerHTML = `<div class="hl-title">${t().headline_title}</div>` + rows.map(([a, v]) =>
-    `<div class="hl-row"><span class="hl-agent">${shortAgent(a)}</span><span>${t().hl_instr(v.instructions)}${v.truncated ? ' ' + t().hl_truncated : ''}</span><span>${t().hl_skills(v.skills)}</span><span class="${v.tokens === null ? 'dim' : 'hl-tok'}">${v.tokens === null ? t().hl_tok_na : t().hl_tok(v.tokens)}</span></div>`).join('');
+  const title = `<div class="r t"><span><i></i>${t().headline_title}</span></div>`;
+  if(!rows.length){ el.innerHTML = title + `<div class="f">${t().headline_none}</div>`; return; }
+  const first = rows[0][1];
+  el.innerHTML = title + rows.map(([a, v]) =>
+    `<div class="r"><span>${shortAgent(a)}${v.truncated ? ' <span class="f">' + t().hl_truncated + '</span>' : ''}</span><b class="${v.tokens === null ? 'dim' : ''}">${v.tokens === null ? t().hl_tok_na : t().hl_tok(v.tokens)}</b></div>`).join('')
+    + `<div class="r f"><span>${t().hl_instr(first.instructions)} · ${t().hl_skills(first.skills)}</span><a id="sbSumMore">${t().sb_sum_more}</a></div>`;
+  document.getElementById('sbSumMore').onclick = () => { selectTab('Instructions & agents (read-only)'); rerender(); };
+}
+// 본문 위 막대: 현재 프로젝트와 적용 그룹, 지침 동기화 요청 복사. 복사 단추는 입력이 바뀔 때만 다시 만든다(복사됨 표시 유지).
+let lastInstructions = null, topCopyKey = null;
+function renderTopBar(){
+  const p = lastPanels;
+  const crumb = document.getElementById('crumb');
+  const cur = p && p.project_dir;
+  const group = (cur && p.project_groups && p.project_groups[cur]) || '—';
+  crumb.innerHTML = t().crumb_project + (cur ? ` / <b></b> · ${t().crumb_group} <b></b>` : '');
+  if(cur){ const [n, g] = crumb.querySelectorAll('b'); n.textContent = baseName(cur); g.textContent = group; }
+  const key = [lang, selectedProject, lastInstructions && lastInstructions.project_dir, lastInstructions && lastInstructions.sync_project].join('|');
+  if(key === topCopyKey) return;
+  topCopyKey = key;
+  const slot = document.getElementById('topCopy');
+  slot.replaceChildren();
+  if(lastInstructions) renderInstructionSync(slot, lastInstructions);
 }
 
 let theme = localStorage.getItem('agent-hud-theme') || 'dark';
@@ -4127,28 +4166,11 @@ function parentName(p){ const parts = (p||'').split('/').filter(Boolean); return
 let sidebarQuery = '';
 let lastPanels = null;
 // 프로젝트 선택기. 사이드바 하나가 모든 탭을 대표한다 -- 예전엔 탭마다 드롭다운을 복제해 갖고 있었다.
-// 검색창(input)은 언어가 안 바뀌는 한 한 번만 만들고 다시는 지우지 않는다.
-// 예전엔 keystroke마다, 그리고 1초 폴링 tick마다 사이드바 전체(input 포함)를 지우고 새로 만들었는데,
-// 그러면 한글 입력 중 조합 상태를 쥔 DOM 노드가 통째로 사라져서 조합이 깨졌다(agy로도 같은 진단 확인).
-// 목록(.sb-list)만 다시 그리고, input 노드 자체는 절대 건드리지 않는다.
-let sidebarShellLang = null;
+// 검색창(input)은 HTML에 한 번만 있고 다시 만들지 않는다. 한글 입력 중에 그 노드가 사라지면 조합이 깨진다.
+// 목록(.sb-list)만 다시 그린다.
+document.getElementById('sbSearchInput').oninput = e => { sidebarQuery = e.target.value; renderSidebarList(); };
 function renderSidebar(p){
   lastPanels = p;
-  const side = document.getElementById('sidebar');
-  if(sidebarShellLang !== lang){
-    side.innerHTML = '';
-    const search = document.createElement('div'); search.className = 'sb-search';
-    search.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
-    const input = document.createElement('input');
-    input.id = 'sbSearchInput';
-    input.placeholder = t().sidebar_search_ph; input.value = sidebarQuery;
-    input.oninput = () => { sidebarQuery = input.value; renderSidebarList(); };
-    search.appendChild(input);
-    side.appendChild(search);
-    const listWrap = document.createElement('div'); listWrap.className = 'sb-list';
-    side.appendChild(listWrap);
-    sidebarShellLang = lang;
-  }
   renderSidebarList();
 }
 function renderSidebarList(){
@@ -4167,6 +4189,10 @@ function renderSidebarList(){
     if(!shown.length) return;
     const g = document.createElement('div'); g.className = 'sb-group';
     const label = document.createElement('div'); label.className = 'sb-label'; label.textContent = t()[labelKey];
+    if(labelKey === 'sidebar_all'){
+      const n = document.createElement('span'); n.className = 'sb-count'; n.textContent = ' ' + list.length;
+      label.appendChild(n);
+    }
     g.appendChild(label);
     for(const path of shown){
       const it = document.createElement('div');
@@ -4179,6 +4205,9 @@ function renderSidebarList(){
         const parent = document.createElement('span'); parent.className = 'sb-parent'; parent.textContent = parentName(path);
         it.appendChild(parent);
       }
+      const grp = document.createElement('span'); grp.className = 'sb-grp';
+      grp.textContent = (p.project_groups && p.project_groups[path]) || '—';
+      it.appendChild(grp);
       const pin = document.createElement('button'); pin.className = 'sb-pin';
       pin.title = favorites.includes(path) ? t().unpin_tip : t().pin_tip;
       pin.innerHTML = favorites.includes(path)
@@ -5619,9 +5648,11 @@ async function tick(){
   renderUpdate(upd); renderOldService(upd);
   const sp = d.panels.find(p => p.tokens) || {};
   lastTokens = sp.tokens || null; lastLoad = sp.load || null;
+  lastInstructions = d.panels.find(p => p.title === 'Instructions & agents (read-only)') || null;
   renderHeadline();
   if(upd) renderFeedback(upd);
   renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
+  renderTopBar();
   lastState = d; lastStateUrl = url;
   paintBody(d);
 }

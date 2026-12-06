@@ -359,7 +359,7 @@ already running keeps running.
 
 ## Open it as an app
 
-Click **Install app** in the header to get a window without browser chrome and with its
+Click **Install app** in the top bar to get a window without browser chrome and with its
 own icon. Chrome and Edge install it in one step. In other browsers,
 including Safari, it tells you which menu to use instead (Safari on macOS Sonoma or later: File → Add to Dock).
 

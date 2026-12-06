@@ -4,10 +4,12 @@
 
 ## Unreleased
 
+- 사이드바를 232px 전체 높이로 바꾸고, 항목 오른쪽에 적용 그룹명과 「전체」 옆에 프로젝트 수를 보이며, 하단에 세션 시작 시 읽는 양 카드를 둔다. 본문 위에는 프로젝트·적용 그룹 경로와 탭, 요청 복사·설치·언어·테마 막대를 둔다. 머리글의 토큰 표는 없앤다. (#56)
 - 탭 이름을 스킬·지침·그룹으로 줄이고, 스위치 칩은 항상·이름 칠 때만·제외로 바꾼다. 요청 복사와 그룹 저장 버튼 문구, 머리말 제목도 짧게 고친다. (#51)
 - 글자 크기를 다섯 단계로 줄이고, 2차 버튼과 다크 테두리, 행 구분선 색을 정리한다. (#50)
 - 탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문을 바로 그린다. 스킬 공유 설정은 스킬 탭에서 열린다. (#49)
 
+- Sidebar is 232px full height with the applied group name on each item and the project count beside All, plus a session-start summary card at the bottom. A top bar above the body holds the project / applied-group breadcrumb, tabs, copy-request, install, language and theme controls. The header token table is removed. (#56)
 - Shorter tab names (Skills, Instructions, Groups) and switch chips (Always, By name, Off); shorter copy-request, save-group and headline labels. (#51)
 - Type scale reduced to five sizes; secondary buttons, the dark border and row dividers get their own tokens. (#50)
 - Clicking a tab draws that tab's body at once instead of waiting for the server response. Opening skill sharing setup goes to the Skills tab. (#49)
