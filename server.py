@@ -3348,7 +3348,7 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .sb-grp{color:var(--dim);font-size:11px;font-weight:400;flex-shrink:0;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-pin{display:none;background:none;border:0;padding:2px;color:var(--dim);cursor:pointer;flex-shrink:0;line-height:0}
 .sb-item:hover .sb-pin{display:inline-block}
-.sb-item.active .sb-pin,.sb-item.pinned .sb-pin{display:inline-block;color:var(--accent)}
+.sb-item.pinned .sb-pin:not(.sb-rm){display:inline-block;color:var(--accent)}
 .sb-item .sb-pin.sb-rm{font-size:13px;line-height:1;color:var(--dim)}
 .sb-count{font-weight:400;text-transform:none;letter-spacing:0}
 .sb-sum{flex:none;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
@@ -4075,7 +4075,7 @@ function renderTokens(c, tk, agents){
 }
 const fmtTime = ts => new Date(ts*1000).toLocaleDateString(undefined,{month:'2-digit',day:'2-digit'}) + ' ' + new Date(ts*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
 const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills' };
-const TABS = ['Activity', 'Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
+const TABS = ['Activity', 'Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups'];
 // ?tab= 이 있으면 그걸 쓴다. 특정 탭을 링크로 걸거나 캡처할 때 필요하다.
 let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
 if(activeTab === 'Overview') activeTab = 'Activity';
@@ -4205,9 +4205,11 @@ function renderSidebarList(){
         const parent = document.createElement('span'); parent.className = 'sb-parent'; parent.textContent = parentName(path);
         it.appendChild(parent);
       }
-      const grp = document.createElement('span'); grp.className = 'sb-grp';
-      grp.textContent = (p.project_groups && p.project_groups[path]) || '—';
-      it.appendChild(grp);
+      const groupName = p.project_groups && p.project_groups[path];
+      if(groupName){
+        const grp = document.createElement('span'); grp.className = 'sb-grp'; grp.textContent = groupName;
+        it.appendChild(grp);
+      }
       const pin = document.createElement('button'); pin.className = 'sb-pin';
       pin.title = favorites.includes(path) ? t().unpin_tip : t().pin_tip;
       pin.innerHTML = favorites.includes(path)
