@@ -876,9 +876,10 @@ class El { constructor(){ this.children = []; this.dataset = {}; this._text = ''
   get textContent(){ return this._text + this.children.map(c => c.textContent).join(''); }
   querySelector(){ return null; } contains(){ return false; } }
 const els = {}, app = new El();
+const sbList = new El(); els.sidebar = new El(); els.sidebar.querySelector = () => sbList;
 const document = { activeElement: null, createElement: () => new El(), getElementById: id => id === 'app' ? app : (els[id] = els[id] || new El()) };
 const localStorage = {setItem(){}};
-const T = {en: {updated: '', usage: () => ''}}; let lang = 'en'; const t = () => T.en;
+const T = {en: {updated: '', usage: () => '', loading: 'Loading…'}}; let lang = 'en'; const t = () => T.en;
 let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '';
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
@@ -890,8 +891,11 @@ let hold = null;
 const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
 """ + pieces + r"""
 (async () => {
+  showLoading();
+  assert.strictEqual(app.textContent, 'Loading…', 'placeholder before the first state');
+  assert.strictEqual(sbList.textContent, 'Loading…');
   await tick();
-  assert.strictEqual(app.textContent, 'Groups');
+  assert.strictEqual(app.textContent, 'Groups', 'placeholder is gone once the body is painted');
   hold = new Promise(() => {});  // 서버 응답이 오래 걸리는 상황
   tick();
   selectTab(TITLES[1]);

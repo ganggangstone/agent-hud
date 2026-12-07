@@ -3723,16 +3723,16 @@ const T = {
     add_member_ph: '+ add a plugin or skill…',
     member_plugin_tip: 'ALWAYS in this project',
     member_skill_tip: 'Linked into this project',
-    assign_failed: 'There was a problem applying that Task Group: ',
+    assign_failed: 'There was a problem applying that group: ',
     on: 'Always', off: 'Off', manual: 'By name', name_only: 'Name only',
     remove: '×', remove_tip: (m,g) => `take ${m} out of "${g}"`,
-    remove_confirm: (m,g) => `Remove ${m} from Task Group "${g}"?`,
+    remove_confirm: (m,g) => `Remove ${m} from group "${g}"?`,
 
     group_still_visible: 'Still available',
     group_more: n => `+${n} more`,
 
     fixed_codex: 'Codex global',
-    fixed_codex_tip: 'Global skill. Use the Task Group launch command.',
+    fixed_codex_tip: 'Global skill. Use the group launch command.',
     fixed_codex_label: 'Codex global · turn off in a Group',
     fixed_codex_sub: n => `Codex plugin ${n} · set by Codex global settings`,
     chip_all: 'All', col_name: 'Name', col_tokens: 'Tokens', col_agents: 'Read by', col_state: 'State',
@@ -3744,7 +3744,7 @@ const T = {
     group_codex_copy: 'Copy Codex launch command',
     group_codex_copied: 'Copied',
     new_group: '+ New group', new_group_tip: 'e.g. one for coding, one for video',
-    new_group_name_prompt: 'Name for the new Task Group (e.g. "dev", "video"):',
+    new_group_name_prompt: 'Name for the new group (e.g. "dev", "video"):',
     new_group_first_prompt: 'Enter the first plugin or skill, or leave blank to start with instructions.\n',
     group_edit_instructions: 'Instructions',
     group_instruction_label: name => `Markdown instructions for “${name}” (apply again to use changes)`,
@@ -3781,7 +3781,7 @@ const T = {
     group_share_claude: 'Find Claude skill link',
     group_claude_settings: 'Claude link settings',
     disk_verify_copy: 'Copy check request',
-    disk_verify_prompt: (project, group) => `Verify Task Group ${group} in new Codex and Claude Code sessions for ${project}. List the task instructions and skills each agent actually loads, and report any differences from Agent HUD. Use the Task Group Codex launch command if you want to exclude skills outside the group.`,
+    disk_verify_prompt: (project, group) => `Verify group ${group} in new Codex and Claude Code sessions for ${project}. List the task instructions and skills each agent actually loads, and report any differences from Agent HUD. Use the group Codex launch command if you want to exclude skills outside the group.`,
     group_instructions_conflict: 'Instruction file conflict',
     group_reapply: 'Apply again',
     group_repo_apply: n => `Apply to ${n} repository worktrees`,
@@ -3789,7 +3789,7 @@ const T = {
     group_repo_confirm: (action, name) => `${action}?\n${name}\nCheck in a new session.`,
     group_repo_done: n => `Updated ${n} repository worktrees.`,
     new_group_file_prompt: 'Skills with this name differ in content. Enter the number of the file to use:\n',
-    no_groups: 'No Task Groups',
+    no_groups: 'No groups yet',
   import_unconfirmed: 'not confirmed',
   import_unconfirmed_tip: 'This import points outside the project. Claude Code reads it only after you approve external imports, so it is not in the totals.',
   skill_name_only_tip: 'The AI sees only the name, not the description (skillOverrides: name-only). Click to change.',
@@ -3805,7 +3805,7 @@ const T = {
   comp_tip: n => `Also in this plugin: ${n}. Only skills can be shared with other agents`,
   share_to: names => 'let ' + names.join(', ') + ' use it too',
   claude_connect: n => `Claude Code was found. ${n} skills in this project are not in .claude/skills:`,
-  claude_connect_group: g => `Claude Code was found. Apply Task Group "${g}" again to set it up for Claude Code as well.`,
+  claude_connect_group: g => `Claude Code was found. Apply group "${g}" again to set it up for Claude Code as well.`,
   claude_connect_yes: 'Connect to Claude Code', claude_connect_no: 'Keep as is',
   claude_connect_no_tip: 'Keeps .agents/skills only for this project. You can change it with the checkboxes above.',
   link_dirs_label: 'Skill links',
@@ -3865,7 +3865,7 @@ const T = {
   agents_head: 'Subagents',
     no_subagents: 'No subagents',
     loading: 'loading…', error: 'error: ',
-    toggle_failed: 'Could not switch that plugin: ', group_update_failed: 'Could not change the Task Group: ',
+    toggle_failed: 'Could not switch that plugin: ', group_update_failed: 'Could not change the group: ',
     plugin_on_tip: 'The AI reads every skill in this plugin at the start of each session in this project. Click to exclude the plugin (from the next session)',
     plugin_off_tip: 'The AI cannot use this plugin in this project. Click to turn it back on (from the next session)',
     skill_on_tip: 'The AI reads this skill\'s name and description at the start of every session in this project. Click so it loads only when you type /name (from the next session)',
@@ -3956,16 +3956,16 @@ const T = {
     add_member_ph: '+ 플러그인 또는 스킬 추가…',
     member_plugin_tip: '이 프로젝트에서 항상',
     member_skill_tip: '이 프로젝트에 걸려 있음',
-    assign_failed: 'Task Group을 적용하는 중 문제가 생겼습니다: ',
+    assign_failed: '그룹을 적용하는 중 문제가 생겼습니다: ',
     on: '항상', off: '제외', manual: '이름 칠 때만', name_only: '이름만 노출',
     remove: '×', remove_tip: (m,g) => `"${g}" 그룹에서 ${m} 빼기`,
-    remove_confirm: (m,g) => `"${g}" Task Group에서 ${m} 뺄까요?`,
+    remove_confirm: (m,g) => `"${g}" 그룹에서 ${m} 뺄까요?`,
 
     group_still_visible: '계속 읽는 스킬',
     group_more: n => `외 ${n}개`,
 
     fixed_codex: 'Codex 전역',
-    fixed_codex_tip: '전역 스킬. Task Group 실행 명령을 사용하세요.',
+    fixed_codex_tip: '전역 스킬. 그룹 실행 명령을 사용하세요.',
     fixed_codex_label: 'Codex 전역 · 그룹에서 끄기',
     fixed_codex_sub: n => `Codex 플러그인 ${n} · Codex 전역 설정이 정함`,
     chip_all: '전체', col_name: '이름', col_tokens: '토큰', col_agents: '읽는 에이전트', col_state: '상태',
@@ -3977,7 +3977,7 @@ const T = {
     group_codex_copy: 'Codex 실행 명령 복사',
     group_codex_copied: '복사됨',
     new_group: '+ 새 그룹', new_group_tip: '예: 개발용, 영상제작용',
-    new_group_name_prompt: '새 Task Group 이름 (예: "개발", "영상제작"):',
+    new_group_name_prompt: '새 그룹 이름 (예: "개발", "영상제작"):',
     new_group_first_prompt: '첫 플러그인이나 스킬을 입력하세요. 지침부터 넣으려면 비워 두세요.\n',
     group_edit_instructions: '지침 편집',
     group_instruction_label: name => `“${name}”의 마크다운 지침 (변경하려면 다시 적용)`,
@@ -4014,7 +4014,7 @@ const T = {
     group_share_claude: 'Claude 스킬 연결 찾기',
     group_claude_settings: 'Claude 연결 설정',
     disk_verify_copy: '확인 요청문 복사',
-    disk_verify_prompt: (project, group) => `${project}에서 Codex와 Claude Code의 새 세션을 열고 Task Group ${group}을 확인해줘. 두 에이전트가 실제로 읽은 작업 지침과 스킬을 적고 Agent HUD와 다른 부분을 알려줘. 그룹 밖 Codex 스킬을 제외하려면 Task Group의 Codex 실행 명령을 사용해줘.`,
+    disk_verify_prompt: (project, group) => `${project}에서 Codex와 Claude Code의 새 세션을 열고 그룹 ${group}을 확인해줘. 두 에이전트가 실제로 읽은 작업 지침과 스킬을 적고 Agent HUD와 다른 부분을 알려줘. 그룹 밖 Codex 스킬을 제외하려면 그룹의 Codex 실행 명령을 사용해줘.`,
     group_instructions_conflict: '지침 파일 충돌',
     group_reapply: '다시 적용',
     group_repo_apply: n => `이 저장소의 워크트리 ${n}곳에 적용`,
@@ -4022,7 +4022,7 @@ const T = {
     group_repo_confirm: (action, name) => `${action}하시겠어요?\n${name}\n새 세션에서 확인하세요.`,
     group_repo_done: n => `워크트리 ${n}곳에 반영했습니다.`,
     new_group_file_prompt: '이 이름의 스킬은 내용이 서로 다릅니다. 사용할 파일의 번호를 입력하세요:\n',
-    no_groups: 'Task Group 없음',
+    no_groups: '그룹이 없습니다',
   import_unconfirmed: '적용 미확인',
   import_unconfirmed_tip: '프로젝트 밖을 가리키는 가져오기입니다. 외부 가져오기를 승인해야 Claude Code가 읽으므로 합계에 넣지 않았습니다.',
   skill_name_only_tip: 'AI에게 이름만 보이고 설명은 안 보입니다 (skillOverrides: name-only). 누르면 바뀝니다.',
@@ -4038,7 +4038,7 @@ const T = {
   comp_tip: n => `이 플러그인에 같이 든 것: ${n}. 다른 에이전트에 보낼 수 있는 것은 스킬뿐입니다`,
   share_to: names => names.join('·') + '도 쓰게 하기',
   claude_connect: n => `Claude Code를 찾았습니다. 이 프로젝트의 스킬 ${n}개가 .claude/skills에 없습니다:`,
-  claude_connect_group: g => `Claude Code를 찾았습니다. "${g}" Task Group을 다시 적용하면 Claude Code에도 맞춰집니다.`,
+  claude_connect_group: g => `Claude Code를 찾았습니다. "${g}" 그룹을 다시 적용하면 Claude Code에도 맞춰집니다.`,
   claude_connect_yes: 'Claude Code에도 연결', claude_connect_no: '그대로 두기',
   claude_connect_no_tip: '이 프로젝트는 .agents/skills만 씁니다. 위의 체크박스로 바꿀 수 있습니다.',
   link_dirs_label: '스킬 연결',
@@ -4098,7 +4098,7 @@ const T = {
   agents_head: '서브에이전트',
     no_subagents: '서브에이전트 없음',
     loading: '불러오는 중…', error: '오류: ',
-    toggle_failed: '켜고 끄지 못했습니다: ', group_update_failed: 'Task Group을 바꾸지 못했습니다: ',
+    toggle_failed: '켜고 끄지 못했습니다: ', group_update_failed: '그룹을 바꾸지 못했습니다: ',
     plugin_on_tip: '이 프로젝트에서는 세션을 시작할 때마다 AI가 이 플러그인의 스킬을 전부 읽습니다. 누르면 제외됩니다 (다음 세션부터)',
     plugin_off_tip: '이 프로젝트에서는 AI가 이 플러그인을 못 씁니다. 누르면 다시 켜집니다 (다음 세션부터)',
     skill_on_tip: '이 프로젝트에서는 세션을 시작할 때마다 AI가 이 스킬의 이름과 설명을 읽습니다. 누르면 /이름 칠 때만 읽게 됩니다 (다음 세션부터)',
@@ -6139,6 +6139,12 @@ function paintBody(d){
   document.getElementById('tsText').textContent = t().updated + new Date(d.ts*1000).toLocaleTimeString() +
     (pr.mb ? ` · ${t().usage(pr.mb, pr.cpu)}` : '');
 }
+// 첫 /api/state 응답이 오기 전까지만 보이는 자리표시. paintBody·renderSidebarList가 비우므로 이후엔 다시 나오지 않는다.
+function showLoading(){
+  const mk = () => Object.assign(document.createElement('div'), {className: 'dim', textContent: t().loading});
+  document.getElementById('app').appendChild(mk());
+  document.getElementById('sidebar').querySelector('.sb-list')?.appendChild(mk());
+}
 async function tick(){
   if(!polling) return;
   const request = ++stateRequest;
@@ -6186,7 +6192,7 @@ document.getElementById('period').onchange = e => {
   if(period > 0) tick();
 };
 renderPeriod();
-tick(); applyPeriod();
+showLoading(); tick(); applyPeriod();
 </script></body></html>"""
 
 
