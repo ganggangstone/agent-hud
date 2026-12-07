@@ -6,16 +6,16 @@ Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 �
 
 ## 먼저 알아 둘 것
 
-스킬과 플러그인 스위치는 Claude Code에 적용됩니다. Task Group을 쓰면 프로젝트에 스킬 링크를 만들고 Codex와 Claude Code에 작업 지침도 적용할 수 있습니다.
+스킬과 플러그인 스위치는 Claude Code에 적용됩니다. 그룹을 쓰면 프로젝트에 스킬 링크를 만들고 Codex와 Claude Code에 작업 지침도 적용할 수 있습니다.
 
 - **스위치**(항상, /이름 칠 때만 사용, 제외)는 Claude Code의 `skillOverrides`만 씁니다.
-- **Task Group**은 Claude Code의 플러그인과 스킬을 켜고 끄고, 스킬 링크를 `.claude/skills`와 `.agents/skills`에 놓고 선택한 마크다운 작업 지침을 적용합니다.
+- **그룹**은 Claude Code의 플러그인과 스킬을 켜고 끄고, 스킬 링크를 `.claude/skills`와 `.agents/skills`에 놓고 선택한 마크다운 작업 지침을 적용합니다.
 - **머리글의 수**는 HUD의 계산값입니다. 세션에서 실제로 올라간 양을 잰 값이 아닙니다.
 - 스위치와 플러그인 변경은 **다음 세션부터** 적용됩니다.
 
 ## 에이전트별 표
 
-| 에이전트 | HUD로 스킬 끄기 | Task Group 링크로 스킬 추가 | 지침 집계 |
+| 에이전트 | HUD로 스킬 끄기 | 그룹 링크로 스킬 추가 | 지침 집계 |
 |---|---|---|---|
 | Claude Code | 됨 [실측] | 됨 [실측] | 됨. 상위 폴더, `.claude/CLAUDE.md`, 규칙, `AGENTS.md` 대체, `claudeMdExcludes`, `@` 가져오기 반영 [실측] |
 | Codex | 안 됨. 자체 설정으로 끈 것은 읽어서 표시 | 됨 (`.agents/skills`) [문서] | 됨. Git 루트부터 폴더마다, 대체 파일 이름과 크기 한도 반영 [실측]. 빈 `AGENTS.override.md`는 같은 폴더의 `AGENTS.md`를 막음 [실측] |
@@ -46,7 +46,7 @@ HUD 서버는 `http://127.0.0.1:41717`입니다. 없는 경우 임의로 띄우�
 
 ```bash
 curl -s "http://127.0.0.1:41717/api/state?project=<절대 경로>"   # 패널 전체를 JSON으로
-agent-hud groups                                                  # Task Group 목록
+agent-hud groups                                                  # 그룹 목록
 agent-hud worktrees [폴더]                                         # worktree의 스킬 상태
 agent-hud --help                                                  # 사용법
 agent-hud --version                                               # 버전
@@ -55,7 +55,7 @@ agent-hud --version                                               # 버전
 **파일을 바꾸는 것: 사용자가 요청했을 때만**
 
 ```bash
-agent-hud groups save <이름> [폴더] # 현재 스킬과 플러그인 스위치를 새 Task Group으로 저장
+agent-hud groups save <이름> [폴더] # 현재 스킬과 플러그인 스위치를 새 그룹으로 저장
 agent-hud apply <이름> [폴더]   # 작업 지침, 스킬 링크, Claude Code 설정을 적용
 agent-hud apply --off [폴더]     # 관리한 지침과 링크를 지우고 설정을 되돌림
 agent-hud apply <이름|--off> --repo [폴더] # 저장소의 현재 워크트리에 적용하거나 해제
@@ -121,16 +121,16 @@ args = ["/Users/your-name/.claude/tools/agent-hud/server.py", "mcp"]
 
 기본 데이터 폴더는 `server.py`가 있는 곳입니다. 설치 방식에 따라 경로가 다르면 MCP 서버의 환경 변수 `AGENT_HUD_HOME`에 대시보드의 데이터 폴더를 지정합니다. 경로는 [데이터 위치 안내](../CONTRIBUTING.md#where-its-data-lives)에서 확인할 수 있습니다.
 
-- `list_task_groups()`로 Task Group 목록을 봅니다.
+- `list_task_groups()`로 그룹 목록을 봅니다.
 - `get_task_group(name)`으로 저장된 지침, 구성원, 스킬 원본 경로를 봅니다.
-- `create_task_group(name, instructions="")`으로 새 이름의 Task Group을 만듭니다. 마크다운 지침은 선택 사항입니다.
+- `create_task_group(name, instructions="")`으로 새 이름의 그룹을 만듭니다. 마크다운 지침은 선택 사항입니다.
 - `edit_task_group(name, action, ...)`으로 기존 정의를 편집합니다. `action="instructions"`일 때 `instructions`에 마크다운을 넣습니다. 지우려면 빈 문자열을 넣습니다. `add`와 `remove`에는 구성원 이름인 `member`와 종류인 `kind`(`skill` 또는 `plugin`)를 넣습니다. 스킬 추가 시 알려진 원본 경로를 `source`로 지정할 수 있습니다. `manual` 또는 `always`와 스킬 이름인 `member`를 전달하면 호출 방식을 바꿉니다.
 - `get_active_task_group(project)`로 프로젝트 배정, 지침 상태, 최근 적용 결과를 확인합니다.
-- `set_active_task_group(project, task_group)`은 사용자가 요청한 Task Group을 적용합니다. 적용을 풀 때는 `task_group`에 JSON `null`을 넣습니다.
+- `set_active_task_group(project, task_group)`은 사용자가 요청한 그룹을 적용합니다. 적용을 풀 때는 `task_group`에 JSON `null`을 넣습니다.
 
-Task Group 생성과 편집은 사용자가 요청할 때 실행합니다. Task Group 정의는 프로젝트들이 공유합니다. 각 프로젝트에는 다음에 적용할 때 저장한 내용이 반영됩니다.
+그룹 생성과 편집은 사용자가 요청할 때 실행합니다. 그룹 정의는 프로젝트들이 공유합니다. 각 프로젝트에는 다음에 적용할 때 저장한 내용이 반영됩니다.
 
-`project`에는 Agent HUD에 등록된 프로젝트의 절대 경로를 넣습니다. Codex에서 도구 실행 확인이 뜨면 대상 프로젝트와 Task Group을 확인한 뒤 승인합니다. 실제 지침과 스킬은 새 세션을 열어 확인합니다.
+`project`에는 Agent HUD에 등록된 프로젝트의 절대 경로를 넣습니다. Codex에서 도구 실행 확인이 뜨면 대상 프로젝트와 그룹을 확인한 뒤 승인합니다. 실제 지침과 스킬은 새 세션을 열어 확인합니다.
 
 ## 업데이트
 

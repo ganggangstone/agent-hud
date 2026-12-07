@@ -6,16 +6,16 @@ Evidence labels: **[measured]** run directly, **[docs]** official documentation,
 
 ## Start here
 
-HUD writes the skill and plugin switches for Claude Code. Task Groups can also add skill links in project folders and apply work-specific instructions for Codex and Claude Code.
+HUD writes the skill and plugin switches for Claude Code. Groups can also add skill links in project folders and apply work-specific instructions for Codex and Claude Code.
 
 - **Switches** (Always, Only when you type /name, Excluded) write Claude Code's `skillOverrides` only.
-- **Task Groups** switch Claude Code plugins and skills, place skill links in `.claude/skills` and `.agents/skills`, and apply optional Markdown instructions.
+- **Groups** switch Claude Code plugins and skills, place skill links in `.claude/skills` and `.agents/skills`, and apply optional Markdown instructions.
 - **Header numbers** are computed by HUD. They are not a measurement of what a session actually loaded.
 - Switch and plugin changes apply **from the next session**.
 
 ## By agent
 
-| Agent | Turn a skill off from HUD | Add a skill with a Task Group link | Instruction totals |
+| Agent | Turn a skill off from HUD | Add a skill with a group link | Instruction totals |
 |---|---|---|---|
 | Claude Code | Yes [measured] | Yes [measured] | Yes, including parent folders, `.claude/CLAUDE.md`, rules, the `AGENTS.md` fallback, `claudeMdExcludes` and `@` imports [measured] |
 | Codex | No. Skills it disabled itself are read and shown | Yes (`.agents/skills`) [docs] | Yes. Per folder from the Git root, with fallback names and the size limit [measured]. An empty `AGENTS.override.md` blocks `AGENTS.md` in the same folder [measured] |
@@ -46,7 +46,7 @@ The HUD server is at `http://127.0.0.1:41717`. If it is not running, tell the us
 
 ```bash
 curl -s "http://127.0.0.1:41717/api/state?project=<absolute path>"   # all panels as JSON
-agent-hud groups                                                      # list Task Groups
+agent-hud groups                                                      # list groups
 agent-hud worktrees [folder]                                          # skill state across worktrees
 agent-hud --help                                                      # usage
 agent-hud --version                                                   # version
@@ -55,7 +55,7 @@ agent-hud --version                                                   # version
 **Changes files: only when the user asks**
 
 ```bash
-agent-hud groups save <name> [folder] # saves current skill and plugin switches as a new Task Group
+agent-hud groups save <name> [folder] # saves current skill and plugin switches as a new group
 agent-hud apply <name> [folder]    # applies task instructions, links and Claude Code settings
 agent-hud apply --off [folder]      # removes managed instructions and links, restoring settings
 agent-hud apply <name|--off> --repo [folder] # apply or clear across the repository’s current worktrees
@@ -121,16 +121,16 @@ args = ["/Users/your-name/.claude/tools/agent-hud/server.py", "mcp"]
 
 The script uses its own folder as the default data directory. For a different installation or checkout, set `AGENT_HUD_HOME` in the MCP server's environment to the dashboard's data folder. Find it in the [data location guide](../CONTRIBUTING.md#where-its-data-lives).
 
-- `list_task_groups()` lists configured Task Groups.
+- `list_task_groups()` lists configured groups.
 - `get_task_group(name)` returns the saved definition with its instructions, members and pinned skill sources.
 - `create_task_group(name, instructions="")` saves a new definition with optional Markdown. Pick a new name.
 - `edit_task_group(name, action, ...)` edits an existing definition. For `action="instructions"`, supply Markdown in `instructions` or an empty string to clear it. Use `add` or `remove` with `member` and `kind` (`skill` or `plugin`). To pin a known source while adding a skill, pass `source`. Use `manual` or `always` with the skill's `member` name to change how it is invoked.
 - `get_active_task_group(project)` returns the recorded assignment, instruction status and last application result.
-- `set_active_task_group(project, task_group)` applies a named Task Group. Pass JSON `null` to unassign. Call it when the user asks to change the project.
+- `set_active_task_group(project, task_group)` applies a named group. Pass JSON `null` to unassign. Call it when the user asks to change the project.
 
 Create or edit a shared definition when the user requests it. Each project uses the saved definition the next time you apply it.
 
-Pass the absolute path of a project already registered in Agent HUD. When Codex asks to approve the tool call, review the project and Task Group before approving it. Open a new session to verify the effective instructions and skills.
+Pass the absolute path of a project already registered in Agent HUD. When Codex asks to approve the tool call, review the project and group before approving it. Open a new session to verify the effective instructions and skills.
 
 ## Updating
 

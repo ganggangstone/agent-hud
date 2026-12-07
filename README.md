@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="Example: applying the app Task Group reduces the project’s loaded skill count from 60 to 6" width="880">
+  <img src="docs/images/demo.gif" alt="Example: applying the app group reduces the project’s loaded skill count from 60 to 6" width="880">
 </p>
 
 Coding agents load the names and descriptions of available skills into the context at
@@ -28,7 +28,7 @@ machine, the names and descriptions of 60 skills totaled 18,938 characters, an e
 project, but only one plugin at a time, and nothing shows how many skills are still loaded.
 
 Agent HUD shows how many skills each project loads, and lets you save the plugins and
-skills you use together as a Task Group and apply a different Task Group to each project.
+skills you use together as a group and apply a different group to each project.
 
 ## Quickstart (macOS)
 
@@ -79,7 +79,7 @@ and registers a `launchd` service, so the dashboard
 keeps running after you close terminals and restarts if the process exits. Homebrew
 installs an `agent-hud` command and runs the same server with `brew services`.
 
-Select a project and open **Activity** to observe Codex, Claude Code, Antigravity CLI, or Pi. Use **Connect** on an agent card to see the project-specific commands. [Connection guide](docs/specs/2026-11-30-live-activity.md#connection)
+Select a project and open **Overview** to observe Codex, Claude Code, Antigravity CLI, or Pi. Use **Connect** on an agent row to see the project-specific commands. [Connection guide](docs/specs/2026-11-30-live-activity.md#connection)
 
 ## For AI agents
 
@@ -106,12 +106,12 @@ For settings the dashboard leaves to the agent, see [Ask the agent instead](docs
 
 <p align="center">
   <img src="docs/images/groups.png" alt="Groups tab" width="560">
-  <img src="docs/images/skills.png" alt="Plugins &amp; skills tab: every skill with a badge per agent" width="560">
+  <img src="docs/images/skills.png" alt="Skills tab: every skill with a badge per agent" width="560">
   <img src="docs/images/instructions.png" alt="Instructions tab" width="560">
 </p>
 
-- **Groups**: work-specific sets of skills, plugins and optional instructions. Applying a Task Group to a project
-  links the Task Group's skills into that project's skill folders and turns on its plugins and
+- **Groups**: work-specific sets of skills, plugins and optional instructions. Applying a group to a project
+  links the group's skills into that project's skill folders and turns on its plugins and
   skills. Every other plugin, and every skill outside a plugin, is turned off for Claude
   Code. Other projects are not changed.
 - **Skills**: a fixed-column table (name, tokens, agents that can read it, state, share) of every installed skill,
@@ -179,7 +179,7 @@ setup with an error).
 | [Skill](#skill) | Every agent that follows the Agent Skills standard |
 | [Instruction file](#instruction-file) | Each agent, with its own file name |
 | [Plugin](#plugin) | Claude Code |
-| [Task Group](#group) | Agent HUD |
+| [Group](#group) | Agent HUD |
 
 ### Skill
 
@@ -215,12 +215,12 @@ selected project's `.claude/settings.local.json`, so other projects are not affe
 
 <a id="group"></a>
 
-### Task Group
+### Group
 
 A named set of plugins, skills and optional instructions for work such as writing or
-video editing. Task Groups exist only in Agent HUD and are stored in `modes.json`.
+video editing. Groups exist only in Agent HUD and are stored in `modes.json`.
 
-A Task Group can hold plugin skills, skills in your user skill folders (`~/.claude/skills`,
+A group can hold plugin skills, skills in your user skill folders (`~/.claude/skills`,
 `~/.agents/skills` and so on), and skills that live inside one of the projects in the
 sidebar. For the last kind, other projects get a link to that project's folder, so moving or
 deleting that project breaks the link. When skills share a name but differ in content, you pick
@@ -228,40 +228,40 @@ the file from the list.
 
 <a id="setting-up-groups"></a>
 
-## Setting up Task Groups
+## Setting up groups
 
-1. In the Groups tab, click "+ create a new Task Group".
+1. In the Groups tab, click "+ New group".
 2. Enter a name and choose the first plugin or skill. Leave the choice blank to start with instructions.
-3. Add more plugins and skills, or choose **Edit task instructions** and save Markdown.
-4. Pick a project in the sidebar, then click "Apply to this project" in the Groups tab.
+3. Add more plugins and skills, or choose **Instructions** and save Markdown.
+4. Pick a project in the sidebar, then click "Apply" on a group in the Groups tab.
 
 ### Which agents it applies to
 
-The Task Group's skills are linked into the project skill folders used by the supported agents.
+The group's skills are linked into the project skill folders used by the supported agents.
 Agent HUD adds task instructions to the project file Codex reads. Claude Code reuses that
 file when it already reads it and otherwise receives a project rule. Shared project instructions
-may also be read by other tools. Saving a draft changes the Task Group definition. Apply it again
+may also be read by other tools. Saving a draft changes the group definition. Apply it again
 to load the draft in a new session. Unassigning removes the text managed by Agent HUD.
 Agent HUD's ON/OFF switches update Claude Code settings only. It does not manage other
-agents' individual skill activation settings. Changing Task Groups also adds or removes
+agents' individual skill activation settings. Changing groups also adds or removes
 project skill links, which can change the skills other agents discover.
 
-| | In the Task Group | Not in the Task Group |
+| | In the group | Not in the group |
 |---|---|---|
 | Claude Code | On | Plugins and skills outside a plugin are turned off |
 | Codex, Antigravity, Cursor, Copilot | Skills are read | Not turned off |
 
-Under an applied Task Group, the dashboard lists by agent the skills outside the Task Group that are still read.
+Under an applied group, the dashboard lists by agent the skills outside the group that are still read.
 Codex can't disable global skills from project config, so a button copies a `codex -c ...` command that hides them for that run only.
 The Codex count includes Codex plugins and built-in skills.
 
-Choose the folders that get links per project in the Skills tab. If you don't choose, `.claude/skills` is used only when `~/.claude` exists. Without `.claude/skills`, Task Groups don't write Claude Code settings either.
+Choose the folders that get links per project in the Skills tab. If you don't choose, `.claude/skills` is used only when `~/.claude` exists. Without `.claude/skills`, groups don't write Claude Code settings either.
 If you install Claude Code later, the dashboard lists the missing links and connects them only when you click.
 
 The share toggle of a plugin skill links only into `.agents/skills`. Claude Code reads a link in `.claude/skills` separately from the plugin, so it is read even with the plugin off, and its own row has the switch.
 
 If you use more than one agent, keep your skills in `~/.claude/skills` and link them with
-Task Groups. Codex and Antigravity then read a skill only in the projects a Task Group
+groups. Codex and Antigravity then read a skill only in the projects a group
 linked it into, and Claude Code can switch it per project. A skill in `~/.agents/skills` is
 read by Codex in every project. Cursor and Copilot read both folders
 everywhere, so they can't be split per project.
@@ -270,14 +270,14 @@ The same from a terminal (`agent-hud` instead of `python3 …/server.py` if you 
 with Homebrew):
 
 ```bash
-python3 ~/.claude/tools/agent-hud/server.py groups          # list Task Groups
+python3 ~/.claude/tools/agent-hud/server.py groups          # list groups
 python3 ~/.claude/tools/agent-hud/server.py apply dev       # apply "dev" to the current folder
 python3 ~/.claude/tools/agent-hud/server.py apply --off     # remove managed instructions and skill links, then restore settings
 ```
 
-See the [MCP setup](docs/GUIDE.md#connect-an-agent-with-mcp) to query or change a Task Group from an agent.
+See the [MCP setup](docs/GUIDE.md#connect-an-agent-with-mcp) to query or change a group from an agent.
 
-You can also edit `modes.json` directly. A value written as a single list is a Task Group with
+You can also edit `modes.json` directly. A value written as a single list is a group with
 plugins only.
 
 ```json
@@ -304,7 +304,7 @@ In **Skills**, expand **Worktrees in this repository** to see checkouts of
 the same Git repository. Select skills, directories and worktrees, preview the paths,
 then add missing skills. Existing directories, broken links and links to a different
 source are kept and reported. This shares skill files only; it does not copy plugin
-hooks, agents, MCP configuration or settings, or apply a Task Group’s plugin switches.
+hooks, agents, MCP configuration or settings, or apply a group’s plugin switches.
 Subfolder configurations cannot be applied to the whole repository through this control.
 
 **Save and enable for new worktrees** stores the selected skill sources as the repository
