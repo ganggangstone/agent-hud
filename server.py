@@ -3390,23 +3390,7 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .card.wide{grid-column:1/-1}
 .empty{color:var(--dim);font-size:13px;padding:6px 0;display:flex;align-items:center;gap:8px}
 .card h2{font-size:11px;color:var(--dim);margin:0 0 10px;font-weight:600;letter-spacing:.09em;text-transform:uppercase}
-.row{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
-.row:last-child{border-bottom:none}
-.row.sub{padding-left:18px;font-size:13px;font-weight:500}
-.section{margin-bottom:6px}
-.sec-head{border-bottom:0;padding:10px 0 4px;gap:10px;align-items:flex-start}
-.sec-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1}
-.sec-name{overflow-wrap:anywhere;min-width:0}
-.sec-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;max-width:100%}
 .note.sub{padding-left:18px}
-.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:8px;cursor:pointer;transition:transform .1s}
-.dot:hover{transform:scale(1.4)}
-.dot.busy{opacity:.4;cursor:wait}
-.on{background:var(--on)} .off{background:var(--off)}
-.switch{display:inline-flex;align-items:center;justify-content:center;min-width:44px;text-align:center;font-size:11px;font-weight:600;letter-spacing:.02em;padding:3px 8px;border-radius:4px;cursor:pointer;flex:0 0 auto;user-select:none;transition:background .12s,color .12s,transform .12s}
-.sw-on.switch:hover{background:var(--on);color:var(--panel);border-color:var(--on)}
-.switch:active{transform:scale(.96)}
-.switch.busy{opacity:.4;cursor:wait}
 .lang-opt{display:inline-flex;align-items:center;padding:0 11px;cursor:pointer;color:var(--dim);transition:background .12s,color .12s;font-size:12px}
 .lang-opt:hover{color:var(--text)}
 .lang-opt.active{background:var(--accent);color:var(--bg)}
@@ -3415,8 +3399,6 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .tab-opt:not(:last-child){border-right:1px solid var(--border)}
 .tab-opt:hover{color:var(--text)}
 .tab-opt.active{background:var(--accent);color:var(--bg)}
-.sw-on{background:var(--on-tint);color:var(--on);border:1px solid color-mix(in srgb,var(--on) 35%,transparent)}
-.sw-manual{background:transparent;color:var(--dim);border:1px dashed var(--dim)}
 .setup-tools,.wt-panel{border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12px}
 .wt-panel summary,.setup-tools summary{cursor:pointer;font-weight:600}
 .panel-sub{color:var(--dim);font-weight:400}
@@ -3506,9 +3488,52 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .setup-choice{display:block}
 .setup-form fieldset{border:1px solid var(--border);margin:0}
 .setup-form input[type=text],.setup-form textarea{width:100%;box-sizing:border-box;color:var(--text);background:var(--bg);border:1px solid var(--border);padding:6px}
-.group-outcome{margin:8px 0;border:1px solid var(--border);border-radius:6px;padding:6px 10px}
-.group-outcome summary{cursor:pointer}
 .section-label{margin:12px 0 6px;font-size:12px}
+.gc-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.gc-ctl{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gc-lead{margin:0 0 16px;font-size:12px;color:var(--dim);max-width:720px}
+.gc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:900px){.gc-grid{grid-template-columns:minmax(0,1fr)}}
+.gc{border:1px solid var(--border);border-radius:8px;background:var(--panel);display:flex;flex-direction:column;min-width:0}
+.gc.cur{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint)}
+.gc-h{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
+.gc-h h3{margin:0;font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.gc-pill{font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px;background:var(--accent-tint);color:var(--accent)}
+.gc-pill.off{background:var(--off-tint);color:var(--off)}
+.gc-pill.ok{background:var(--on-tint);color:var(--on)}
+.gc-btns{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.gc-b{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:6px;height:26px;padding:0 9px;font-size:11px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap}
+.gc-b:hover{border-color:var(--dim)}
+.gc-b.p{border-color:var(--accent);background:var(--accent);color:var(--bg)}
+.gc-b.gc-lg{height:30px;padding:0 11px;font-size:12px}
+.gc-b.gc-bs{height:22px;padding:0 6px}
+.gc-b.busy{opacity:.4;cursor:wait}
+.gc-b:disabled,.gc-mi:disabled{opacity:.5;cursor:not-allowed}
+.gc-menu-wrap{position:relative;display:inline-block}
+.gc-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:10;min-width:240px;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:4px}
+.gc-menu[hidden]{display:none}
+.gc-mi{border:0;background:transparent;color:var(--text);text-align:left;font-size:12px;font-weight:600;font-family:inherit;padding:7px 10px;border-radius:6px;cursor:pointer}
+.gc-mi:hover:not(:disabled),.gc-mi:focus-visible{background:var(--off-tint)}
+.gc-disk{padding:8px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--dim);display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center}
+.gc-disk b{color:var(--text);font-weight:600}
+.gc-miss{color:var(--bad)}
+.gc-body{padding:6px 14px 10px;display:flex;flex-direction:column}
+.gc-m{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+.gc-m:last-of-type{border-bottom:0}
+.gc-empty{color:var(--dim);font-size:12px}
+.gc-dot{width:6px;height:6px;border-radius:50%;flex:none;cursor:default}
+.gc-dot.on{background:var(--on)}.gc-dot.off{background:var(--dim);opacity:.5}
+.gc-mn{overflow-wrap:anywhere;min-width:0}
+.gc-k{font-size:11px;color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:0 5px;line-height:16px;white-space:nowrap}
+.gc-mr{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.gc-src{font-size:11px;color:var(--dim);white-space:nowrap}
+.gc-x{border:0;background:transparent;color:var(--dim);font-size:15px;line-height:1;padding:2px 4px;font-family:inherit;cursor:pointer}
+.gc-x:hover{color:var(--bad)}
+.gc-add{margin-top:6px;width:100%;border:1px dashed var(--border);border-radius:6px;height:30px;color:var(--dim);font-size:12px;padding:0 10px;background:var(--panel);font-family:inherit}
+.gc-note{font-size:11px;color:var(--dim);padding-top:6px;line-height:1.65}
+.gc>.sub{padding:8px 14px 12px;border-top:1px solid var(--line)}
+.gc-new{border:1px dashed var(--border);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px;color:var(--dim);font-size:12px;min-height:200px;text-align:center}
+.gc-plus{font-size:20px;color:var(--dim);opacity:.7}
 .loadline.loadline-off{background:transparent;border-color:transparent;padding-left:0;padding-right:0}
 .loadline-off .note{margin-top:2px}
 .help-box{margin:2px 0 8px;font-size:11px}
@@ -3528,8 +3553,6 @@ span.clickable:hover{color:var(--accent)}
 .comp:hover{color:var(--text);border-bottom-color:var(--dim)}
 .tooltag{border:1px solid var(--border);color:var(--dim);padding:1px 7px;border-radius:999px;font-size:11px;white-space:nowrap;margin-left:8px}
 .tag{font-size:11px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
-.tag.danger{cursor:pointer;background:transparent;border:0;padding:4px 6px}
-.tag.danger:hover{color:#f04452}
 .mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
 .card-action{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;white-space:nowrap}
 .card-action:hover{opacity:.75}
@@ -3659,7 +3682,7 @@ const T = {
   badge_off_tip: a => `Unavailable in ${a}`,
   no_skills: 'No skills found',
   link_failed: 'Could not share that skill: ',
-    set_apply: 'Apply', set_applied: 'Applied', set_clear: 'Clear',
+    set_apply: 'Apply', set_applied: 'Applied', set_clear: 'Stop applying',
     assign_confirm: (g, p, pl, sk, instructions) => `Apply "${g}" to this project?\n${p}\n\nALWAYS: ${pl}\n${sk} skill${sk===1?'':'s'} linked in${instructions ? '\nTask instructions applied' : ''}\nEverything else: EXCLUDED (in this project only)\nCheck in a new session.`,
     unassign_confirm: (g, p) => `Stop applying "${g}" here?\n${p}\n\nTask instructions and group-owned skill links are removed. Plugins and ALWAYS / EXCLUDED go back to what they were before. Values you changed yourself afterwards stay. Check in a new session.`,
     kind_plugin: 'plugin', kind_skill: 'skill',
@@ -3686,7 +3709,7 @@ const T = {
     wt_sub: n => `${n} other checkout${n === 1 ? '' : 's'} of this repository`,
     group_codex_copy: 'Copy Codex launch command',
     group_codex_copied: 'Copied',
-    new_group: '+ New Task Group', new_group_tip: 'e.g. one for coding, one for video',
+    new_group: '+ New group', new_group_tip: 'e.g. one for coding, one for video',
     new_group_name_prompt: 'Name for the new Task Group (e.g. "dev", "video"):',
     new_group_first_prompt: 'Enter the first plugin or skill, or leave blank to start with instructions.\n',
     group_edit_instructions: 'Instructions',
@@ -3702,8 +3725,16 @@ const T = {
     setup_instructions: 'Task instructions (optional)',
     setup_include_global: 'Claude switches + global',
     setup_select_skills: 'Project skills',
-    setup_saved: 'Saved',
-    disk_outcome: 'Result · Files & settings',
+    setup_saved: 'Just saved',
+    disk_outcome: 'Disk status',
+    groups_guide: 'A group is a bundle of plugins and skills switched on together. Applying a group to a project flips all its switches at once. Switches take effect the next time you open the agent.',
+    group_pill_stale: 'Group changed · apply again',
+    group_applied_here: 'Applied to this project',
+    group_worktrees_btn: n => `${n} worktrees ▾`,
+    group_compare_short: 'Compare',
+    group_empty_note: 'Nothing is switched on. Call the skills you need by name.',
+    group_save_now: 'Save current state',
+    group_save_hint: 'You can save this project\'s current switches as a new group.',
     disk_members: 'Members',
     disk_instructions_ok: 'Found',
     disk_instructions_missing: 'Missing',
@@ -3715,7 +3746,7 @@ const T = {
     group_compare_sources: 'Compare sources',
     group_share_claude: 'Find Claude skill link',
     group_claude_settings: 'Claude link settings',
-    disk_verify_copy: 'Copy session check',
+    disk_verify_copy: 'Copy check request',
     disk_verify_prompt: (project, group) => `Verify Task Group ${group} in new Codex and Claude Code sessions for ${project}. List the task instructions and skills each agent actually loads, and report any differences from Agent HUD. Use the Task Group Codex launch command if you want to exclude skills outside the group.`,
     group_instructions_conflict: 'Instruction file conflict',
     group_reapply: 'Apply again',
@@ -3873,7 +3904,7 @@ const T = {
   badge_off_tip: a => `${a}에서 사용 불가`,
   no_skills: '스킬 없음',
   link_failed: '스킬을 넣지 못했습니다: ',
-    set_apply: '적용', set_applied: '적용 중', set_clear: '해제',
+    set_apply: '적용', set_applied: '적용 중', set_clear: '적용 해제',
     assign_confirm: (g, p, pl, sk, instructions) => `"${g}"를 이 프로젝트에 적용할까요?\n${p}\n\n항상: ${pl}\n스킬 ${sk}개 연결${instructions ? '\n작업 지침 적용' : ''}\n그 밖의 플러그인과 스킬: 제외 (이 프로젝트에서만)\n새 세션에서 확인하세요.`,
     unassign_confirm: (g, p) => `"${g}" 적용을 풀까요?\n${p}\n\n작업 지침과 스킬 링크를 정리합니다. 플러그인과 항상·제외 상태를 적용 전으로 되돌립니다. 적용 뒤 직접 바꾼 값은 그대로입니다. 새 세션에서 확인하세요.`,
     kind_plugin: '플러그인', kind_skill: '스킬',
@@ -3900,7 +3931,7 @@ const T = {
     wt_sub: n => `이 저장소의 다른 체크아웃 ${n}곳`,
     group_codex_copy: 'Codex 실행 명령 복사',
     group_codex_copied: '복사됨',
-    new_group: '+ Task Group 만들기', new_group_tip: '예: 개발용, 영상제작용',
+    new_group: '+ 새 그룹', new_group_tip: '예: 개발용, 영상제작용',
     new_group_name_prompt: '새 Task Group 이름 (예: "개발", "영상제작"):',
     new_group_first_prompt: '첫 플러그인이나 스킬을 입력하세요. 지침부터 넣으려면 비워 두세요.\n',
     group_edit_instructions: '지침 편집',
@@ -3916,8 +3947,16 @@ const T = {
     setup_instructions: '작업 지침 (선택)',
     setup_include_global: 'Claude 스위치·전역 포함',
     setup_select_skills: '프로젝트 스킬',
-    setup_saved: '저장됨',
-    disk_outcome: '결과 · 파일·설정',
+    setup_saved: '방금 저장됨',
+    disk_outcome: '디스크 상태',
+    groups_guide: '그룹은 함께 켜는 플러그인과 스킬의 묶음입니다. 프로젝트에 그룹을 적용하면 그 안의 스위치가 한꺼번에 바뀝니다. 스위치는 에이전트를 다음에 새로 열 때부터 적용됩니다.',
+    group_pill_stale: '그룹 정의가 바뀜 · 다시 적용 필요',
+    group_applied_here: '이 프로젝트에 적용 중',
+    group_worktrees_btn: n => `워크트리 ${n}곳에 ▾`,
+    group_compare_short: '비교',
+    group_empty_note: '아무것도 켜지 않습니다. 필요한 스킬은 이름으로 호출합니다.',
+    group_save_now: '지금 상태로 저장',
+    group_save_hint: '지금 이 프로젝트의 스위치를 그대로 새 그룹으로 저장할 수 있습니다.',
     disk_members: '구성원',
     disk_instructions_ok: '확인',
     disk_instructions_missing: '누락',
@@ -3929,7 +3968,7 @@ const T = {
     group_compare_sources: '원본 비교',
     group_share_claude: 'Claude 스킬 연결 찾기',
     group_claude_settings: 'Claude 연결 설정',
-    disk_verify_copy: '세션 확인 요청 복사',
+    disk_verify_copy: '확인 요청문 복사',
     disk_verify_prompt: (project, group) => `${project}에서 Codex와 Claude Code의 새 세션을 열고 Task Group ${group}을 확인해줘. 두 에이전트가 실제로 읽은 작업 지침과 스킬을 적고 Agent HUD와 다른 부분을 알려줘. 그룹 밖 Codex 스킬을 제외하려면 Task Group의 Codex 실행 명령을 사용해줘.`,
     group_instructions_conflict: '지침 파일 충돌',
     group_reapply: '다시 적용',
@@ -4197,7 +4236,6 @@ const worktreeDrafts = {};
 const worktreeRowOpen = {};
 let worktreeOpen = false;
 const setupSharingOpen = new Set();
-const groupOutcomeOpen = new Set();
 let savedSetup = null;
 let setupTarget = null;
 // 사이드바 상태: 지금 프로젝트 선택(agent-hud-project)과 같은 자리(localStorage)에 둔다.
@@ -4482,7 +4520,6 @@ async function assignSet(name, btn, scope){
   const project = currentProjectDir;
   try{
     const d = await postJSON('/api/activate', {group: name, project, scope});
-    if(name && (d.ok || d.error?.startsWith('partly applied:'))) groupOutcomeOpen.add(JSON.stringify([project, name]));
     if(scope === 'repo'){
       const rows = Object.entries(d.results || {});
       const failed = rows.filter(([, result]) => !result.ok);
@@ -4968,56 +5005,68 @@ function renderSetupSave(container, panel, instructions){
     actions.after(form);
     name.focus();
   };
+  // 그룹 탭의 저장 단추가 이 탭으로 보냈으면 폼을 바로 연다(그린 뒤에 열어야 입력 칸에 포커스가 간다).
+  if(saveFormRequest === panel.project_dir){ saveFormRequest = ''; setTimeout(() => open.onclick(), 0); }
 }
 
 function renderGroupOutcome(container, group, project){
   const outcome = group.disk_outcome;
   if(!outcome) return;
-  const box = document.createElement('details'); box.className = 'group-outcome';
-  const key = JSON.stringify([project, group.name]);
-  box.open = groupOutcomeOpen.has(key);
-  box.ontoggle = () => {
-    if(box.open) groupOutcomeOpen.add(key);
-    else groupOutcomeOpen.delete(key);
-  };
-  const summary = document.createElement('summary'); summary.textContent = t().disk_outcome;
-  box.appendChild(summary);
+  const status = group.status || {};
+  // 디스크 상태 한 줄: 에이전트별 구성원 x/y와 지침 상태, 누락, 단추
+  const strip = document.createElement('div'); strip.className = 'gc-disk';
+  const label = document.createElement('b'); label.textContent = t().disk_outcome; strip.appendChild(label);
   const displayedActions = new Set();
+  const missingBy = [];
   for(const [agent, check] of Object.entries(outcome)){
-    const line = document.createElement('div'); line.className = 'row';
-    const name = document.createElement('strong'); name.textContent = agent;
-    const data = document.createElement('span');
-    data.textContent = `${t().disk_members} ${check.found}/${check.expected}`;
-    if(check.instructions !== null) data.textContent += ` · ${t().setup_rules} ${t()[check.instructions ? 'disk_instructions_ok' : 'disk_instructions_missing']}`;
-    line.append(name, data);
-    box.appendChild(line);
+    const bad = check.missing.length || check.instructions === false;
+    const el = agentDot(agent, bad ? ' no' : '');
+    el.appendChild(document.createTextNode(` ${check.found}/${check.expected}`));
+    if(check.instructions !== null) el.appendChild(document.createTextNode(` · ${t().setup_rules} ${t()[check.instructions ? 'disk_instructions_ok' : 'disk_instructions_missing']}`));
+    strip.appendChild(el);
     if(check.missing.length){
-      const missing = document.createElement('div'); missing.className = 'note';
-      missing.textContent = t().disk_missing + ' · ' + check.missing.join(', ');
+      const missing = document.createElement('span'); missing.className = 'gc-miss';
+      missing.textContent = `${shortAgent(agent)} ${t().disk_missing} · ${check.missing.join(', ')}`;
+      missingBy.push(missing);
       for(const skill of check.missing){
         const action = group.setup_actions?.[skill];
-        const claude = agent === 'Claude Code' && group.status?.definition !== 'stale';
+        const claude = agent === 'Claude Code' && status.definition !== 'stale';
         if(displayedActions.has(skill) || !action || (action.kind !== 'compare' && !claude)) continue;
-        missing.appendChild(setupActionButton(project, group.name, skill, action));
+        missingBy.push(setupActionButton(project, group.name, skill, action));
         displayedActions.add(skill);
       }
-      box.appendChild(missing);
     }
   }
+  for(const el of missingBy) strip.appendChild(el);
+  const button = (text, onclick) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'gc-b gc-bs'; b.textContent = text;
+    b.onclick = onclick; strip.appendChild(b); return b;
+  };
+  const members = group.members || [];
+  const reapply = button(t().group_reapply, () => {
+    if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
+    const plugins = members.filter(m => m.kind === 'plugin').map(m => m.name).join(', ') || '-';
+    if(confirm(t().assign_confirm(group.name, project, plugins, members.filter(m => m.kind === 'skill').length, !!group.instructions)))
+      assignSet(group.name, reapply);
+  });
   const matches = Object.values(outcome).every(check => !check.missing.length && check.instructions !== false);
-  if(matches && group.status?.definition === 'current' && group.status.last_apply === 'completed'
-      && !['pending', 'conflict'].includes(group.status.instructions)){
-    const verify = document.createElement('button'); verify.className = 'btn';
-    verify.textContent = t().disk_verify_copy;
-    verify.onclick = async () => {
+  if(matches && status.definition === 'current' && status.last_apply === 'completed'
+      && !['pending', 'conflict'].includes(status.instructions)){
+    const verify = button(t().disk_verify_copy, async () => {
       if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
       const prompt = t().disk_verify_prompt(JSON.stringify(project), JSON.stringify(group.name));
       try { await navigator.clipboard.writeText(prompt); verify.textContent = t().instruction_sync_copied; }
       catch(error){ window.prompt(t().disk_verify_copy, prompt); }
-    };
-    box.appendChild(verify);
+    });
   }
-  container.appendChild(box);
+  if(group.codex_command){
+    const copy = button(t().group_codex_copy, async () => {
+      try{ await navigator.clipboard.writeText(group.codex_command); copy.textContent = t().group_codex_copied; }
+      catch(e){ window.prompt('', group.codex_command); }
+    });
+    copy.title = group.codex_command;
+  }
+  container.appendChild(strip);
 }
 
 function overviewGroupState(groups){
@@ -5439,229 +5488,229 @@ function renderSkillsTab(c, p, d){
   table.appendChild(tbody); box.appendChild(table); c.appendChild(box);
 }
 
+// ---- 그룹 탭 (#54): 카드 격자 ----
+let saveFormRequest = '';   // 스킬 탭이 저장 폼을 바로 열 프로젝트
+// 열려 있는 워크트리 메뉴. 갱신으로 카드를 다시 그려도 열린 채 유지하려고 key를 둔다.
+const groupMenu = {key: '', wrap: null, trigger: null, menu: null};
+function closeGroupMenu(){
+  if(groupMenu.menu) groupMenu.menu.hidden = true;
+  if(groupMenu.trigger) groupMenu.trigger.ariaExpanded = 'false';
+  groupMenu.key = ''; groupMenu.wrap = groupMenu.trigger = groupMenu.menu = null;
+}
+function bindGroupMenu(){
+  document.addEventListener('click', e => { if(groupMenu.wrap && !groupMenu.wrap.contains(e.target)) closeGroupMenu(); });
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape' || !groupMenu.wrap) return;
+    const trigger = groupMenu.trigger; closeGroupMenu(); trigger.focus();
+  });
+}
+bindGroupMenu();
+function gcEl(tag, cls, text){
+  const el = document.createElement(tag); if(cls) el.className = cls;
+  if(text !== undefined) el.textContent = text;
+  return el;
+}
+// 상태 알약: [문구 키, 색]. 적용 중인 그룹은 가장 급한 상태 하나만 보인다.
+function groupPill(g, isNew){
+  const st = g.status || {};
+  if(g.assigned){
+    if(st.instructions === 'conflict') return ['group_instructions_conflict', 'off'];
+    if(st.definition === 'stale') return ['group_pill_stale', 'off'];
+    if(st.definition === 'unknown') return ['group_definition_unknown', 'off'];
+    if(st.instructions === 'pending') return ['group_instructions_pending', 'off'];
+    return ['group_applied_here', ''];
+  }
+  return isNew ? ['setup_saved', 'ok'] : null;
+}
+function groupWorktreeMenu(p, g, repoCount, worktrees){
+  const key = JSON.stringify([p.project_dir, g.name]);
+  const wrap = gcEl('span', 'gc-menu-wrap');
+  const trigger = gcEl('button', 'gc-b', t().group_worktrees_btn(repoCount));
+  trigger.type = 'button'; trigger.ariaHasPopup = 'menu';
+  const menu = gcEl('div', 'gc-menu'); menu.role = 'menu';
+  const item = (label, name, enabled) => {
+    const b = gcEl('button', 'gc-mi', label); b.type = 'button'; b.role = 'menuitem'; b.disabled = !enabled;
+    b.onclick = () => {
+      closeGroupMenu();
+      if(confirm(t().group_repo_confirm(label, g.name))) assignSet(name, trigger, 'repo');
+    };
+    menu.appendChild(b);
+  };
+  item(t().group_repo_apply(repoCount), g.name, true);
+  item(t().group_repo_clear(repoCount), '', worktrees.task_group === g.name || !!g.assigned);
+  trigger.onclick = () => {
+    if(groupMenu.key === key){ closeGroupMenu(); return; }
+    closeGroupMenu();
+    Object.assign(groupMenu, {key, wrap, trigger, menu});
+    menu.hidden = false; trigger.ariaExpanded = 'true';
+    menu.children[0]?.focus?.();
+  };
+  const open = groupMenu.key === key;
+  if(open) Object.assign(groupMenu, {wrap, trigger, menu});
+  menu.hidden = !open; trigger.ariaExpanded = String(open);
+  wrap.append(trigger, menu);
+  return wrap;
+}
+function groupMemberRow(p, g, m){
+  const row = gcEl('div', 'gc-m');
+  const dot = gcEl('span', 'gc-dot ' + (m.on ? 'on' : 'off'));
+  dot.title = m.kind === 'plugin' ? t().member_plugin_tip : t().member_skill_tip;
+  row.append(dot, gcEl('span', 'gc-mn', m.name), gcEl('span', 'gc-k', m.kind === 'plugin' ? t().kind_plugin : t().kind_skill));
+  const right = gcEl('span', 'gc-mr');
+  const picked = m.kind === 'skill' && ((p.skill_choices || {})[m.name] || []).find(f => f.source === m.source);
+  if(picked){
+    right.appendChild(gcEl('span', 'gc-src', picked.label));
+    const action = g.setup_actions?.[m.name];
+    if(action?.kind === 'compare' && !Object.values(g.disk_outcome || {}).some(check => check.missing.includes(m.name))){
+      const compare = setupActionButton(p.project_dir, g.name, m.name, action);
+      compare.className = 'gc-b gc-bs'; compare.textContent = t().group_compare_short;
+      right.appendChild(compare);
+    }
+  }
+  if(m.mode){
+    right.appendChild(segControl([{key: 'always', label: t().on}, {key: 'manual', label: t().manual, cls: 'm'}], m.mode,
+      key => editGroup(key, g.name, m.name, m.kind)));
+  } else right.appendChild(gcEl('span', 'gc-src', t().on));
+  const rm = gcEl('button', 'gc-x', t().remove); rm.type = 'button';
+  rm.title = t().remove_tip(m.name, g.name); rm.ariaLabel = rm.title;
+  rm.onclick = () => { if(confirm(t().remove_confirm(m.name, g.name))) editGroup('remove', g.name, m.name, m.kind); };
+  right.appendChild(rm);
+  row.appendChild(right);
+  return row;
+}
+function groupAddSelect(p, g){
+  const sel = gcEl('select', 'gc-add');
+  sel.appendChild(gcEl('option', '', t().add_member_ph)).value = '';
+  const mk = (label, items, kind) => {
+    const grp = document.createElement('optgroup'); grp.label = label;
+    for(const it of items){
+      if(g.members.some(m => m.name === it && m.kind === kind)) continue;
+      // 이름이 같고 내용이 다른 스킬은 파일별로 고른다
+      const files = kind === 'skill' && (p.skill_choices || {})[it];
+      for(const file of files || [null]){
+        const o = document.createElement('option'); o.value = kind + ':' + it;
+        o.textContent = file ? `${it} (${file.label})` : it;
+        if(file) o.dataset.source = file.source;
+        grp.appendChild(o);
+      }
+    }
+    if(grp.children.length) sel.appendChild(grp);
+  };
+  mk(t().kind_plugin, p.all_plugins || [], 'plugin');
+  mk(t().kind_skill, p.all_skills || [], 'skill');
+  sel.onchange = () => {
+    if(!sel.value) return;
+    const [kind, ...rest] = sel.value.split(':');
+    sel.blur();  // 포커스가 남아 있으면 render가 갱신을 건너뛰어, 추가한 줄이 안 보인다
+    editGroup('add', g.name, rest.join(':'), kind, sel.selectedOptions[0].dataset.source);
+  };
+  return sel;
+}
+function renderGroupCard(p, g, newGroup, repoCount, worktrees){
+  const card = gcEl('section', 'gc' + (g.assigned ? ' cur' : '')); card.ariaLabel = g.name;
+  const plugins = g.members.filter(m => m.kind === 'plugin');
+  const skills = g.members.filter(m => m.kind === 'skill');
+  const head = gcEl('div', 'gc-h');
+  head.appendChild(gcEl('h3', '', g.name));
+  const pill = groupPill(g, g.name === newGroup);
+  if(pill) head.appendChild(gcEl('span', 'gc-pill ' + pill[1], t()[pill[0]]));
+  const btns = gcEl('div', 'gc-btns');
+  const edit = gcEl('button', 'gc-b', t().group_edit_instructions); edit.type = 'button';
+  edit.onclick = () => { if(!card.querySelector('textarea')) appendInstructionEditor(card, g.name, g.instructions); };
+  const apply = gcEl('button', 'gc-b' + (g.assigned ? '' : ' p'), g.assigned ? t().set_clear : t().set_apply); apply.type = 'button';
+  apply.onclick = () => {
+    if(g.assigned){
+      if(confirm(t().unassign_confirm(g.name, p.project_dir))) assignSet('', apply);
+    } else if(confirm(t().assign_confirm(g.name, p.project_dir, plugins.map(m => m.name).join(', ') || '-', skills.length, !!g.instructions))){
+      assignSet(g.name, apply);
+    }
+  };
+  btns.append(edit, apply);
+  if(repoCount) btns.appendChild(groupWorktreeMenu(p, g, repoCount, worktrees));
+  head.appendChild(btns);
+  card.appendChild(head);
+  renderGroupOutcome(card, g, p.project_dir);
+
+  const body = gcEl('div', 'gc-body');
+  if(!g.members.length) body.appendChild(gcEl('div', 'gc-m gc-empty', t().group_empty_note));
+  for(const m of g.members) body.appendChild(groupMemberRow(p, g, m));
+  body.appendChild(groupAddSelect(p, g));
+  if(g.status?.error) body.appendChild(gcEl('div', 'gc-note', g.status.error));
+  const stillVisible = Object.entries(g.still_visible || {});
+  if(stillVisible.length){
+    const note = gcEl('div', 'gc-note');
+    note.appendChild(gcEl('div', '', t().group_still_visible));
+    for(const [agent, names] of stillVisible){
+      const more = names.length > 5 ? ' ' + t().group_more(names.length - 5) : '';
+      const line = gcEl('div', '', `${agent} (${names.length}): ${names.slice(0, 5).join(', ')}${more}`);
+      line.title = names.join(', ');
+      note.appendChild(line);
+    }
+    body.appendChild(note);
+  }
+  card.appendChild(body);
+  return card;
+}
+function renderGroupsTab(c, p, d, sp){
+  c.className = 'skills-tab';
+  const worktrees = sp.worktrees;
+  const repoCount = worktrees?.can_apply ? worktrees.rows.filter(r => r.available).length : 0;
+  const instructions = d.panels.find(panel => panel.files);
+  // 저장 폼은 스킬 탭에 있다. 그 폼이 그려지는 조건(renderSetupSave)과 같을 때만 단추를 둔다.
+  const canSave = !!instructions?.sync_project && (!selectedProject || selectedProject === p.project_dir);
+  const goSave = () => { saveFormRequest = p.project_dir; selectTab('Skills (who can see them)'); rerender(); };
+  const head = gcEl('div', 'gc-head');
+  head.appendChild(gcEl('h1', '', t().title_groups));
+  const ctl = gcEl('div', 'gc-ctl');
+  if(canSave){
+    const save = gcEl('button', 'gc-b gc-lg', t().group_snapshot); save.type = 'button'; save.onclick = goSave;
+    ctl.appendChild(save);
+  }
+  const newBtn = gcEl('button', 'gc-b gc-lg p', t().new_group); newBtn.type = 'button';
+  newBtn.title = t().new_group_tip;
+  newBtn.onclick = () => {
+    const name = prompt(t().new_group_name_prompt);
+    if(!name) return;
+    if(c.querySelector('textarea')) return;
+    const choice = prompt(t().new_group_first_prompt + [...(p.all_plugins || []), ...(p.all_skills || [])].join('\n'));
+    if(choice === null) return;
+    const first = choice.trim();
+    if(!first){
+      appendInstructionEditor(c, name.trim(), '');
+      return;
+    }
+    const isPlugin = (p.all_plugins || []).includes(first);
+    const files = !isPlugin && (p.skill_choices || {})[first];
+    let source;
+    if(files){
+      const n = prompt(t().new_group_file_prompt + files.map((f, i) => `${i + 1}. ${f.label}`).join('\n'), '1');
+      source = files[Number(n) - 1]?.source;
+      if(!source) return;
+    }
+    editGroup('add', name.trim(), first, isPlugin ? 'plugin' : 'skill', source);
+  };
+  ctl.appendChild(newBtn);
+  head.appendChild(ctl);
+  c.append(head, gcEl('p', 'gc-lead', t().groups_guide));
+  if(!p.groups.length) c.appendChild(Object.assign(gcEl('div', 'empty'), {innerHTML: `<span>🗂</span><span>${t().no_groups}</span>`}));
+  const grid = gcEl('div', 'gc-grid');
+  const newGroup = savedSetup?.project === p.project_dir ? savedSetup.group : null;
+  const ordered = [...p.groups].sort((a, b) => Number(b.name === newGroup) - Number(a.name === newGroup));
+  for(const g of ordered) grid.appendChild(renderGroupCard(p, g, newGroup, repoCount, worktrees));
+  if(canSave){
+    const fresh = gcEl('div', 'gc-new');
+    const save = gcEl('button', 'gc-b gc-lg', t().group_save_now); save.type = 'button'; save.onclick = goSave;
+    fresh.append(gcEl('span', 'gc-plus', '+'), gcEl('span', '', t().group_save_hint), save);
+    grid.appendChild(fresh);
+  }
+  if(grid.children.length) c.appendChild(grid);
+}
+
 function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
     if(p.title === 'Activity') renderOverview(c, p, overviewGroups);
-    else if(p.title === 'Groups'){
-      const worktrees = sp.worktrees;
-      const repoCount = worktrees?.can_apply ? worktrees.rows.filter(r => r.available).length : 0;
-      const headerRow = document.createElement('div'); headerRow.className = 'panel-actions';
-      const newBtn = document.createElement('button'); newBtn.className='btn';
-      newBtn.textContent = t().new_group;
-      newBtn.title = t().new_group_tip;
-      newBtn.onclick = () => {
-        const name = prompt(t().new_group_name_prompt);
-        if(!name) return;
-        if(c.querySelector('textarea')) return;
-        const choice = prompt(t().new_group_first_prompt + [...(p.all_plugins||[]), ...(p.all_skills||[])].join('\n'));
-        if(choice === null) return;
-        const first = choice.trim();
-        if(!first){
-          appendInstructionEditor(c, name.trim(), '');
-          return;
-        }
-        const isPlugin = (p.all_plugins||[]).includes(first);
-        const files = !isPlugin && (p.skill_choices||{})[first];
-        let source;
-        if(files){
-          const n = prompt(t().new_group_file_prompt + files.map((f, i) => `${i + 1}. ${f.label}`).join('\n'), '1');
-          source = files[Number(n) - 1]?.source;
-          if(!source) return;
-        }
-        editGroup('add', name.trim(), first, isPlugin ? 'plugin' : 'skill', source);
-      };
-      headerRow.appendChild(newBtn);
-      c.appendChild(headerRow);
-      if(!p.groups.length){
-        const e = document.createElement('div'); e.className = 'empty';
-        e.innerHTML = `<span>🗂</span><span>${t().no_groups}</span>`;
-        c.appendChild(e);
-      }
-      const newGroup = savedSetup?.project === p.project_dir ? savedSetup.group : null;
-      const ordered = [...p.groups].sort((a,b) => Number(b.name === newGroup) - Number(a.name === newGroup));
-      for(const g of ordered){
-        const wrap = document.createElement('div'); wrap.className = 'section';
-        const el = document.createElement('div'); el.className='row sec-head';
-
-        const left = document.createElement('span'); left.className = 'sec-left';
-        const gname = document.createElement('span'); gname.className = 'sec-name';
-        gname.textContent = g.name;
-        if(g.assigned){
-          const active = document.createElement('span'); active.className = 'dot on';
-          active.style.cssText = 'cursor:default;margin:0';
-          active.title = t().set_applied;
-          active.role = 'img'; active.ariaLabel = active.title;
-          left.appendChild(active);
-        }
-        left.appendChild(gname);
-        if(g.name === newGroup && !g.assigned){
-          const saved = document.createElement('span'); saved.className = 'tag';
-          saved.textContent = t().setup_saved; left.appendChild(saved);
-        }
-        const plugins = g.members.filter(m => m.kind === 'plugin');
-        const skills = g.members.filter(m => m.kind === 'skill');
-
-        const right = document.createElement('span'); right.className = 'sec-right';
-        const apply = document.createElement('button');
-        apply.className = 'btn' + (g.assigned ? ' btn-on' : '');
-        apply.textContent = g.assigned ? t().set_clear : t().set_apply;
-        apply.onclick = () => {
-          if(g.assigned){
-            if(confirm(t().unassign_confirm(g.name, p.project_dir))) assignSet('', apply);
-          } else if(confirm(t().assign_confirm(g.name, p.project_dir,
-              plugins.map(m=>m.name).join(', ') || '-', skills.length, !!g.instructions))){
-            assignSet(g.name, apply);
-          }
-        };
-        right.appendChild(apply);
-        if(repoCount){
-          const addRepoButton = (label, name) => {
-            const button = document.createElement('button'); button.className = 'btn';
-            button.textContent = label;
-            button.onclick = () => {
-              if(confirm(t().group_repo_confirm(label, g.name))) assignSet(name, button, 'repo');
-            };
-            right.appendChild(button);
-          };
-          addRepoButton(t().group_repo_apply(repoCount), g.name);
-          if(worktrees.task_group === g.name || g.assigned) addRepoButton(t().group_repo_clear(repoCount), '');
-        }
-        const instructionButton = document.createElement('button');
-        instructionButton.className = 'btn';
-        instructionButton.textContent = t().group_edit_instructions;
-        instructionButton.onclick = () => {
-          if(!wrap.querySelector('textarea')) appendInstructionEditor(wrap, g.name, g.instructions);
-        };
-        right.prepend(instructionButton);
-        el.appendChild(left); el.appendChild(right);
-        wrap.appendChild(el);
-        renderGroupOutcome(wrap, g, p.project_dir);
-        const status = g.status;
-        if(status){
-          const stale = status.definition === 'stale';
-          const unknown = status.definition === 'unknown';
-          const diskIssue = ['conflict', 'pending'].includes(status.instructions);
-          if(stale || unknown || diskIssue || status.error){
-            const note = document.createElement('div'); note.className = 'note sub';
-            const notices = [];
-            if(stale || unknown) notices.push(t()[stale ? 'group_definition_stale' : 'group_definition_unknown']);
-            if(status.error) notices.push(status.error);
-            else if(diskIssue && (!stale || status.instructions === 'conflict')){
-              notices.push(t()[status.instructions === 'pending' ? 'group_instructions_pending' : 'group_instructions_conflict']);
-            }
-            note.textContent = notices.join(' · ');
-            wrap.appendChild(note);
-          }
-          if(stale || unknown || status.instructions === 'pending'){
-            const reapply = document.createElement('button'); reapply.className = 'btn';
-            reapply.textContent = t().group_reapply;
-            reapply.onclick = () => {
-              if(currentProjectDir !== p.project_dir || (selectedProject && selectedProject !== p.project_dir)) return;
-              if(confirm(t().assign_confirm(g.name, p.project_dir, plugins.map(m=>m.name).join(', ') || '-', skills.length, !!g.instructions))){
-                assignSet(g.name, reapply);
-              }
-            };
-            wrap.appendChild(reapply);
-          }
-        }
-
-        for(const m of g.members){
-          const mrow = document.createElement('div'); mrow.className='row sub';
-          const mleft = document.createElement('span'); mleft.className = 'sec-left';
-          const mdot = document.createElement('span'); mdot.className = 'dot ' + (m.on?'on':'off');
-          mdot.style.cursor = 'default';
-          mdot.title = m.kind === 'plugin' ? t().member_plugin_tip : t().member_skill_tip;
-          mleft.appendChild(mdot);
-          const mn = document.createElement('span'); mn.textContent = m.name;
-          mleft.appendChild(mn);
-          const kind = document.createElement('span'); kind.className = 'comp';
-          kind.textContent = m.kind === 'plugin' ? t().kind_plugin : t().kind_skill;
-          mleft.appendChild(kind);
-          if(m.mode){
-            const mode = document.createElement('button');
-            mode.className = 'switch ' + (m.mode === 'manual' ? 'sw-manual' : 'sw-on');
-            mode.textContent = t()[m.mode === 'manual' ? 'manual' : 'on'];
-            mode.onclick = () => editGroup(m.mode === 'manual' ? 'always' : 'manual', g.name, m.name, m.kind);
-            mleft.appendChild(mode);
-          }
-          const picked = m.kind === 'skill' && ((p.skill_choices||{})[m.name]||[]).find(f => f.source === m.source);
-          if(picked){
-            const from = document.createElement('span'); from.className = 'comp'; from.textContent = picked.label;
-            from.style.cssText = 'white-space:normal;overflow-wrap:anywhere;min-width:0';
-            mleft.appendChild(from);
-          }
-          const rm = document.createElement('button'); rm.className='tag danger'; rm.textContent=t().remove;
-          rm.title = t().remove_tip(m.name, g.name);
-          rm.ariaLabel = rm.title;
-          rm.onclick = () => { if(confirm(t().remove_confirm(m.name, g.name))) editGroup('remove', g.name, m.name, m.kind); };
-          const action = g.setup_actions?.[m.name];
-          if(m.kind === 'skill' && action?.kind === 'compare'
-              && !Object.values(g.disk_outcome || {}).some(check => check.missing.includes(m.name))){
-            mleft.appendChild(setupActionButton(p.project_dir, g.name, m.name, action));
-          }
-          mrow.appendChild(mleft); mrow.appendChild(rm);
-          wrap.appendChild(mrow);
-        }
-
-        const stillVisible = Object.entries(g.still_visible||{});
-        if(stillVisible.length){
-          const head = document.createElement('div'); head.className = 'note sub';
-          head.textContent = t().group_still_visible;
-          wrap.appendChild(head);
-          for(const [agent, names] of stillVisible){
-            const line = document.createElement('div'); line.className = 'note sub';
-            const more = names.length > 5 ? ' ' + t().group_more(names.length - 5) : '';
-            line.textContent = `${agent} (${names.length}): ${names.slice(0, 5).join(', ')}${more}`;
-            line.title = names.join(', ');
-            wrap.appendChild(line);
-          }
-        }
-        if(g.codex_command){
-          const line = document.createElement('div'); line.className = 'note sub';
-          const b = document.createElement('button'); b.className = 'btn'; b.textContent = t().group_codex_copy;
-          b.title = g.codex_command;
-          b.onclick = async () => {
-            try{ await navigator.clipboard.writeText(g.codex_command); b.textContent = t().group_codex_copied; }
-            catch(e){ window.prompt('', g.codex_command); }
-          };
-          line.appendChild(b);
-          wrap.appendChild(line);
-        }
-
-        const addRow = document.createElement('div'); addRow.className='row sub';
-        const addSel = document.createElement('select');
-        addSel.style.cssText='background:var(--bg);color:var(--dim);border:1px solid var(--border);border-radius:8px;padding:4px 8px;font-size:12px;max-width:100%';
-        const ph = document.createElement('option'); ph.value=''; ph.textContent=t().add_member_ph;
-        addSel.appendChild(ph);
-        const mk = (label, items, kind) => {
-          const grp = document.createElement('optgroup'); grp.label = label;
-          for(const it of items){
-            if(g.members.some(m => m.name === it && m.kind === kind)) continue;
-            // 이름이 같고 내용이 다른 스킬은 파일별로 고른다
-            const files = kind === 'skill' && (p.skill_choices||{})[it];
-            for(const file of files || [null]){
-              const o = document.createElement('option'); o.value = kind + ':' + it;
-              o.textContent = file ? `${it} (${file.label})` : it;
-              if(file) o.dataset.source = file.source;
-              grp.appendChild(o);
-            }
-          }
-          if(grp.children.length) addSel.appendChild(grp);
-        };
-        mk(t().kind_plugin, p.all_plugins||[], 'plugin');
-        mk(t().kind_skill, p.all_skills||[], 'skill');
-        addSel.onchange = () => {
-          if(!addSel.value) return;
-          const [kind, ...rest] = addSel.value.split(':');
-          addSel.blur();  // 포커스가 남아 있으면 render가 갱신을 건너뛰어, 추가한 줄이 안 보인다
-          editGroup('add', g.name, rest.join(':'), kind, addSel.selectedOptions[0].dataset.source);
-        };
-        addRow.appendChild(addSel);
-        wrap.appendChild(addRow);
-        c.appendChild(wrap);
-      }
-
-    } else if(p.files){
+    else if(p.title === 'Groups') renderGroupsTab(c, p, d, sp);
+    else if(p.files){
       renderInstructionsTab(c, p);
     } else {
       renderSkillsTab(c, p, d);

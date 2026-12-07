@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 그룹 탭을 2열 카드 격자(900px 아래는 1열)로 바꾼다. 카드마다 이름·상태 알약(적용 중·정의 바뀜·방금 저장됨 등)과 지침 편집·적용(해제)·「워크트리 N곳에 ▾」 메뉴를 두고, 적용 중인 카드만 강조 테두리를 쓴다. 적용된 카드에는 디스크 상태 한 줄(에이전트별 구성원 수·지침, 다시 적용, 확인 요청문·Codex 실행 명령 복사)이 붙고, 구성원 행에서 항상/이름 칠 때만을 고르고 출처를 비교하거나 뺄 수 있다. 머리 줄과 마지막 점선 카드의 「지금 상태로 저장」은 스킬 탭의 저장 폼을 바로 연다. (#54)
 - 지침 탭을 고정 열 표(파일·읽는 에이전트·상태·크기·수정)로 바꾼다. 전역·프로젝트·하위 에이전트 묶음 행과 개수가 있는 필터 칩, 읽는 순서 안내 띠를 두고, @로 끌어온 문서는 들여쓰고 관련 문서가 4개 이상이면 한 줄로 접는다. 없는 파일은 「없음」 행과 만드는 방법 안내로 보이고, 요청 복사 버튼은 상단 막대에만 둔다. 스킬 표의 읽는 에이전트 열, 상단 막대, 사이드바 요약 카드는 1280px에서 한 줄에 들게 줄인다. (#53)
 - 스킬 탭을 고정 열 표(이름·토큰·읽는 에이전트·상태·공유)로 바꾼다. 필터 칩에 개수를 보이고, 플러그인·개별 스킬·Codex 플러그인 스킬을 묶음 행으로 나눈다. 상태는 세그먼트를 눌러 바로 정하고, 공유는 토글로 바꾼다. Codex 전역 스킬 행에는 점선 표시를 둔다. 탭 순서는 개요·스킬·지침·그룹이고, 그룹이 없는 폴더는 사이드바 이름 옆을 비운다. (#52, #47)
 - 사이드바를 232px 전체 높이로 바꾸고, 항목 오른쪽에 적용 그룹명과 「전체」 옆에 프로젝트 수를 보이며, 하단에 세션 시작 시 읽는 양 카드를 둔다. 본문 위에는 프로젝트·적용 그룹 경로와 탭, 요청 복사·설치·언어·테마 막대를 둔다. 머리글의 토큰 표는 없앤다. (#56)
@@ -11,6 +12,7 @@
 - 글자 크기를 다섯 단계로 줄이고, 2차 버튼과 다크 테두리, 행 구분선 색을 정리한다. (#50)
 - 탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문을 바로 그린다. 스킬 공유 설정은 스킬 탭에서 열린다. (#49)
 
+- The Groups tab is a two-column card grid (one column under 900px). Each card has the name, a status pill (applied, definition changed, just saved, ...) and Edit instructions / Apply (Clear) / an "N worktrees" menu; only the applied card gets the accent border. An applied card carries a one-line disk status (per-agent member counts and instructions, Apply again, copy check request / Codex command), and member rows pick Always / By name, compare sources or remove. The header button and the dashed last card open the save form on the Skills tab. (#54)
 - The Instructions tab is a fixed-column table (file, read by, state, size, modified) with Global / Project / Subagents group rows, filter chips with counts and a reading-order strip. Pulled-in documents are indented, and more than three related documents fold into one row. Missing files show a Missing row with a how-to hint, and the copy-request button lives only in the top bar. The Skills table agent column, the top bar and the sidebar summary card now fit one line at 1280px. (#53)
 - Sidebar is 232px full height with the applied group name on each item and the project count beside All, plus a session-start summary card at the bottom. A top bar above the body holds the project / applied-group breadcrumb, tabs, copy-request, install, language and theme controls. The header token table is removed. (#56)
 - Shorter tab names (Skills, Instructions, Groups) and switch chips (Always, By name, Off); shorter copy-request, save-group and headline labels. (#51)

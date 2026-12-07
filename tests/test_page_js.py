@@ -19,9 +19,10 @@ class El {
   find(pred, out = []){ for(const c of this.children){ if(pred(c)) out.push(c); c.find(pred, out); } return out; }
   querySelectorAll(tag){ return this.find(c => c.tag === tag); }
 }
-const document = { createElement: tag => new El(tag), createTextNode: s => { const e = new El('#text'); e._text = s; return e; } };
+const document = { createElement: tag => new El(tag), createTextNode: s => { const e = new El('#text'); e._text = s; return e; },
+  addEventListener: (type, fn) => { (globalThis.__listeners ||= {})[type] = fn; } };
 const assert = require('assert');
-const alert = () => {}, confirm = () => true, fetch = async () => ({json: async () => ({})});
+const alert = () => {}, confirm = () => globalThis.__confirm !== false, fetch = async () => ({json: async () => ({})});
 async function rerender(){}
 __T__
 let lang = 'en'; function t(){ return T[lang]; }
@@ -492,8 +493,11 @@ def check_group_follow_up(js):
     head = WT_HARNESS.split("__T__")[0]
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
     setup = js[js.index("function openSkillSetup"):js.index("function renderSetupSave")]
-    outcome = js[js.index("function renderGroupOutcome"):js.index("async function tick()")]
-    script = head + table + setup + outcome + """
+    outcome = js[js.index("function renderGroupOutcome"):js.index("function overviewGroupState")]
+    agent = js[js.index("function agentDot"):js.index("// 세그먼트 컨트롤")]
+    script = head + table + setup + outcome + agent + """
+const shortAgent = a => a.replace(' CLI','');
+const assignSet = () => {};
 El.prototype.append = function(...children){ children.forEach(c => this.appendChild(c)); };
 El.prototype.prepend = function(child){ this.children.unshift(child); };
 Object.defineProperty(El.prototype, 'childElementCount', {get(){ return this.children.length; }});
@@ -501,7 +505,7 @@ const t = () => T.en;
 const TABS = ['Skills'];
 let selectedProject = '/registered project', currentProjectDir = selectedProject;
 let tab, copied, setupTarget;
-const setupSharingOpen = new Set(), groupOutcomeOpen = new Set();
+const setupSharingOpen = new Set();
 const selectTab = value => { tab = value; };
 const requestAnimationFrame = () => {};
 const renderInstructionSync = () => {};
@@ -515,6 +519,7 @@ const group = {name: 'Write', status: {definition: 'current', last_apply: 'compl
 const box = new El('div');
 renderGroupOutcome(box, group, currentProjectDir);
 assert.strictEqual(box.find(e => e.textContent === T.en.disk_verify_copy).length, 0);
+assert(box.find(e => e.className === 'gc-disk').length === 1 && box.find(e => e.textContent === T.en.group_reapply).length === 1);
 const link = box.find(e => e.tag === 'button' && e.textContent === T.en.group_share_claude)[0];
 selectedProject = '/another';
 link.onclick();
@@ -558,6 +563,152 @@ assert(!conflictResult.find(e => e.tag === 'button' && e.textContent === T.en.di
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def check_groups_cards(js):
+    """그룹 탭 카드 격자(#54): 격자·적용 카드 테두리·상태 알약·단추 구성·워크트리 메뉴·구성원 행·디스크 줄·점선 저장 카드."""
+    head = WT_HARNESS.split("__T__")[0]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    fns = (js[js.index("function setupActionButton"):js.index("function panelSub")]
+           + js[js.index("function renderGroupOutcome"):js.index("function overviewGroupState")]
+           + js[js.index("function agentDot"):js.index("function shareSwitch")]
+           + js[js.index("let saveFormRequest"):js.index("function drawPanel")])
+    script = head + table + fns + r"""
+El.prototype.append = function(...children){ children.forEach(c => this.appendChild(c)); };
+Object.defineProperty(El.prototype, 'firstChild', {get(){ return this.children[0]; }});
+El.prototype.contains = function(n){ return n === this || this.find(c => c === n).length > 0; };
+El.prototype.focus = function(){ focused = this; };
+El.prototype.querySelector = function(sel){ return this.find(c => c.tag === sel)[0] || null; };
+let focused, lang = 'en';
+const t = () => T[lang];
+const shortAgent = a => a.replace(' CLI','');
+let selectedProject = '/p', currentProjectDir = '/p', savedSetup = null, tab = '', calls = [], editor = null;
+const selectTab = v => { tab = v; };
+const editGroup = (...a) => calls.push(['edit', ...a]);
+const assignSet = (...a) => calls.push(['assign', ...a.slice(0, 1), a[2]]);
+const appendInstructionEditor = (c, name) => { editor = name; };
+const setupSharingOpen = new Set();
+const openSkillSetup = (...a) => calls.push(['setup', a[2]]);
+const listeners = globalThis.__listeners;
+globalThis.prompt = () => null;
+const members = [{name: 'plug@x', kind: 'plugin', on: true},
+  {name: 'outline', kind: 'skill', on: true, mode: 'always', source: '/a/outline'},
+  {name: 'draft', kind: 'skill', on: false, mode: 'manual', source: '/b/draft'}];
+const mkP = groups => ({title: 'Groups', project_dir: '/p', groups, all_plugins: ['plug@x', 'other@y'], all_skills: ['outline', 'draft', 'extra'],
+  skill_choices: {outline: [{source: '/a/outline', label: '~/a'}, {source: '/c/outline', label: '~/c'}]}});
+const mkD = (save = true) => ({panels: save ? [{files: [], sync_project: '/p'}] : []});
+const sp = {worktrees: {can_apply: true, task_group: 'dev', rows: [{available: true}, {available: true}, {available: false}]}};
+const cur = {name: 'dev', assigned: true, instructions: 'x', members, status: {definition: 'current', last_apply: 'completed', instructions: 'applied'},
+  disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true}, Codex: {found: 2, expected: 3, missing: ['draft'], instructions: false}},
+  setup_actions: {outline: {kind: 'compare', source: '/a/outline', alternatives: ['/c/outline']}}, codex_command: 'codex -c x',
+  still_visible: {Codex: ['a', 'b', 'c', 'd', 'e', 'f', 'g']}};
+const stale = {name: 'video', assigned: false, members: [], status: null};
+const saved = {name: 'misc', assigned: false, members: [], status: null};
+savedSetup = {project: '/p', group: 'misc'};
+const draw = (groups, d = mkD()) => { const c = new El('div'); renderGroupsTab(c, mkP(groups), d, sp); return c; };
+const texts = (c, tag) => c.find(e => e.tag === tag).map(e => e.textContent);
+const cards = c => c.find(e => e.tag === 'section');
+const named = (c, n) => cards(c).find(x => x.ariaLabel === n);
+const byText = (c, s) => c.find(e => e.tag === 'button' && e.textContent === s)[0];
+const btnTexts = card => card.find(e => e.className === 'gc-btns')[0].find(e => e.tag === 'button' && e.className.startsWith('gc-b')).map(b => b.textContent);
+
+let c = draw([cur, stale, saved]);
+// 머리 줄·안내·격자·점선 카드
+assert.strictEqual(texts(c, 'h1')[0], T.en.title_groups);
+assert(byText(c, T.en.group_snapshot) && byText(c, T.en.new_group).className.includes(' p'));
+assert.strictEqual(c.find(e => e.className === 'gc-lead')[0].textContent, T.en.groups_guide);
+assert.strictEqual(c.find(e => e.className === 'gc-grid').length, 1);
+assert.strictEqual(cards(c).length, 3);
+assert.strictEqual(c.find(e => e.className === 'gc-new').length, 1);
+// 적용 중인 카드만 링 + 알약
+assert.deepStrictEqual(cards(c).map(x => x.ariaLabel + '|' + x.className), ['misc|gc', 'dev|gc cur', 'video|gc']);   // 방금 저장한 그룹이 맨 앞
+const pill = card => card.find(e => e.className.startsWith('gc-pill'))[0];
+assert.strictEqual(pill(named(c, 'dev')).textContent, T.en.group_applied_here);
+assert.strictEqual(pill(named(c, 'misc')).textContent, T.en.setup_saved);
+assert.strictEqual(pill(named(c, 'video')), undefined);
+// 단추 구성: 적용 중 = 지침 편집·적용 해제·워크트리, 아니면 적용(1차)
+assert.deepStrictEqual(btnTexts(named(c, 'dev')), [T.en.group_edit_instructions, T.en.set_clear, T.en.group_worktrees_btn(2)]);
+assert.deepStrictEqual(btnTexts(named(c, 'video')), [T.en.group_edit_instructions, T.en.set_apply, T.en.group_worktrees_btn(2)]);
+assert(byText(named(c, 'video'), T.en.set_apply).className.includes(' p'));
+// 상태 알약 변형
+for(const [status, key] of [[{definition: 'stale', instructions: 'applied'}, 'group_pill_stale'], [{definition: 'unknown'}, 'group_definition_unknown'],
+    [{definition: 'current', instructions: 'pending'}, 'group_instructions_pending'], [{definition: 'stale', instructions: 'conflict'}, 'group_instructions_conflict']]){
+  const card = cards(draw([{...cur, status}]))[0];
+  assert.strictEqual(pill(card).textContent, T.en[key], key);
+}
+// 워크트리 메뉴: 처음엔 닫힘, 열면 항목 둘, 바깥 클릭·Escape로 닫힘, 항목은 repo 범위 handler 호출
+const card0 = named(c, 'dev');
+const trigger = byText(card0, T.en.group_worktrees_btn(2));
+const menu = card0.find(e => e.className === 'gc-menu')[0];
+assert.strictEqual(menu.hidden, true);
+trigger.onclick(); assert.strictEqual(menu.hidden, false); assert.strictEqual(trigger.ariaExpanded, 'true');
+assert.deepStrictEqual(menu.children.map(b => b.textContent), [T.en.group_repo_apply(2), T.en.group_repo_clear(2)]);
+listeners.click({target: menu.children[0]}); assert.strictEqual(menu.hidden, false);
+listeners.click({target: new El('div')}); assert.strictEqual(menu.hidden, true);
+trigger.onclick(); listeners.keydown({key: 'Escape'}); assert.strictEqual(menu.hidden, true); assert.strictEqual(focused, trigger);
+trigger.onclick(); menu.children[0].onclick();
+assert.deepStrictEqual(calls.pop(), ['assign', 'dev', 'repo']); assert.strictEqual(menu.hidden, true);
+trigger.onclick(); menu.children[1].onclick();
+assert.deepStrictEqual(calls.pop(), ['assign', '', 'repo']);
+globalThis.__confirm = false; trigger.onclick(); menu.children[0].onclick(); assert.strictEqual(calls.length, 0); globalThis.__confirm = true;
+// 다른 그룹은 해제 항목이 꺼진다
+const other = named(c, 'video').find(e => e.className === 'gc-menu')[0];
+assert.strictEqual(other.children[1].disabled, true);
+// 갱신으로 다시 그려도 열린 메뉴는 열린 채
+trigger.onclick();
+assert.strictEqual(cards(draw([cur]))[0].find(e => e.className === 'gc-menu')[0].hidden, false);
+listeners.click({target: new El('div')});
+// 적용 해제 / 적용 / 편집
+byText(card0, T.en.set_clear).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', '', undefined]);
+byText(named(c, 'video'), T.en.set_apply).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', 'video', undefined]);
+byText(card0, T.en.group_edit_instructions).onclick(); assert.strictEqual(editor, 'dev');
+// 구성원 행: 점 + 이름 + 종류 칩, 스킬만 분절 컨트롤, 플러그인은 '항상' 글자
+const rows = card0.find(e => e.className === 'gc-m');
+assert.strictEqual(rows.length, 3);
+const segs = r => r.find(e => e.className === 'skt-seg').length;
+assert.deepStrictEqual(rows.map(segs), [0, 1, 1]);
+assert.deepStrictEqual(rows[0].find(e => e.className === 'gc-k').map(e => e.textContent), [T.en.kind_plugin]);
+assert(rows[0].find(e => e.className === 'gc-src')[0].textContent === T.en.on);
+const seg = rows[2].find(e => e.className === 'skt-seg')[0];
+assert.deepStrictEqual(seg.children.map(b => b.textContent), [T.en.on, T.en.manual]);
+assert.strictEqual(seg.children[1].ariaPressed, 'true');
+seg.children[0].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'always', 'dev', 'draft', 'skill']);
+rows[2].find(e => e.className === 'gc-x')[0].onclick(); assert.deepStrictEqual(calls.pop(), ['edit', 'remove', 'dev', 'draft', 'skill']);
+// 출처가 둘이면 출처 이름과 「비교」
+const cmp = rows[1].find(e => e.tag === 'button' && e.textContent === T.en.group_compare_short)[0];
+assert(cmp && rows[1].find(e => e.className === 'gc-src')[0].textContent === '~/a');
+cmp.onclick(); assert.deepStrictEqual(calls.pop(), ['setup', 'outline']);
+assert.strictEqual(rows[2].find(e => e.textContent === T.en.group_compare_short).length, 0);
+// 추가 select와 비어 있는 그룹 안내, 계속 읽는 스킬 줄
+const add = card0.find(e => e.tag === 'select')[0];
+assert.strictEqual(add.children[0].textContent, T.en.add_member_ph);
+assert(!add.textContent.includes('plug@x') && add.textContent.includes('other@y'));
+assert(card0.textContent.includes(T.en.group_still_visible) && card0.textContent.includes(T.en.group_more(2)));
+assert(named(c, 'video').textContent.includes(T.en.group_empty_note));
+// 디스크 줄: 에이전트별 x/y, 누락, 다시 적용·Codex 명령 복사, 확인 요청문은 일치할 때만
+const disk = card0.find(e => e.className === 'gc-disk')[0];
+assert(disk.textContent.includes('Claude Code 3/3') && disk.textContent.includes('Codex 2/3') && disk.textContent.includes('draft'));
+assert(byText(disk, T.en.group_reapply) && byText(disk, T.en.group_codex_copy) && !byText(disk, T.en.disk_verify_copy));
+assert.strictEqual(named(c, 'video').find(e => e.className === 'gc-disk').length, 0);
+const okCard = cards(draw([{...cur, disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true}}, codex_command: ''}]))[0];
+assert(byText(okCard, T.en.disk_verify_copy) && !byText(okCard, T.en.group_codex_copy));
+// 저장 단추 둘은 같은 동작: 스킬 탭으로 보내고 폼을 열도록 요청한다
+for(const b of [byText(c, T.en.group_snapshot), byText(c.find(e => e.className === 'gc-new')[0], T.en.group_save_now)]){
+  saveFormRequest = ''; tab = ''; b.onclick();
+  assert.strictEqual(saveFormRequest, '/p'); assert.strictEqual(tab, 'Skills (who can see them)');
+}
+// 저장 폼이 없는 폴더에서는 단추와 점선 카드가 없다. 그룹이 없으면 빈 상태 문구
+const nosave = draw([], mkD(false));
+assert(!byText(nosave, T.en.group_snapshot) && nosave.find(e => e.className === 'gc-new').length === 0);
+assert.strictEqual(nosave.find(e => e.className === 'empty').length, 1);
+// ko에서도 키 누락 없이 그려진다
+lang = 'ko'; c = draw([cur, stale, saved]);
+assert(c.textContent.includes(T.ko.groups_guide) && byText(c, T.ko.group_save_now));
+assert.strictEqual(pill(named(c, 'dev')).textContent, '이 프로젝트에 적용 중');
+assert(byText(c, '지금 스위치를 그룹으로 저장') && byText(c, '워크트리 2곳에 ▾'));
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"그룹 카드 검사 실패:\n{result.stderr}"
 
 
 def check_overview(js):
@@ -700,6 +851,7 @@ def main():
     check_post_json(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
+    check_groups_cards(max(blocks, key=len))
     check_overview(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
     check_type_scale()
