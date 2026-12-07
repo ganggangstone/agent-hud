@@ -281,8 +281,12 @@ let c = draw();
 assert.strictEqual(c.className, 'skills-tab');
 const table = c.find(e => e.tag === 'table')[0];
 assert.strictEqual(table.find(e => e.tag === 'th').length, 5);
-assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent),
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent.split('?')[0]),
   ['Plugins · 1', 'Standalone skills · 4', 'Codex plugin skills · 1 — cannot be changed here']);
+// ? 말풍선: 공유 열 머리와 Codex 전역 묶음 행에 있다
+const bubbles = c.find(e => e.className === 'tipb').map(e => e.textContent);
+assert.deepStrictEqual(bubbles, [T.en.share_col_tip, T.en.fixed_codex_tip]);
+assert.ok(table.find(e => e.tag === 'th').map(e => e.textContent)[4].startsWith(T.en.share_col));
 // 칩 개수: 전체 6, 항상 1(on-one), 이름 칠 때만 3(ps 수동 전용·man-one·name-one), 제외 1, Codex 1
 assert.deepStrictEqual(c.find(e => e.className === 'skt-chip' || e.className === 'skt-chip is-on').map(e => e.children[0].textContent), ['6', '1', '3', '1', '1']);
 // 플러그인 행: 켬/끔 두 칸, 끔을 누르면 플러그인이 꺼진다
@@ -316,7 +320,7 @@ assert.strictEqual(cx.find(e => e.className === 'skt-seg').length, 0);
 skillFilter = 'off'; c = draw();
 assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), ['Standalone skills · 1']);
 skillFilter = 'codex'; c = draw();
-assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), [T.en.grp_codex(1)]);
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent.split('?')[0]), [T.en.grp_codex(1)]);
 skillFilter = 'all';
 // 스킬이 없으면 표 대신 빈 상태
 c = draw([]); assert.strictEqual(c.find(e => e.tag === 'table').length, 0);

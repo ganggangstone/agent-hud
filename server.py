@@ -3381,7 +3381,7 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .ctl{margin-left:auto;display:flex;gap:8px;align-items:center;flex:none}
 .top .seg,#installBtn,.top .btn{height:30px}
 .top .btn{border-radius:6px;padding:0 11px}
-#tabs{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;height:30px;flex:none}
+#tabs{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;height:38px;flex:none}
 @media (min-width:1101px){.top{flex-wrap:nowrap;gap:12px 10px}}
 @media (max-width:1100px){.top{flex-wrap:wrap}.ctl{flex-wrap:wrap}.crumb{white-space:normal}}
 #updateBanner,#oldServiceBanner{margin:12px 24px 0}
@@ -3395,10 +3395,11 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .lang-opt:hover{color:var(--text)}
 .lang-opt.active{background:var(--accent);color:var(--bg)}
 .quiet-toggle .lang-opt.active{background:var(--off-tint);color:var(--text)}
-.tab-opt{display:flex;align-items:center;padding:0 14px;cursor:pointer;color:var(--dim);font-size:13px;font-weight:600;transition:background .12s,color .12s}
+.tab-opt{display:flex;align-items:center;padding:0 20px;cursor:pointer;color:#3b3d35;font-size:15px;font-weight:600;transition:background .12s,color .12s}
 .tab-opt:not(:last-child){border-right:1px solid var(--border)}
 .tab-opt:hover{color:var(--text)}
 .tab-opt.active{background:var(--accent);color:var(--bg)}
+:root[data-theme="dark"] .tab-opt:not(.active){color:#d2d5c7}
 .setup-tools,.wt-panel{border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12px}
 .wt-panel summary,.setup-tools summary{cursor:pointer;font-weight:600}
 .panel-sub{color:var(--dim);font-weight:400}
@@ -3419,7 +3420,18 @@ h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.1
 .lk-opt{display:inline-flex;gap:5px;align-items:center;color:var(--text);cursor:pointer}
 .lk-opt input{accent-color:var(--accent);margin:0;cursor:pointer}
 .skt-wrap{overflow-x:auto}
-table.skt{width:100%;border-collapse:collapse;min-width:900px}
+@media (min-width:1200px){.skt-wrap{overflow:visible}}
+table.skt{width:100%;border-collapse:collapse;min-width:880px}
+table.skt:not(.ins) th:nth-child(1){width:26%}
+table.skt:not(.ins) th:nth-child(5){width:150px;text-align:right}
+table.skt:not(.ins) td:nth-child(5){text-align:right}
+.tipq{position:relative;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:5px;border:1px solid var(--dim);border-radius:50%;font-size:11px;font-weight:600;line-height:1;color:var(--dim);cursor:help;vertical-align:middle;text-transform:none;letter-spacing:0;white-space:normal;outline:0}
+.tipq:focus-visible{border-color:var(--accent);color:var(--accent)}
+.tipb{display:none;position:absolute;top:calc(100% + 8px);left:-12px;z-index:30;width:300px;box-sizing:border-box;background:#23251d;color:#f4f5ee;font-size:12px;font-weight:400;line-height:1.5;border-radius:8px;padding:9px 11px;box-shadow:0 6px 18px rgba(0,0,0,.25);text-align:left;word-break:keep-all;overflow-wrap:break-word;cursor:default}
+.tipb::before{content:"";position:absolute;top:-4px;left:15px;width:8px;height:8px;background:#23251d;transform:rotate(45deg)}
+.tipq:hover .tipb,.tipq:focus-within .tipb{display:block}
+.tipq.r .tipb{left:auto;right:-12px}
+.tipq.r .tipb::before{left:auto;right:15px}
 .skt th{font-size:11px;font-weight:600;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
 .skt th:nth-child(1){width:30%}.skt th:nth-child(2){width:8%}.skt th:nth-child(4){width:150px}.skt th:nth-child(5){width:60px}
 .skt td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -3434,12 +3446,11 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .skt-name{font-weight:600;color:var(--text);overflow-wrap:anywhere}
 .skt-name.skt-child{font-weight:500}
 .skt-gtag{font-size:11px;color:var(--accent);font-weight:600;margin-left:6px}
-.skt-sub{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.skt-sub{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px}
 .skt-desc{display:flex;gap:4px}
 .skt-desc>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .skt-more{color:var(--accent);flex:none}
-.skt-ag{display:flex;gap:4px 6px;flex-wrap:wrap}
-@media (min-width:1101px){.skt-ag{flex-wrap:nowrap}}
+.skt-ag{display:flex;gap:8px;flex-wrap:nowrap}
 .skt-a{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text);white-space:nowrap}
 .skt-a i{width:6px;height:6px;border-radius:50%;background:var(--on);display:inline-block}
 .skt-a.no{color:var(--dim);opacity:.6}
@@ -3459,9 +3470,10 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .skt-sw.is-on::after{left:14px}
 .skt-fixed{font-size:11px;color:var(--dim);border:1px dashed var(--dim);border-radius:6px;padding:4px 9px;white-space:nowrap;background:transparent;font-family:inherit;cursor:pointer}
 .skills-head h1 .ins-sub{font-size:13px;color:var(--dim);font-weight:400;margin-left:8px;letter-spacing:0}
-.ins-tip{margin:0 0 16px;border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:var(--bg);display:flex;gap:12px;align-items:center;font-size:12px;color:var(--dim)}
-.ins-tip b{color:var(--text);font-weight:600;white-space:nowrap}
-.ins-tip .ins-warn{margin-left:auto;color:var(--bad);white-space:nowrap}
+.ins-tip{margin:0 0 16px;border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:var(--bg);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;line-height:1.6;font-size:12px;color:var(--dim)}
+.ins-tip b{flex:none;color:var(--text);font-weight:600;white-space:nowrap}
+.ins-tip .ins-body{flex:1 1 420px;min-width:0;text-align:left;word-break:keep-all;overflow-wrap:break-word}
+.ins-tip .ins-warn{flex:none;margin-left:auto;color:var(--bad);white-space:nowrap}
 .skt.ins th:nth-child(1){width:44%}.skt.ins th:nth-child(2){width:auto}.skt.ins th:nth-child(3){width:180px}.skt.ins th:nth-child(4){width:80px}.skt.ins th:nth-child(5){width:120px}.skt.ins th:nth-child(6){width:44px}
 .ins .ins-r{text-align:right}
 .ins tr.ins-box td{padding:0;border-bottom:0}
@@ -3732,7 +3744,7 @@ const T = {
     group_more: n => `+${n} more`,
 
     fixed_codex: 'Codex global',
-    fixed_codex_tip: 'Global skill. Use the group launch command.',
+    fixed_codex_tip: 'This skill comes from Codex settings, so it cannot be turned off per project. To turn it off, run Codex from the Group with "Copy Codex launch command".',
     fixed_codex_label: 'Codex global · turn off in a Group',
     fixed_codex_sub: n => `Codex plugin ${n} · set by Codex global settings`,
     chip_all: 'All', col_name: 'Name', col_tokens: 'Tokens', col_agents: 'Read by', col_state: 'State',
@@ -3812,6 +3824,8 @@ const T = {
   link_dirs_tip: 'Checked folders get links. Unchecking keeps existing links.',
 
   share_short: 'Share',
+  share_col: 'Also for other agents',
+  share_col_tip: 'When on, other agents such as Codex and Cursor also read this skill. HUD makes a link in the .agents/skills of this folder (and .claude/skills if you chose it).',
 
   share_done: 'Shared',
 
@@ -3965,7 +3979,7 @@ const T = {
     group_more: n => `외 ${n}개`,
 
     fixed_codex: 'Codex 전역',
-    fixed_codex_tip: '전역 스킬. 그룹 실행 명령을 사용하세요.',
+    fixed_codex_tip: 'Codex 설정에 들어 있는 스킬이라 프로젝트별로 끌 수 없습니다. 끄려면 그룹의 「Codex 실행 명령 복사」로 실행하세요.',
     fixed_codex_label: 'Codex 전역 · 그룹에서 끄기',
     fixed_codex_sub: n => `Codex 플러그인 ${n} · Codex 전역 설정이 정함`,
     chip_all: '전체', col_name: '이름', col_tokens: '토큰', col_agents: '읽는 에이전트', col_state: '상태',
@@ -4045,6 +4059,8 @@ const T = {
   link_dirs_tip: '선택한 폴더에 링크를 만듭니다. 선택을 풀어도 기존 링크는 남습니다.',
 
   share_short: '공유',
+  share_col: '다른 에이전트도 쓰기',
+  share_col_tip: '켜면 이 스킬을 Codex·Cursor 같은 다른 에이전트도 읽습니다. 이 폴더의 .agents/skills(고른 경우 .claude/skills 도)에 링크를 만들어 줍니다.',
 
   share_done: '공유됨',
 
@@ -5399,6 +5415,13 @@ function shareSwitch(on, title, label, pick){
   b.onclick = e => { e.stopPropagation(); pick(b); };
   return b;
 }
+// CSS만으로 열리는 ? 말풍선. 마우스를 올리거나 키보드로 포커스하면 보인다.
+function tipMark(text, right){
+  const q = document.createElement('span'); q.className = 'tipq' + (right ? ' r' : ''); q.tabIndex = 0;
+  q.appendChild(document.createTextNode('?'));
+  const b = document.createElement('span'); b.className = 'tipb'; b.role = 'tooltip'; b.textContent = text;
+  q.appendChild(b); return q;
+}
 function sktRow(tbody, cls){
   const tr = document.createElement('tr'); if(cls) tr.className = cls;
   tbody.appendChild(tr); return tr;
@@ -5635,14 +5658,15 @@ function renderSkillsTab(c, p, d){
   const box = document.createElement('div'); box.className = 'skt-wrap';
   const table = document.createElement('table'); table.className = 'skt';
   const thead = document.createElement('thead'); const htr = document.createElement('tr');
-  for(const [i, text] of [t().col_name, t().col_tokens, t().col_agents, t().col_state, t().share_short].entries()){
+  for(const [i, text] of [t().col_name, t().col_tokens, t().col_agents, t().col_state, t().share_col].entries()){
     const th = document.createElement('th'); th.scope = 'col'; th.textContent = text;
+    if(i === 4) th.appendChild(tipMark(t().share_col_tip, true));
     if(i === 1) th.className = 'skt-tok';
     htr.appendChild(th);
   }
   thead.appendChild(htr); table.appendChild(thead);
   const tbody = document.createElement('tbody');
-  const group = text => { const tr = sktRow(tbody, 'skt-grp'); const td = sktCell(tr, ''); td.colSpan = 5; td.textContent = text; };
+  const group = (text, tip) => { const tr = sktRow(tbody, 'skt-grp'); const td = sktCell(tr, ''); td.colSpan = 5; td.textContent = text; if(tip) td.appendChild(tipMark(tip, false)); };
   const plugins = rows.filter(r => r.enabled !== null && (skillFilter === 'all' || (r.skills||[]).some(s => keep(r, s))));
   const loose = rows.find(r => r.enabled === null);
   const looseShown = loose ? (loose.skills||[]).filter(s => !s.fixed && keep(loose, s)) : [];
@@ -5656,7 +5680,7 @@ function renderSkillsTab(c, p, d){
     for(const s of looseShown) skillRowTable(tbody, p, loose, s, false);
   }
   if(fixedShown.length){
-    group(t().grp_codex(fixedShown.length));
+    group(t().grp_codex(fixedShown.length), t().fixed_codex_tip);
     for(const s of fixedShown) skillRowTable(tbody, p, loose, s, false);
   }
   table.appendChild(tbody); box.appendChild(table); c.appendChild(box);
@@ -5949,7 +5973,8 @@ function renderInstructionsTab(c, p){
 
   const tip = document.createElement('div'); tip.className = 'ins-tip';
   const label = document.createElement('b'); label.textContent = t().ins_order_label;
-  tip.append(label, document.createTextNode(t().ins_order));
+  const body = document.createElement('span'); body.className = 'ins-body'; body.textContent = t().ins_order;
+  tip.append(label, body);
   if(p.truncated){
     const w = document.createElement('span'); w.className = 'ins-warn'; w.textContent = '⚠ ' + t().scan_truncated;
     tip.appendChild(w);
