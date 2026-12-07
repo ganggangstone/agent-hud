@@ -3576,7 +3576,11 @@ span.clickable:hover{color:var(--accent)}
 #installPop.open{display:block}
 .ov-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 12px;margin-bottom:16px}
 .ov-head h2{font-size:20px;font-weight:700;color:var(--text);margin:0;letter-spacing:-.02em;text-transform:none;overflow-wrap:anywhere}
-.ov-path{font-size:12px;color:var(--dim);font-family:ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}
+.ov-page{grid-column:1/-1}
+.ov-head>div:first-child{min-width:0;flex:1}
+.ov-pr{display:flex;align-items:center;gap:8px;min-width:0}
+.ov-path{font-size:12px;color:var(--dim);font-family:ui-monospace,"SF Mono",Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ov-br{flex:none;font-size:11px;color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:1px 8px;white-space:nowrap}
 .ov-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .ov-st{border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .ov-l{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
@@ -3683,7 +3687,7 @@ const T = {
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
     title_activity: 'Overview', overview_no_group: 'None applied',
     ov_agents: 'Agents in this folder', ov_todo: 'To tidy in this folder', ov_count: n => `${n} item${n === 1 ? '' : 's'}`,
-    ov_apply: (n, g) => `Apply “${g}” to ${n} worktree${n === 1 ? '' : 's'}`, ov_branch: 'branch',
+    ov_apply: (n, g) => `Apply “${g}” to ${n} worktree${n === 1 ? '' : 's'}`, ov_branch: 'branch', ov_more: n => `+${n} more`,
     ov_t_group: 'Applied group', ov_t_load: 'Read at session start', ov_t_skills: 'Always-on skills', ov_t_ins: 'Instruction files',
     ov_grp_sub: (p, s) => `Plugins ${p} · Skills ${s}`, ov_grp_link: 'View groups',
     ov_load_sub: cx => 'Claude Code basis' + (cx === null ? '' : ` · Codex about ${cx.toLocaleString()}`),
@@ -3916,7 +3920,7 @@ const T = {
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
     title_activity: '개요', overview_no_group: '적용 없음',
     ov_agents: '지금 이 폴더의 에이전트', ov_todo: '이 폴더에서 정리할 것', ov_count: n => `${n}건`,
-    ov_apply: (n, g) => `워크트리 ${n}곳에 「${g}」 적용`, ov_branch: '브랜치',
+    ov_apply: (n, g) => `워크트리 ${n}곳에 「${g}」 적용`, ov_branch: '브랜치', ov_more: n => `외 ${n}개`,
     ov_t_group: '적용 그룹', ov_t_load: '세션 시작 때 읽는 양', ov_t_skills: '항상 켜진 스킬', ov_t_ins: '지침 파일',
     ov_grp_sub: (p, s) => `플러그인 ${p} · 스킬 ${s}`, ov_grp_link: '그룹 보기',
     ov_load_sub: cx => 'Claude Code 기준' + (cx === null ? '' : ` · Codex 약 ${cx.toLocaleString()}`),
@@ -5127,6 +5131,15 @@ function overviewGroupState(groups){
 // ---- 개요 탭 (#55): 숫자 타일 + 에이전트 활동 + 정리할 것 ----
 // 이미 받은 패널(스킬·지침·그룹·헤드라인)로만 만든다. 새로 모으는 데이터는 없다.
 let ovEventsOpen = false;
+// 이름만 보인다. 같은 이름이 둘 이상이면 상위 폴더/이름. 전체 경로는 title에 둔다.
+function missingFiles(paths){
+  const base = x => x.split('/').pop();
+  return paths.map(path => {
+    const parts = path.split('/');
+    const dup = paths.filter(x => base(x) === base(path)).length > 1;
+    return {path, label: dup ? parts.slice(-2).join('/') : base(path)};
+  });
+}
 function overviewModel(d, p, groups, sp){
   const project = p.project_dir;
   const skills = d.panels.find(x => x.title === 'Skills (who can see them)' && x.project_dir === project);
@@ -5151,8 +5164,7 @@ function overviewModel(d, p, groups, sp){
     skills: skills ? sk : null,
     ins: instr ? {have: files.filter(f => f.exists).length,
       related: files.reduce((n, f) => n + (f.related || []).length, 0),
-      missing: files.filter(f => !f.exists).map(f => f.path.startsWith(project + '/') ? f.path.slice(project.length + 1)
-        : f.path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~'))} : null,
+      missing: missingFiles(files.filter(f => !f.exists).map(f => f.path))} : null,
     links: skills ? (skills.link_dirs || []).map(l => ({dir: l.dir, on: l.on})) : null,
   };
 }
@@ -5160,7 +5172,7 @@ function overviewTodos(m, project, go){
   const out = [];
   if(m.ins){
     const n = m.ins.missing.length;
-    out.push({bad: n > 0, text: n ? t().ov_todo_ins(n) : t().ov_todo_ins_ok, dim: n ? m.ins.missing.slice(0, 3).join(', ') : '',
+    out.push({bad: n > 0, text: n ? t().ov_todo_ins(n) : t().ov_todo_ins_ok, dim: m.ins.missing.slice(0, 3), more: n - 3,
       btn: n ? [t().ov_howto, () => go('Instructions & agents (read-only)', () => { insFilter = 'none'; })] : null});
   }
   if(m.skills){
@@ -5190,11 +5202,16 @@ function renderOverview(container, activity, groups, m){
     a.onclick = e => { e?.preventDefault?.(); go(tab, before); };
     return a;
   };
+  container.className = 'ov-page';
   const head = gcEl('div', 'ov-head');
   const title = gcEl('div', '');
   const h2 = gcEl('h2', '', baseName(project)); h2.title = project;
   const home = project.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~');
-  title.append(h2, gcEl('div', 'ov-path', home + (m.branch ? ' · ' + t().ov_branch + ' ' + m.branch : '')));
+  const pathRow = gcEl('div', 'ov-pr');
+  const pathEl = gcEl('span', 'ov-path', home); pathEl.title = project;
+  pathRow.appendChild(pathEl);
+  if(m.branch) pathRow.appendChild(gcEl('span', 'ov-br', t().ov_branch + ' ' + m.branch));
+  title.append(h2, pathRow);
   head.appendChild(title);
   if(m.group?.found && m.repoCount){
     const label = t().ov_apply(m.repoCount, m.group.name);
@@ -5252,7 +5269,15 @@ function renderOverview(container, activity, groups, m){
   for(const todo of todos){
     const row = gcEl('div', 'ov-todo' + (todo.bad ? '' : ' ok'));
     const text = gcEl('span', 't', todo.text);
-    if(todo.dim) text.append(document.createTextNode(' '), gcEl('span', 'ov-dim', todo.dim));
+    if(todo.dim?.length){
+      const dim = gcEl('span', 'ov-dim');
+      todo.dim.forEach((f, i) => {
+        if(i) dim.appendChild(document.createTextNode(', '));
+        const name = gcEl('span', '', f.label); name.title = f.path; dim.appendChild(name);
+      });
+      if(todo.more > 0) dim.appendChild(document.createTextNode(' ' + t().ov_more(todo.more)));
+      text.append(document.createTextNode(' '), dim);
+    }
     row.append(gcEl('i', 'ov-i' + (todo.bad ? '' : ' ok')), text);
     if(todo.btn){
       const b = gcEl('button', 'gc-b b', todo.btn[0]); b.type = 'button';
@@ -5844,7 +5869,8 @@ function renderGroupsTab(c, p, d, sp){
   if(!p.groups.length) c.appendChild(Object.assign(gcEl('div', 'empty'), {innerHTML: `<span>🗂</span><span>${t().no_groups}</span>`}));
   const grid = gcEl('div', 'gc-grid');
   const newGroup = savedSetup?.project === p.project_dir ? savedSetup.group : null;
-  const ordered = [...p.groups].sort((a, b) => Number(b.name === newGroup) - Number(a.name === newGroup));
+  const rank = g => g.assigned ? 0 : g.name === newGroup ? 1 : 2;
+  const ordered = [...p.groups].sort((a, b) => rank(a) - rank(b));
   for(const g of ordered) grid.appendChild(renderGroupCard(p, g, newGroup, repoCount, worktrees));
   if(canSave){
     const fresh = gcEl('div', 'gc-new');

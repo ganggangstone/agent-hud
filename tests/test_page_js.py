@@ -621,7 +621,7 @@ assert.strictEqual(c.find(e => e.className === 'gc-grid').length, 1);
 assert.strictEqual(cards(c).length, 3);
 assert.strictEqual(c.find(e => e.className === 'gc-new').length, 1);
 // 적용 중인 카드만 링 + 알약
-assert.deepStrictEqual(cards(c).map(x => x.ariaLabel + '|' + x.className), ['misc|gc', 'dev|gc cur', 'video|gc']);   // 방금 저장한 그룹이 맨 앞
+assert.deepStrictEqual(cards(c).map(x => x.ariaLabel + '|' + x.className), ['dev|gc cur', 'misc|gc', 'video|gc']);   // 적용 중 > 방금 저장 > 나머지
 const pill = card => card.find(e => e.className.startsWith('gc-pill'))[0];
 assert.strictEqual(pill(named(c, 'dev')).textContent, T.en.group_applied_here);
 assert.strictEqual(pill(named(c, 'misc')).textContent, T.en.setup_saved);
@@ -789,7 +789,9 @@ const agent = (v, id) => v.find(e => e.dataset.agent === id)[0];
 const todos = v => v.find(e => e.className.startsWith('ov-todo'));
 
 let v = draw();
-assert(v.find(e => e.tag === 'h2')[0].textContent === 'p' && v.textContent.includes('/p · branch main'));
+assert(v.find(e => e.tag === 'h2')[0].textContent === 'p' && v.textContent.includes('/p') && v.textContent.includes('branch main'));
+assert.strictEqual(v.className, 'ov-page');   // 바깥 카드 없음
+assert.strictEqual(v.find(e => e.className === 'ov-path')[0].title, '/p');
 let ts = tiles(v);
 assert.strictEqual(ts.length, 4);
 assert(ts[0].includes('Dev') && ts[0].includes('Plugins 2 · Skills 1'), ts[0]);
@@ -826,13 +828,19 @@ btn(v, 'Expand').onclick(); assert.strictEqual(ovEventsOpen, true); ovEventsOpen
 let rows = todos(v);
 assert.strictEqual(rows.length, 3);
 assert(v.textContent.includes('3 items'));
-assert(rows[0].textContent.includes('2 instruction files are missing.') && rows[0].textContent.includes('AGENTS.md, ~/.cursor/rules'));
+assert(rows[0].textContent.includes('2 instruction files are missing.') && rows[0].textContent.includes('AGENTS.md, rules') && !rows[0].textContent.includes('more'));
+assert.strictEqual(rows[0].find(e => e.title === '/Users/me/.cursor/rules').length, 1);
 btn(rows[0], 'How to create').onclick();
 assert.strictEqual(target, 'Instructions & agents (read-only)'); assert.strictEqual(insFilter, 'none');
 assert(rows[1].textContent.includes("1 Codex plugin skill can't be switched here."));
 assert(btn(rows[1], 'Copy Codex launch command'));
 assert(rows[2].textContent.includes('.agents/skills not linked'));
 btn(rows[2], 'Link settings').onclick(); assert.deepStrictEqual(setup, ['/p', '', '', {kind: 'share'}]);
+// 빠진 지침이 5개: 이름만 3개 + 「외 2개」, 같은 이름은 상위 폴더/이름
+instr.files.push({exists: false, path: '/p/a/CLAUDE.md'}, {exists: false, path: '/p/b/CLAUDE.md'}, {exists: false, path: '/p/c/z.md'});
+const many = todos(draw())[0].textContent;
+assert(many.includes('AGENTS.md, rules, a/CLAUDE.md +2 more') && !many.includes('z.md'), many);
+instr.files.length -= 3;
 // 명령이 없으면 Codex 복사 단추를 숨긴다
 const noCmd = draw(activity, {assigned: 'Dev', groups: [{...group, codex_command: ''}]});
 assert.strictEqual(btn(noCmd, 'Copy Codex launch command'), undefined);
