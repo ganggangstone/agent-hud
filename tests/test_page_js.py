@@ -337,6 +337,119 @@ def check_skills_table(js):
     assert r.returncode == 0, f"스킬 표 실행 검사 실패:\n{r.stderr}"
 
 
+INSTRUCTIONS_TABLE_CHECKS = r"""
+El.prototype.append = function(...n){ for(const x of n) this.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); };
+const shortAgent = a => a.replace(' CLI', '');
+const baseName = p => (p || '').split('/').filter(Boolean).pop() || p;
+const fmtTime = ts => 'T' + ts;
+const helpOpen = {};
+let polling = true, lastState = {}, redraws = 0;
+const paintBody = () => { redraws++; };
+const showContent = (path, box) => { box.opened = path; };
+const PROJECT = '/proj';
+const f = (name, o) => ({name, path: o.path || name, exists: true, size: 2048, mtime: 5, tool: '', related: [], scope: 'project', ...o});
+const mk = () => ({
+  project_dir: PROJECT, truncated: true,
+  files: [
+    f('~/.claude/PRINCIPLES.md', {scope: 'global'}),
+    f('~/.claude/CLAUDE.md', {scope: 'global', tool: 'Claude Code', link: {kind: 'import', targets: [{path: '~/.claude/PRINCIPLES.md', ok: true}]}}),
+    f('~/.codex/AGENTS.md', {scope: 'global', tool: 'Codex', related: ['~/docs/one.md'], link: {kind: 'symlink', target: '~/.claude/PRINCIPLES.md', ok: true}}),
+    f('AGENTS.md', {tool: 'Codex · Cursor · Zed +', related: ['/a/1.md', '/a/2.md', '/a/3.md', '/a/4.md', '/a/5.md']}),
+    f('CLAUDE.md', {tool: 'Claude Code', link: {kind: 'import', targets: [{path: 'AGENTS.md', ok: true}]}}),
+    f('.cursor/rules', {tool: 'Cursor', exists: false, size: 0, mtime: 0}),
+    f('.claude/settings.local.json', {tool: 'Claude Code', import_unconfirmed: true, claude_excluded: true}),
+  ],
+  agents: [{name: 'reviewer', desc: 'reviews PRs', path: '/p/.claude/agents/reviewer.md'}, {name: 'qa', desc: '', path: '/p/.claude/agents/qa.md'}],
+});
+const draw = (p = mk()) => { const c = new El('div'); renderInstructionsTab(c, p); return c; };
+const trs = c => c.find(e => e.tag === 'tr' && !['ins-box', 'skt-help', 'skt-grp'].includes(e.className) && e.children[0].tag === 'td');
+const cell = (tr, i) => tr.children[i];
+const row = (c, text) => trs(c).find(tr => cell(tr, 0).textContent.includes(text));
+const pad = (c, text) => { const d = row(c, text).find(e => e.className.startsWith('ins-path'))[0]; return d.style.paddingLeft || ''; };
+const dots = tr => [tr.find(e => e.className === 'skt-a').map(e => e.textContent), tr.find(e => e.className === 'skt-a no').map(e => e.textContent)];
+
+let c = draw();
+// 열 머리와 묶음 행
+assert.deepStrictEqual(c.find(e => e.tag === 'th').map(e => e.textContent), ['File', 'Read by', 'State', 'Size', 'Modified', '']);
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), ['Global', 'Project · proj', 'Subagents · 2 (.claude/agents)']);
+// 칩 개수와 한 줄 안내 + 잘림 경고
+assert.deepStrictEqual(c.find(e => e.tag === 'button' && e.className.startsWith('skt-chip')).map(e => e.textContent), ['All 7', 'Global 3', 'Project 4', 'Missing 1']);
+const tip = c.find(e => e.className === 'ins-tip')[0];
+assert(tip.textContent.startsWith(T.en.ins_order_label + T.en.ins_order) && tip.textContent.endsWith('⚠ ' + T.en.scan_truncated));
+// 끌어온 문서 들여쓰기: 원본 0, 가리키는 파일 1단, 그 아래 관련 문서 2단
+assert.strictEqual(pad(c, '~/.claude/PRINCIPLES.md'), '');
+assert.strictEqual(pad(c, '~/.claude/CLAUDE.md'), '22px');
+assert.strictEqual(pad(c, '~/.codex/AGENTS.md'), '22px');
+assert.strictEqual(pad(c, '~/docs/one.md'), '44px');
+assert.strictEqual(cell(trs(c).find(tr => cell(tr, 0).textContent === '└CLAUDE.md'), 0).find(e => e.className.startsWith('ins-path'))[0].style.paddingLeft, '22px');
+assert(cell(row(c, '~/docs/one.md'), 0).textContent.startsWith('└'));
+// 읽는 에이전트: 가리키는 파일의 에이전트가 더해지고, 주요 에이전트 중 못 읽는 쪽은 회색
+assert.deepStrictEqual(dots(row(c, '~/.claude/PRINCIPLES.md')), [['Claude Code', 'Codex'], ['Cursor']]);
+assert.deepStrictEqual(dots(trs(c).find(tr => cell(tr, 0).textContent === 'AGENTS.md')), [['Codex', 'Cursor', 'Zed', 'Claude Code'], []]);   // CLAUDE.md가 @로 가져오므로 Claude Code도 읽는다
+assert.deepStrictEqual(dots(row(c, 'settings.local')), [['Claude Code'], ['Codex', 'Cursor']]);
+assert.deepStrictEqual(dots(row(c, '.cursor/rules')), [[], ['Cursor']]);
+// 상태: 읽음(녹) / 참조+연결 글자(회) / 없음(적)
+const state = (cc, text) => { const el = cell(row(cc, text), 2).find(e => e.className.startsWith('ins-st'))[0]; return [el.className, el.textContent]; };
+assert.deepStrictEqual(state(c, '~/.claude/PRINCIPLES.md'), ['ins-st ', 'Read']);
+assert.deepStrictEqual(state(c, '~/.claude/CLAUDE.md'), ['ins-st ref', '@PRINCIPLES.md']);
+assert.deepStrictEqual(state(c, '~/.codex/AGENTS.md'), ['ins-st ref', '→ PRINCIPLES.md']);
+assert.deepStrictEqual(state(c, '.cursor/rules'), ['ins-st miss', 'Missing']);
+assert.deepStrictEqual(state(c, 'settings.local'), ['ins-st ref', 'Referenced']);
+assert(cell(row(c, 'settings.local'), 0).textContent.includes(T.en.claude_excluded) && cell(row(c, 'settings.local'), 0).textContent.includes(T.en.import_unconfirmed));
+assert.deepStrictEqual([3, 4].map(i => cell(row(c, '~/.claude/PRINCIPLES.md'), i).textContent), ['2.0KB', 'T5']);
+// 관련 문서 5개: 한 줄로 접힘, 펼치면 낱개 5줄
+const fold = row(c, '/a/1.md');
+assert(fold.textContent.includes('/a/1.md') && fold.textContent.includes(T.en.ins_rel_more(4)));
+assert.strictEqual(trs(c).filter(tr => cell(tr, 0).textContent.includes('/a/')).length, 1);
+cell(fold, 5).find(e => e.tag === 'button')[0].onclick({stopPropagation(){}});
+assert.strictEqual(redraws, 1);
+c = draw();
+assert.strictEqual(trs(c).filter(tr => /\/a\/\d/.test(cell(tr, 0).textContent)).length, 5);
+assert(row(c, T.en.ins_rel_all(5)));
+insRelOpen[Object.keys(insRelOpen)[0]] = false;
+// 없음 행: 만드는 방법 단추가 힌트 줄을 연다
+c = draw();
+const missRow = row(c, '.cursor/rules');
+const hint = c.find(e => e.className === 'skt-help')[0];
+assert.strictEqual(hint.style.display, 'none');
+assert(hint.textContent.includes('Cursor') && hint.textContent.includes('.cursor/rules'));
+cell(missRow, 5).find(e => e.tag === 'button')[0].onclick({stopPropagation(){}});
+assert.strictEqual(helpOpen['ins:.cursor/rules'], true);
+assert.strictEqual(draw().find(e => e.className === 'skt-help')[0].style.display, '');
+// 행을 누르면 내용 줄이 열린다
+row(c, '~/.claude/PRINCIPLES.md').onclick();
+assert(c.find(e => e.className === 'content').some(b => b.opened === '~/.claude/PRINCIPLES.md'));
+// 필터: 없음만 -> 없는 파일 한 줄, 서브에이전트 묶음 없음. 칩을 누르면 다시 그린다
+const chipNone = c.find(e => e.tag === 'button' && e.className.startsWith('skt-chip'))[3];
+chipNone.onclick(); assert.strictEqual(insFilter, 'none'); assert.strictEqual(redraws, 2);
+c = draw();
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), ['Project · proj']);
+assert.deepStrictEqual(trs(c).map(tr => cell(tr, 0).textContent), ['.cursor/rules']);
+insFilter = 'global'; c = draw();
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), ['Global']);
+insFilter = 'all';
+// 서브에이전트가 없으면 표 밖에 안내
+assert.strictEqual(draw({...mk(), agents: []}).find(e => e.className === 'empty')[0].textContent, T.en.no_subagents);
+// ko에서도 키 누락 없이 그려진다
+lang = 'ko'; c = draw();
+assert.deepStrictEqual(c.find(e => e.className === 'skt-grp').map(e => e.textContent), ['전역', '프로젝트 · proj', '서브에이전트 · 2 (.claude/agents)']);
+assert.strictEqual(state(c, '.cursor/rules')[1], '없음');
+lang = 'en';
+"""
+
+
+def check_instructions_table(js):
+    """지침 탭 표(#53): 열·묶음 행·칩 개수와 필터·들여쓰기·접힌 관련 문서·없음 행·한국어를 최소 DOM으로 그린다."""
+    head = WT_HARNESS.split("__T__")[0]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    fns = (re.search(r"function agentDot.*?\n}\n", js, re.S).group(0)
+           + re.search(r"function sktRow.*?\n}\nfunction sktCell.*?\n}\n", js, re.S).group(0)
+           + js[js.index("// ---- 지침 탭"):js.index("let stateRequest")])
+    script = head + table + "\nlet lang = 'en'; const t = () => T[lang];\n" + fns + INSTRUCTIONS_TABLE_CHECKS
+    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert r.returncode == 0, f"지침 표 실행 검사 실패:\n{r.stderr}"
+
+
 def check_instruction_sync(js):
     head = WT_HARNESS.split("__T__")[0]
     method = re.search(r"function renderInstructionSync.*?\n}\n", js, re.S).group(0)
@@ -369,7 +482,8 @@ const window = {prompt: (label, value) => { displayed = {label, value}; }};
   assert.deepStrictEqual(displayed, {label: T.en.instruction_sync_copy, value: copied});
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """
-    assert "renderInstructionSync(actions, p);" in js
+    # 본문에는 복사 단추를 두지 않는다. 상단 막대가 같은 함수를 부른다(#53).
+    assert "renderInstructionSync(actions, p);" not in js and "renderInstructionSync(slot, lastInstructions)" in js
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
@@ -582,6 +696,7 @@ def main():
     check_skill_switch(max(blocks, key=len))
     check_fixed_skill(max(blocks, key=len))
     check_skills_table(max(blocks, key=len))
+    check_instructions_table(max(blocks, key=len))
     check_post_json(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))

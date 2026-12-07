@@ -130,8 +130,8 @@ For settings the dashboard leaves to the agent, see [Ask the agent instead](docs
 - **Instructions**: 31 kinds of instruction files in the project, such as
   `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/`, with their size and modified time,
   plus the user-level `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`.
-  Files that read another file are nested under it, with the actual `@path` line or symlink arrow shown next to the name. Documents mentioned by path or link appear
-  under the file as related documents; they are read only when needed and are not in the startup totals. This way you can see at a glance which files share one source and
+  It is a table with the agents that read each file, its state (read, referenced, missing) and a filter by scope. Files that read another file are nested under it, with the actual `@path` line or symlink arrow shown in the state column. Documents mentioned by path or link appear
+  under the file as related documents (folded into one row when there are more than three); they are read only when needed and are not in the startup totals. This way you can see at a glance which files share one source and
   which stand alone and can drift. Agent HUD does not decide which file is the source of truth; one way to set that up
   is in [How do you keep instruction files in sync?](https://medium.com/@adventuresol/how-do-you-keep-instruction-files-agents-md-and-claude-md-in-sync-c335873b3966).
 

@@ -3314,12 +3314,12 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
    서드파티 개인 프로젝트라 그렇게 보이면 안 된다. */
 :root{
   --bg:#eeefe9;--panel:#ffffff;--border:#d3d6ca;--line:#e3e5dc;--text:#23251d;--dim:#6c6e63;
-  --accent:#836313;--on:#2f7a4f;--off:#62655a;--on-tint:#e6f2ea;--off-tint:#e7e9df;--accent-tint:#f6efd9;
+  --accent:#836313;--on:#2f7a4f;--bad:#c0392b;--off:#62655a;--on-tint:#e6f2ea;--off-tint:#e7e9df;--accent-tint:#f6efd9;
   --shadow:0 1px 2px rgba(35,37,29,.05),0 1px 6px rgba(35,37,29,.04);
 }
 :root[data-theme="dark"]{
   --bg:#14150f;--panel:#1c1e17;--border:#3a3d32;--line:#2c2e25;--text:#eceee4;--dim:#8f9284;
-  --accent:#e8bb4e;--on:#6bbf8a;--off:#8f9284;--on-tint:rgba(107,191,138,.13);--off-tint:rgba(143,146,132,.11);--accent-tint:rgba(232,187,78,.14);
+  --accent:#e8bb4e;--on:#6bbf8a;--bad:#e5705f;--off:#8f9284;--on-tint:rgba(107,191,138,.13);--off-tint:rgba(143,146,132,.11);--accent-tint:rgba(232,187,78,.14);
   --shadow:0 1px 2px rgba(0,0,0,.34),0 1px 6px rgba(0,0,0,.26);
 }
 *{box-sizing:border-box}
@@ -3351,10 +3351,11 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .sb-item.pinned .sb-pin:not(.sb-rm){display:inline-block;color:var(--accent)}
 .sb-item .sb-pin.sb-rm{font-size:13px;line-height:1;color:var(--dim)}
 .sb-count{font-weight:400;text-transform:none;letter-spacing:0}
-.sb-sum{flex:none;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:10px;display:flex;flex-direction:column;gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
+.sb-sum{flex:none;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:10px 9px;display:flex;flex-direction:column;gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
 .sb-sum[hidden]{display:none}
 .sb-sum .r{display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
-.sb-sum .r>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sb-sum .r>span{flex:none}
+.sb-sum .r>b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .sb-sum .r b{font-weight:600}
 .sb-sum .t{font-weight:700}
 .sb-sum .t i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--on);margin-right:6px;vertical-align:middle}
@@ -3475,6 +3476,26 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .skt-sw.is-on{background:var(--on)}
 .skt-sw.is-on::after{left:14px}
 .skt-fixed{font-size:11px;color:var(--dim);border:1px dashed var(--dim);border-radius:6px;padding:4px 9px;white-space:nowrap;background:transparent;font-family:inherit;cursor:pointer}
+.skills-head h1 .ins-sub{font-size:13px;color:var(--dim);font-weight:400;margin-left:8px;letter-spacing:0}
+.ins-tip{margin:0 0 16px;border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:var(--bg);display:flex;gap:12px;align-items:center;font-size:12px;color:var(--dim)}
+.ins-tip b{color:var(--text);font-weight:600;white-space:nowrap}
+.ins-tip .ins-warn{margin-left:auto;color:var(--bad);white-space:nowrap}
+.skt.ins th:nth-child(1){width:44%}.skt.ins th:nth-child(2){width:auto}.skt.ins th:nth-child(3){width:180px}.skt.ins th:nth-child(4){width:80px}.skt.ins th:nth-child(5){width:120px}.skt.ins th:nth-child(6){width:44px}
+.ins .ins-r{text-align:right}
+.ins tr.ins-box td{padding:0;border-bottom:0}
+.ins-path{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:var(--text);overflow-wrap:anywhere}
+.ins-path.sub{color:var(--dim)}
+.ins-path .l{color:var(--dim);opacity:.6;margin-right:6px}
+.ins-dim{font-size:11px;color:var(--dim);font-family:-apple-system,"SF Pro Text","Pretendard",Inter,sans-serif}
+.ins-desc{max-width:420px;margin-top:2px}
+.ins-grp-x{font-weight:400;text-transform:none;letter-spacing:0}
+.ins-st{display:inline-flex;align-items:flex-start;gap:5px;font-size:12px;line-height:1.4}
+.ins-ref{white-space:nowrap}
+.ins-st i{width:6px;height:6px;border-radius:50%;background:var(--on);display:inline-block;flex:none;margin-top:5px}
+.ins-st.ref i{background:var(--dim);opacity:.6}
+.ins-st.miss i{background:var(--bad)}
+.ins-ic{border:1px solid var(--border);background:var(--panel);border-radius:6px;width:28px;height:26px;color:var(--dim);font-family:inherit;font-size:12px;cursor:pointer}
+.ins-ic:hover{color:var(--text);border-color:var(--dim)}
 .panel-actions,.link-options{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 12px}
 .link-options{font-size:12px;color:var(--dim)}
 .toolbar-end{margin-left:auto}
@@ -3488,13 +3509,11 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .group-outcome{margin:8px 0;border:1px solid var(--border);border-radius:6px;padding:6px 10px}
 .group-outcome summary{cursor:pointer}
 .section-label{margin:12px 0 6px;font-size:12px}
-.missing-files{margin:6px 0;color:var(--dim);font-size:12px}
 .loadline.loadline-off{background:transparent;border-color:transparent;padding-left:0;padding-right:0}
 .loadline-off .note{margin-top:2px}
 .help-box{margin:2px 0 8px;font-size:11px}
 .note{color:var(--dim);font-size:12px;margin-top:6px;line-height:1.65;text-wrap:pretty}
 .clickable{cursor:pointer}
-.row.clickable:hover{background:var(--off-tint)}
 span.clickable:hover{color:var(--accent)}
 .content{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin:6px 0 10px;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;max-height:360px;overflow:auto;display:none}
 .content.open{display:block}
@@ -3706,7 +3725,6 @@ const T = {
     group_repo_done: n => `Updated ${n} repository worktrees.`,
     new_group_file_prompt: 'Skills with this name differ in content. Enter the number of the file to use:\n',
     no_groups: 'No Task Groups',
-  not_found: 'not found',
   import_unconfirmed: 'not confirmed',
   import_unconfirmed_tip: 'This import points outside the project. Claude Code reads it only after you approve external imports, so it is not in the totals.',
   skill_name_only_tip: 'The AI sees only the name, not the description (skillOverrides: name-only). Click to change.',
@@ -3771,7 +3789,14 @@ const T = {
   },
   scan_truncated: 'Partial file scan',
   scope_global: 'Global', scope_project: 'Project',
-  missing_files: n => `${n} missing`,
+  ins_sub: 'Files agents read at session start · read-only', ins_order_label: 'Reading order',
+  ins_order: 'Global files → project files → documents pulled in with @. An indented line is pulled in by the file above. Edit the file itself to change it. Click a row to see it below.',
+  ins_read: 'Read', ins_ref: 'Referenced', ins_none: 'Missing', ins_on_call: 'only when called',
+  ins_col_file: 'File', ins_col_size: 'Size', ins_col_mod: 'Modified',
+  ins_open: 'Show contents', ins_expand: 'Show or hide related documents',
+  ins_rel_more: n => `and ${n} more related document${n === 1 ? '' : 's'}`, ins_rel_all: n => `${n} related documents`,
+  ins_howto_btn: 'How to create it',
+  ins_howto: (name, tool) => `${name} does not exist. Once it is created, ${tool || 'the agent'} reads it from the next session. Ask your agent to create it; "Copy request for your agent" at the top copies a starting request.`,
   agents_head: 'Subagents',
     no_subagents: 'No subagents',
     loading: 'loading…', error: 'error: ',
@@ -3914,7 +3939,6 @@ const T = {
     group_repo_done: n => `워크트리 ${n}곳에 반영했습니다.`,
     new_group_file_prompt: '이 이름의 스킬은 내용이 서로 다릅니다. 사용할 파일의 번호를 입력하세요:\n',
     no_groups: 'Task Group 없음',
-  not_found: '없음',
   import_unconfirmed: '적용 미확인',
   import_unconfirmed_tip: '프로젝트 밖을 가리키는 가져오기입니다. 외부 가져오기를 승인해야 Claude Code가 읽으므로 합계에 넣지 않았습니다.',
   skill_name_only_tip: 'AI에게 이름만 보이고 설명은 안 보입니다 (skillOverrides: name-only). 누르면 바뀝니다.',
@@ -3979,7 +4003,14 @@ const T = {
   },
   scan_truncated: '파일 일부 탐색됨',
   scope_global: '전역', scope_project: '프로젝트',
-  missing_files: n => `없음 ${n}개`,
+  ins_sub: '에이전트가 세션 시작 때 읽는 파일 · 읽기 전용', ins_order_label: '읽는 순서',
+  ins_order: '전역 파일 → 프로젝트 파일 → @로 끌어온 문서. 들여쓴 줄은 위 파일이 끌어온 문서입니다. 바꾸려면 파일을 직접 고치세요. 줄을 누르면 내용이 아래에 펼쳐집니다.',
+  ins_read: '읽음', ins_ref: '참조', ins_none: '없음', ins_on_call: '호출 때만',
+  ins_col_file: '파일', ins_col_size: '크기', ins_col_mod: '수정',
+  ins_open: '내용 보기', ins_expand: '관련 문서 펼치기·접기',
+  ins_rel_more: n => `외 ${n}개 관련 문서`, ins_rel_all: n => `관련 문서 ${n}개`,
+  ins_howto_btn: '만드는 방법',
+  ins_howto: (name, tool) => `${name} 파일이 없습니다. 만들면 다음 세션부터 ${tool || '에이전트'}가 읽습니다. 파일은 에이전트에게 요청해 만드세요. 위쪽 「에이전트에게 보낼 요청 복사」가 요청문의 시작점을 복사해 줍니다.`,
   agents_head: '서브에이전트',
     no_subagents: '서브에이전트 없음',
     loading: '불러오는 중…', error: '오류: ',
@@ -4169,7 +4200,6 @@ const setupSharingOpen = new Set();
 const groupOutcomeOpen = new Set();
 let savedSetup = null;
 let setupTarget = null;
-const missingInstructionOpen = {};
 // 사이드바 상태: 지금 프로젝트 선택(agent-hud-project)과 같은 자리(localStorage)에 둔다.
 // 서버 쪽 파일을 늘리지 않아도 되고, 기기별로 다른 즐겨찾기를 갖는 게 오히려 자연스럽다.
 function readJSON(key, fallback){ try{ return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch(e){ return fallback; } }
@@ -5632,105 +5662,224 @@ function drawPanel(c, p, d, sp, overviewGroups){
       }
 
     } else if(p.files){
-      const actions = document.createElement('div'); actions.className = 'panel-actions';
-      renderInstructionSync(actions, p);
-      if(actions.childElementCount) c.appendChild(actions);
-      // 같은 내용을 읽는 파일은 원본 아래에 들여 쓴다. 들여쓰기가 "이 파일은 저 파일을 읽는다"를
-      // 말하므로 문장 뱃지는 없고, 파일 안에 실제로 적힌 `@경로`나 링크 화살표만 그대로 보여 준다.
-      const byPath = new Map(p.files.map(f => [f.path, f]));
-      const targetsOf = f => !f.link ? [] : f.link.kind === 'symlink' ? [f.link.target] : f.link.targets.map(x => x.path);
-      const children = new Map();
-      for(const f of p.files) for(const tp of targetsOf(f)) if(byPath.has(tp)) (children.get(tp) || children.set(tp, []).get(tp)).push(f);
-      const nested = new Set([...children.values()].flat().map(f => f.path));
-      const base = q => q.split('/').pop();
-      const home = q => q.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~');
-      const drawFile = (f, depth, parent = c) => {
-        const el = document.createElement('div'); el.className = 'row' + (f.exists ? ' clickable' : '');
-        el.style.paddingLeft = (depth * 22) + 'px';
-        const left = document.createElement('span');
-        const caret = document.createElement('span');
-        caret.textContent = f.exists ? '▸ ' : '';
-        left.appendChild(caret);
-        left.insertAdjacentHTML('beforeend', `${depth ? '<span class="dim">↳ </span>' : ''}<span class="dot ${f.exists && !f.import_unconfirmed && !(f.claude_excluded && (!f.tool || f.tool === 'Claude Code'))?'on':'off'}" style="cursor:default"></span>${home(f.name)}${f.tool ? `<span class="tooltag">${f.tool}</span>` : ''}${f.claude_excluded ? `<span class="tooltag" title="${t().claude_excluded_tip}">${t().claude_excluded}</span>` : ''}${f.import_unconfirmed ? `<span class="tooltag" title="${t().import_unconfirmed_tip}">${t().import_unconfirmed}</span>` : ''}`);
-        // 파일에 적힌 연결을 글자 그대로: 링크는 → 대상, 가져오기는 @대상. 대상이 없으면 흐리게 지운다.
-        if(f.link){
-          const refs = f.link.kind === 'symlink' ? [{text: '→ ' + base(f.link.target), ok: f.link.ok, path: f.link.target}]
-                                                   : f.link.targets.map(x => ({text: '@' + base(x.path), ok: x.ok, path: x.path}));
-          for(const r of refs) left.insertAdjacentHTML('beforeend', ` <span class="dim mono" title="${home(r.path)}"${r.ok ? '' : ' style="text-decoration:line-through"'}>${r.text}</span>`);
-        }
-        const sizeSpan = document.createElement('span'); sizeSpan.className = 'dim';
-        sizeSpan.textContent = f.exists ? f.size + 'B · ' + fmtTime(f.mtime) : t().not_found;
-        el.appendChild(left); el.appendChild(sizeSpan);
-        parent.appendChild(el);
-        const box = document.createElement('div'); box.className = 'content';
-        if(f.exists){ el.onclick = () => showContent(f.path, box, caret); }
-        parent.appendChild(box);
-        for(const doc of f.related || []){
-          const rel = document.createElement('div'); rel.className = 'row clickable';
-          rel.style.paddingLeft = ((depth + 1) * 22) + 'px';
-          const relLeft = document.createElement('span');
-          const relCaret = document.createElement('span'); relCaret.textContent = '▸ ';
-          const relName = document.createElement('span'); relName.textContent = home(doc); relName.title = t().related_doc_tip;
-          const relTag = document.createElement('span'); relTag.className = 'tooltag'; relTag.textContent = t().related_doc; relTag.title = t().related_doc_tip;
-          relLeft.append(relCaret, relName, relTag);
-          rel.appendChild(relLeft);
-          parent.appendChild(rel);
-          const relBox = document.createElement('div'); relBox.className = 'content';
-          rel.onclick = () => showContent(doc, relBox, relCaret);
-          parent.appendChild(relBox);
-        }
-        if(depth < 4) for(const ch of children.get(f.path) || []) drawFile(ch, depth + 1, parent);
-      };
-      for(const [scope, label] of [['global', t().scope_global], ['project', t().scope_project]]){
-        const top = p.files.filter(f => f.scope === scope && !nested.has(f.path));
-        if(!top.length) continue;
-        const sh = document.createElement('div'); sh.className = 'row sec-head'; sh.innerHTML = `<b>${label}</b>`;
-        c.appendChild(sh);
-        for(const f of top.filter(f => f.exists)) drawFile(f, 0);
-        const missing = top.filter(f => !f.exists);
-        if(missing.length){
-          const details = document.createElement('details'); details.className = 'missing-files';
-          const key = JSON.stringify([p.project_dir, scope]);
-          details.open = !!missingInstructionOpen[key];
-          details.ontoggle = () => { missingInstructionOpen[key] = details.open; };
-          const summary = document.createElement('summary'); summary.textContent = t().missing_files(missing.length);
-          details.appendChild(summary);
-          c.appendChild(details);
-          for(const f of missing) drawFile(f, 0, details);
-        }
-      }
-      if(p.truncated){
-        const w = document.createElement('div'); w.className = 'note';
-        w.style.color = 'var(--text)';
-        w.textContent = '⚠ ' + t().scan_truncated;
-        c.appendChild(w);
-      }
-      const ah = document.createElement('div'); ah.className = 'row sec-head';
-      ah.textContent = t().agents_head;
-      if(p.agents?.length) c.appendChild(ah);
-      for(const a of (p.agents||[])){
-        const el = document.createElement('div'); el.className = 'row clickable';
-        const left = document.createElement('span');
-        const caret = document.createElement('span'); caret.textContent = '▸ ';
-        left.appendChild(caret);
-        left.insertAdjacentHTML('beforeend', a.name);
-        const descSpan = document.createElement('span'); descSpan.className = 'dim';
-        descSpan.textContent = (a.desc||'').slice(0,40);
-        el.appendChild(left); el.appendChild(descSpan);
-        const box = document.createElement('div'); box.className = 'content';
-        el.onclick = () => showContent(a.path, box, caret);
-        c.appendChild(el); c.appendChild(box);
-      }
-      if(!(p.agents||[]).length){
-        const note = document.createElement('div'); note.className = 'empty';
-        note.style.marginTop = '14px';
-        note.innerHTML = `<span>${t().no_subagents}</span>`;
-        c.appendChild(note);
-      }
+      renderInstructionsTab(c, p);
     } else {
       renderSkillsTab(c, p, d);
     }
 }
+// ---- 지침 탭 (#53): 파일 표 ----
+// 필터는 저장하지 않는다. 펼침(관련 문서·만드는 방법)은 갱신 뒤에도 남는다.
+let insFilter = 'all';
+const insRelOpen = {};
+const INS_CHIPS = ['all', 'global', 'project', 'none'];
+const INS_MAIN = ['Claude Code', 'Codex', 'Cursor'];
+const INS_REL_FOLD = 3;   // 관련 문서가 이보다 많으면 한 줄로 접는다
+const insSize = n => n >= 1024 ? (n / 1024).toFixed(1) + 'KB' : n + 'B';
+// 도구 이름표("Codex · Cursor · Zed +", "Codex (replaces AGENTS.md)")를 에이전트 이름 목록으로
+const insTools = tool => (tool || '').replace(/ \(.*\)$/, '').replace(/ \+$/, '').split(' · ').filter(Boolean).map(shortAgent);
+function insDot(cls, label, title){
+  const el = document.createElement('span'); el.className = 'ins-st ' + cls;
+  el.appendChild(document.createElement('i'));
+  if(label) el.appendChild(document.createTextNode(label));
+  if(title) el.title = title;
+  return el;
+}
+function renderInstructionsTab(c, p){
+  c.className = 'skills-tab';
+  const files = p.files || [], agents = p.agents || [];
+  const base = q => q.split('/').pop();
+  const home = q => q.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~');
+  const inProject = q => q.startsWith(p.project_dir + '/') ? q.slice(p.project_dir.length + 1) : home(q);   // 관련 문서는 프로젝트 안이면 상대 경로로
+  // 같은 내용을 읽는 파일은 원본 아래에 들여 쓴다(가리키는 파일이 대상 아래로 간다).
+  const byPath = new Map(files.map(f => [f.path, f]));
+  const targetsOf = f => !f.link ? [] : f.link.kind === 'symlink' ? [f.link.target] : f.link.targets.map(x => x.path);
+  const children = new Map();
+  for(const f of files) for(const tp of targetsOf(f)) if(byPath.has(tp)) (children.get(tp) || children.set(tp, []).get(tp)).push(f);
+  const nested = new Set([...children.values()].flat().map(f => f.path));
+  // 읽는 에이전트: 파일 자신의 도구 + 이 파일을 가리키는 파일을 읽는 에이전트
+  const readersOf = (f, seen = new Set()) => {
+    if(seen.has(f.path)) return [];
+    seen.add(f.path);
+    const out = insTools(f.tool);
+    for(const r of children.get(f.path) || []) for(const a of readersOf(r, seen)) if(!out.includes(a)) out.push(a);
+    return out;
+  };
+  const counts = {all: files.length, global: 0, project: 0, none: 0};
+  for(const f of files){ counts[f.scope]++; if(!f.exists) counts.none++; }
+
+  const head = document.createElement('div'); head.className = 'skills-head';
+  const h1 = document.createElement('h1'); h1.textContent = t().title_instructions;
+  const sub = document.createElement('span'); sub.className = 'ins-sub'; sub.textContent = t().ins_sub;
+  h1.appendChild(sub); head.appendChild(h1);
+  const chips = document.createElement('div'); chips.className = 'skt-chips';
+  for(const k of INS_CHIPS){
+    const chip = document.createElement('button'); chip.className = 'skt-chip' + (insFilter === k ? ' is-on' : '');
+    chip.textContent = (k === 'all' ? t().chip_all : k === 'global' ? t().scope_global : k === 'project' ? t().scope_project : t().ins_none) + ' ';
+    const n = document.createElement('b'); n.textContent = counts[k]; chip.appendChild(n);
+    chip.onclick = () => { insFilter = k; redraw(); };
+    chips.appendChild(chip);
+  }
+  head.appendChild(chips);
+  c.appendChild(head);
+  const redraw = () => { polling = true; if(lastState) paintBody(lastState); };
+
+  const tip = document.createElement('div'); tip.className = 'ins-tip';
+  const label = document.createElement('b'); label.textContent = t().ins_order_label;
+  tip.append(label, document.createTextNode(t().ins_order));
+  if(p.truncated){
+    const w = document.createElement('span'); w.className = 'ins-warn'; w.textContent = '⚠ ' + t().scan_truncated;
+    tip.appendChild(w);
+  }
+  c.appendChild(tip);
+
+  const box = document.createElement('div'); box.className = 'skt-wrap';
+  const table = document.createElement('table'); table.className = 'skt ins';
+  const thead = document.createElement('thead'); const htr = document.createElement('tr');
+  for(const [i, text] of [t().ins_col_file, t().col_agents, t().col_state, t().ins_col_size, t().ins_col_mod, ''].entries()){
+    const th = document.createElement('th'); th.scope = 'col'; th.textContent = text;
+    if(i === 3 || i === 4) th.className = 'ins-r';
+    htr.appendChild(th);
+  }
+  thead.appendChild(htr); table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  const COLS = 6;
+  const group = (text, extra) => {
+    const tr = sktRow(tbody, 'skt-grp'); const td = sktCell(tr, ''); td.colSpan = COLS; td.textContent = text;
+    if(extra){ const s = document.createElement('span'); s.className = 'ins-grp-x'; s.textContent = extra; td.appendChild(s); }
+  };
+  const metaCell = (tr, text) => { const td = sktCell(tr, 'ins-r skt-tok'); td.textContent = text; };
+  const iconBtn = (text, label, onclick) => {
+    const b = document.createElement('button'); b.className = 'ins-ic'; b.textContent = text;
+    b.ariaLabel = label; b.title = label;
+    b.onclick = e => { e.stopPropagation(); onclick(); };
+    return b;
+  };
+  const pathCell = (tr, depth) => {
+    const td = sktCell(tr, ''); const d = document.createElement('div');
+    d.className = 'ins-path' + (depth ? ' sub' : '');
+    if(depth){ d.style.paddingLeft = (depth * 22) + 'px'; const l = document.createElement('span'); l.className = 'l'; l.textContent = '└'; d.appendChild(l); }
+    td.appendChild(d); return d;
+  };
+  const readersCell = (tr, names, missing) => {
+    const td = sktCell(tr, ''); const ag = document.createElement('div'); ag.className = 'skt-ag';
+    for(const a of names) ag.appendChild(agentDot(a, '', ''));
+    for(const a of missing) ag.appendChild(agentDot(a, ' no', ''));
+    td.appendChild(ag);
+  };
+  // 내용 미리보기 줄: 행을 누르면 바로 아래에 펼친다
+  const previewRow = (tr, path) => {
+    const bt = sktRow(tbody, 'ins-box'); const td = sktCell(bt, ''); td.colSpan = COLS;
+    const pre = document.createElement('div'); pre.className = 'content'; td.appendChild(pre);
+    const toggle = () => showContent(path, pre, null);
+    tr.onclick = toggle;
+    return toggle;
+  };
+  const relRow = (doc, depth) => {
+    const tr = sktRow(tbody, 'clickable');
+    const d = pathCell(tr, depth);
+    const nm = document.createElement('span'); nm.textContent = inProject(doc); nm.title = home(doc); d.appendChild(nm);
+    const td = sktCell(tr, ''); const dim = document.createElement('span'); dim.className = 'ins-dim';
+    dim.textContent = t().related_doc + ' · ' + t().ins_on_call; dim.title = t().related_doc_tip; td.appendChild(dim);
+    sktCell(tr, '').appendChild(insDot('ref', t().ins_ref));
+    metaCell(tr, '—'); metaCell(tr, '—');
+    const toggle = previewRow(tr, doc);
+    sktCell(tr, '').appendChild(iconBtn('↗', t().ins_open, toggle));
+  };
+  const relDocs = (f, depth) => {
+    const rel = f.related || [];
+    if(!rel.length) return;
+    if(rel.length <= INS_REL_FOLD){ for(const doc of rel) relRow(doc, depth); return; }
+    const key = JSON.stringify([p.project_dir, f.path]);
+    const open = !!insRelOpen[key];
+    const tr = sktRow(tbody, 'clickable');
+    const d = pathCell(tr, depth);
+    if(open) d.appendChild(document.createTextNode(t().ins_rel_all(rel.length)));
+    else {
+      d.appendChild(document.createTextNode(inProject(rel[0]) + ' '));
+      const more = document.createElement('span'); more.className = 'ins-dim'; more.textContent = t().ins_rel_more(rel.length - 1); d.appendChild(more);
+    }
+    const td = sktCell(tr, ''); const dim = document.createElement('span'); dim.className = 'ins-dim'; dim.textContent = t().ins_on_call; td.appendChild(dim);
+    sktCell(tr, '').appendChild(insDot('ref', t().ins_ref));
+    metaCell(tr, '—'); metaCell(tr, '—');
+    const flip = () => { insRelOpen[key] = !open; redraw(); };
+    tr.onclick = flip;
+    sktCell(tr, '').appendChild(iconBtn(open ? '▴' : '▾', t().ins_expand, flip));
+    if(open) for(const doc of rel) relRow(doc, depth);
+  };
+  const fileRow = (f, depth) => {
+    const tr = sktRow(tbody, f.exists ? 'clickable' : '');
+    const d = pathCell(tr, depth);
+    d.appendChild(document.createTextNode(home(f.name)));
+    if(f.claude_excluded){ const s = document.createElement('span'); s.className = 'tooltag'; s.title = t().claude_excluded_tip; s.textContent = t().claude_excluded; d.appendChild(s); }
+    if(f.import_unconfirmed){ const s = document.createElement('span'); s.className = 'tooltag'; s.title = t().import_unconfirmed_tip; s.textContent = t().import_unconfirmed; d.appendChild(s); }
+    const names = f.exists ? readersOf(f) : [];
+    readersCell(tr, names, f.exists ? INS_MAIN.filter(a => !names.includes(a)) : insTools(f.tool));
+    // 상태: 없음(적) / 참조(회: 다른 파일을 가리키거나 Claude Code가 안 읽음) / 읽음(녹)
+    const st = sktCell(tr, '');
+    if(!f.exists) st.appendChild(insDot('miss', t().ins_none));
+    else if(f.link || f.import_unconfirmed || f.claude_excluded){
+      const el = insDot('ref', f.link ? '' : t().ins_ref);
+      if(f.link){
+        const refs = f.link.kind === 'symlink' ? [{text: '→ ' + base(f.link.target), ok: f.link.ok, path: f.link.target}]
+                                               : f.link.targets.map(x => ({text: '@' + base(x.path), ok: x.ok, path: x.path}));
+        refs.forEach((r, i) => {
+          const s = document.createElement('span'); s.className = 'ins-ref'; s.textContent = r.text; s.title = home(r.path);
+          if(!r.ok) s.style.textDecoration = 'line-through';
+          if(i) el.appendChild(document.createTextNode(' '));
+          el.appendChild(s);
+        });
+      }
+      st.appendChild(el);
+    } else st.appendChild(insDot('', t().ins_read));
+    metaCell(tr, f.exists ? insSize(f.size) : '—');
+    metaCell(tr, f.exists ? fmtTime(f.mtime) : '—');
+    const act = sktCell(tr, '');
+    if(f.exists){
+      act.appendChild(iconBtn('↗', t().ins_open, previewRow(tr, f.path)));
+    } else {
+      const key = 'ins:' + f.path;
+      const ht = sktRow(tbody, 'skt-help'); const hd = sktCell(ht, ''); hd.colSpan = COLS;
+      const hint = document.createElement('div'); hint.className = 'note help-box';
+      hint.textContent = t().ins_howto(home(f.name), insTools(f.tool)[0] || '');
+      hd.appendChild(hint);
+      const show = () => { ht.style.display = helpOpen[key] ? '' : 'none'; };
+      const b = iconBtn('?', t().ins_howto_btn, () => { helpOpen[key] = !helpOpen[key]; b.ariaExpanded = String(!!helpOpen[key]); show(); });
+      b.ariaExpanded = String(!!helpOpen[key]);
+      show(); act.appendChild(b);
+    }
+    relDocs(f, depth + 1);
+    if(depth < 4) for(const ch of children.get(f.path) || []) fileRow(ch, depth + 1);
+  };
+  for(const scope of ['global', 'project']){
+    if(insFilter !== 'all' && insFilter !== scope && insFilter !== 'none') continue;
+    const list = insFilter === 'none' ? files.filter(f => f.scope === scope && !f.exists)
+                                      : files.filter(f => f.scope === scope && !nested.has(f.path));
+    if(!list.length) continue;
+    group(scope === 'global' ? t().scope_global : t().scope_project + ' · ', scope === 'project' && baseName(p.project_dir));
+    for(const f of list) fileRow(f, 0);
+  }
+  if(insFilter === 'all' && agents.length){
+    group(t().agents_head + ' · ' + agents.length + ' ', '(.claude/agents)');
+    for(const a of agents){
+      const tr = sktRow(tbody, 'clickable');
+      const td = sktCell(tr, ''); const d = document.createElement('div'); d.className = 'ins-path'; d.textContent = baseName(a.path); d.title = a.name;
+      td.appendChild(d);
+      if(a.desc){ const s = document.createElement('div'); s.className = 'skt-sub ins-desc'; s.textContent = a.desc; s.title = a.desc; td.appendChild(s); }
+      readersCell(tr, ['Claude Code'], INS_MAIN.filter(x => x !== 'Claude Code'));
+      sktCell(tr, '').appendChild(insDot('', t().ins_read));
+      metaCell(tr, '—'); metaCell(tr, '—');
+      sktCell(tr, '').appendChild(iconBtn('↗', t().ins_open, previewRow(tr, a.path)));
+    }
+  }
+  table.appendChild(tbody); box.appendChild(table); c.appendChild(box);
+  if(insFilter === 'all' && !agents.length){
+    const note = document.createElement('div'); note.className = 'empty';
+    note.style.marginTop = '14px';
+    note.textContent = t().no_subagents;
+    c.appendChild(note);
+  }
+}
+
 let stateRequest = 0;
 let lastStateResponse = 0;
 let lastState = null, lastStateUrl = '';
