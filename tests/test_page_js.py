@@ -498,7 +498,7 @@ def check_group_follow_up(js):
     script = head + table + setup + outcome + agent + """
 const shortAgent = a => a.replace(' CLI','');
 const assignSet = () => {};
-El.prototype.append = function(...children){ children.forEach(c => this.appendChild(c)); };
+El.prototype.append = function(...children){ children.forEach(c => this.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)); };
 El.prototype.prepend = function(child){ this.children.unshift(child); };
 Object.defineProperty(El.prototype, 'childElementCount', {get(){ return this.children.length; }});
 const t = () => T.en;
@@ -715,7 +715,9 @@ def check_overview(js):
     head = WT_HARNESS.split("__T__")[0]
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
     tabs = js[js.index("const TITLE_MAP"):js.index("function selectTab")]
-    overview = js[js.index("function overviewGroupState"):js.index("let openActivityConnection")]
+    overview = js[js.index("function skillStateOf"):js.index("function agentDot")]
+    overview += js[js.index("function gcEl"):js.index("// 상태 알약")]
+    overview += js[js.index("function overviewGroupState"):js.index("// ---- 스킬 탭")]
     script = head + table + """
 let requested, saved;
 const location = {get search(){ return requested || ''; }};
@@ -733,40 +735,120 @@ requested = '?tab=Activity';
 assert.strictEqual(firstTab(), 'Activity');
 requested = '?tab=Overview';
 assert.strictEqual(firstTab(), 'Activity');
-let currentProjectDir = '/root/sample project', selectedProject = currentProjectDir;
-let target;
-const t = () => T.en;
+let currentProjectDir = '/p', selectedProject = currentProjectDir;
+let target, lang = 'en', insFilter = 'all', applied, setup;
+const t = () => T[lang];
 const baseName = path => path.split('/').pop();
 const selectTab = value => { target = value; };
-const renderHeadline = () => {};
-const renderActivity = box => { box.textContent = 'Live agents'; };
-El.prototype.append = function(...children){ children.forEach(c => this.appendChild(c)); };
+const renderHeadline = () => {}, fmtTime = ts => 'T' + ts;
+const assignSet = (...args) => { applied = args; };
+const openSkillSetup = (...args) => { setup = args; };
+const skillSwitch = s => ({st: s.st});
+El.prototype.append = function(...children){ children.forEach(c => this.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)); };
+El.prototype.prepend = function(...children){ this.children.unshift(...children); };
+El.prototype.replaceChildren = function(){ this.children = []; };
+El.prototype.setAttribute = function(){};
+El.prototype.querySelector = () => null;
 """ + overview + """
-const activity = {registered: true, project_dir: currentProjectDir};
 const status = {definition: 'current', last_apply: 'completed'};
-const group = {assigned: true, status};
-const panel = {assigned: 'Writing', groups: [group]};
+const group = {name: 'Dev', assigned: true, status, codex_command: 'codex go',
+  members: [{kind: 'plugin'}, {kind: 'plugin'}, {kind: 'skill'}]};
+const panel = {assigned: 'Dev', groups: [group]};
 assert.strictEqual(overviewGroupState({assigned: '', groups: []}), 'overview_no_group');
 assert.strictEqual(overviewGroupState({assigned: 'missing', groups: []}), 'group_definition_unknown');
 assert.strictEqual(overviewGroupState(panel), 'overview_group_applied');
 group.disk_outcome = {Codex: {missing: ['outline'], instructions: true}};
 assert.strictEqual(overviewGroupState(panel), 'disk_missing');
+delete group.disk_outcome;
 status.definition = 'stale';
 assert.strictEqual(overviewGroupState(panel), 'group_definition_stale');
 status.last_apply = 'partial';
 assert.strictEqual(overviewGroupState(panel), 'overview_group_partial');
-const view = new El('div');
-renderOverview(view, activity, panel);
-assert(view.children[0].textContent.includes('sample project'));
-assert(view.children[0].textContent.includes('Writing · Partially applied'));
-assert.strictEqual(view.children[1].textContent, 'Live agents');
-const button = view.find(node => node.tag === 'button')[0];
-selectedProject = '/different';
-button.onclick();
-assert.strictEqual(target, undefined);
-selectedProject = currentProjectDir;
-button.onclick();
-assert.strictEqual(target, 'Groups');
+status.definition = 'current'; status.last_apply = 'completed';
+
+const skills = {title: 'Skills (who can see them)', project_dir: '/p',
+  link_dirs: [{dir: '.claude/skills', on: true}, {dir: '.agents/skills', on: false}],
+  rows: [{enabled: true, skills: [{}, {manual_only: true}]}, {enabled: false, skills: [{}]},
+         {enabled: null, skills: [{fixed: 'codex-global'}, {enabled: true, st: 'name_only'}, {enabled: true, st: 'on'}]}]};
+const instr = {project_dir: '/p', files: [{name: 'CLAUDE.md', exists: true, path: '/p/CLAUDE.md', related: ['a', 'b']},
+  {name: 'AGENTS.md', exists: false, path: '/p/AGENTS.md'}, {name: 'x', exists: false, path: '/Users/me/.cursor/rules'}]};
+const sp = {load: {'Claude Code': {tokens: 12238}, Codex: {tokens: 17783}},
+  worktrees: {can_apply: true, rows: [{path: '/p', branch: 'main', available: true}, {path: '/q', available: true}]}};
+const d = {panels: [skills, instr]};
+const activity = {registered: true, project_dir: '/p', providers: {claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor'},
+  enabled: ['claude', 'codex'], commands: {cursor: {enable: 'ENABLE-CMD'}, claude: {disable: 'x'}, codex: {disable: 'y'}},
+  sessions: [{provider: 'claude', state: 'tool_started', tool_kind: 'edit', children: 2, tools: 1, at: 100}],
+  timeline: [1, 2, 3].map(n => ({provider: 'claude', kind: 'skill_invoked', subject: 'S' + n, at: n}))};
+const draw = (act = activity, g = panel, spx = sp, dx = d) => {
+  const view = new El('div'); renderOverview(view, act, g, overviewModel(dx, act, g, spx)); return view;
+};
+const link = (v, text) => v.find(e => e.tag === 'a' && e.textContent === text)[0];
+const btn = (v, text) => v.find(e => e.tag === 'button' && e.textContent === text)[0];
+const tiles = v => v.find(e => e.className === 'ov-st').map(e => e.textContent);
+const agent = (v, id) => v.find(e => e.dataset.agent === id)[0];
+const todos = v => v.find(e => e.className.startsWith('ov-todo'));
+
+let v = draw();
+assert(v.find(e => e.tag === 'h2')[0].textContent === 'p' && v.textContent.includes('/p · branch main'));
+let ts = tiles(v);
+assert.strictEqual(ts.length, 4);
+assert(ts[0].includes('Dev') && ts[0].includes('Plugins 2 · Skills 1'), ts[0]);
+assert(ts[1].includes('about 12,238 tokens') && ts[1].includes('Claude Code basis · Codex about 17,783'), ts[1]);
+// 켜짐 2 / 전체 6, 이름 칠 때만 2, 제외 1
+assert(ts[2].includes('2 / 6') && ts[2].includes('Name only 2 · Excluded 1'), ts[2]);
+assert(ts[3].includes('1 + 2 related') && ts[3].includes('Missing 2'), ts[3]);
+link(v, 'View groups').onclick(); assert.strictEqual(target, 'Groups');
+link(v, 'View skills').onclick(); assert.strictEqual(target, 'Skills (who can see them)');
+link(v, 'View instructions').onclick(); assert.strictEqual(target, 'Instructions & agents (read-only)');
+// 적용 단추: 그룹이 적용돼 있고 워크트리가 있을 때만. 옛 그룹 상태 단추는 없다
+const apply = btn(v, 'Apply “Dev” to 2 worktrees');
+apply.onclick(); assert.deepStrictEqual([applied[0], applied[2]], ['Dev', 'repo']);
+assert(!btn(v, 'Groups · Dev · Applied ›'));
+assert.strictEqual(btn(draw(activity, {assigned: '', groups: []}), 'Apply “Dev” to 2 worktrees'), undefined);
+assert.strictEqual(btn(draw(activity, panel, {...sp, worktrees: {...sp.worktrees, can_apply: false}}), 'Apply “Dev” to 2 worktrees'), undefined);
+status.definition = 'stale';
+assert(tiles(draw())[0].includes(T.en.group_definition_stale));
+status.definition = 'current';
+// 에이전트 행: 연결됨(작업 중 / 대기)과 연결 안 됨
+const claude = agent(v, 'claude'), codex = agent(v, 'codex'), cursor = agent(v, 'cursor');
+assert(claude.textContent.includes('Working') && claude.textContent.includes('Running a tool · Edit · 2 subagents') && claude.textContent.includes('T100'), claude.textContent);
+assert(btn(claude, 'Connection') && codex.textContent.includes('Idle') && codex.textContent.includes('No activity yet'), codex.textContent);
+assert(cursor.textContent.includes('Not connected') && cursor.textContent.includes('Disconnected') && btn(cursor, 'Connect'));
+assert.strictEqual(v.find(e => e.className === 'ov-ex').length, 0);
+btn(cursor, 'Connect').onclick();
+const ex = v.find(e => e.className === 'ov-ex')[0];
+assert(ex.textContent.includes('ENABLE-CMD') && ex.textContent.includes('Setup guide'));
+openActivityConnection = null;
+// 최근 이벤트는 한 줄, 3개 넘게 있으면 펼치기
+assert(v.textContent.includes('Recent · T1 Claude Code Skill invoked S1'));
+btn(v, 'Expand').onclick(); assert.strictEqual(ovEventsOpen, true); ovEventsOpen = false;
+// 정리할 것: 빠진 지침 2, Codex 스킬 1, 연결 끊김 1 -> 3건
+let rows = todos(v);
+assert.strictEqual(rows.length, 3);
+assert(v.textContent.includes('3 items'));
+assert(rows[0].textContent.includes('2 instruction files are missing.') && rows[0].textContent.includes('AGENTS.md, ~/.cursor/rules'));
+btn(rows[0], 'How to create').onclick();
+assert.strictEqual(target, 'Instructions & agents (read-only)'); assert.strictEqual(insFilter, 'none');
+assert(rows[1].textContent.includes("1 Codex plugin skill can't be switched here."));
+assert(btn(rows[1], 'Copy Codex launch command'));
+assert(rows[2].textContent.includes('.agents/skills not linked'));
+btn(rows[2], 'Link settings').onclick(); assert.deepStrictEqual(setup, ['/p', '', '', {kind: 'share'}]);
+// 명령이 없으면 Codex 복사 단추를 숨긴다
+const noCmd = draw(activity, {assigned: 'Dev', groups: [{...group, codex_command: ''}]});
+assert.strictEqual(btn(noCmd, 'Copy Codex launch command'), undefined);
+// 다 괜찮으면 0건, 초록 줄, 단추 없음
+skills.link_dirs[1].on = true; skills.rows[2].skills.shift(); instr.files.splice(1);
+v = draw(); rows = todos(v);
+assert(v.textContent.includes('0 items') && rows.every(r => r.className === 'ov-todo ok'));
+assert.strictEqual(rows.flatMap(r => r.find(e => e.tag === 'button')).length, 0);
+assert(rows[2].textContent.includes('.claude/skills · .agents/skills linked'));
+// 한국어
+lang = 'ko'; skills.link_dirs[1].on = false; instr.files.push({name: 'AGENTS.md', exists: false, path: '/p/AGENTS.md'});
+v = draw();
+for(const text of ['워크트리 2곳에 「Dev」 적용', '지금 이 폴더의 에이전트', '이 폴더에서 정리할 것', '2건', '작업 중', '연결 안 됨', '그룹 보기', '지침 보기'])
+  assert(v.textContent.includes(text) || btn(v, text), text);
+// 등록 안 된 폴더는 안내만
+assert.strictEqual(draw({registered: false}).textContent, '프로젝트 선택');
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr

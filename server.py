@@ -3574,18 +3574,37 @@ span.clickable:hover{color:var(--accent)}
   background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);
   padding:10px 12px;font-size:12px;line-height:1.6;color:var(--text)}
 #installPop.open{display:block}
-.overview-project{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
-.overview-project h2{font-size:20px;color:var(--text);margin:0;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}
-.overview-project .btn{white-space:normal;overflow-wrap:anywhere;text-align:left}
-.activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px}
-.activity-card{border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
-.activity-card h3{margin:0 0 8px;font-size:15px}
-.activity-session+.activity-session{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
-.activity-row,.activity-events li{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.activity-card time,.activity-events time{white-space:nowrap;color:var(--dim);font-size:11px}
-.activity-row strong[data-state=working],.activity-row strong[data-state=tool_started]{color:var(--text)}
-.activity-events{margin:6px 0 0;padding:0;list-style:none}
-.activity-events li span{overflow-wrap:anywhere}
+.ov-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 12px;margin-bottom:16px}
+.ov-head h2{font-size:20px;font-weight:700;color:var(--text);margin:0;letter-spacing:-.02em;text-transform:none;overflow-wrap:anywhere}
+.ov-path{font-size:12px;color:var(--dim);font-family:ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}
+.ov-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.ov-st{border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ov-l{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.ov-v{font-size:20px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ov-v small{font-size:13px;color:var(--dim);font-weight:400}
+.ov-d{font-size:12px;color:var(--dim)}
+.ov-d a{font-weight:600;color:var(--accent)}
+.ov-bad{color:var(--bad);font-weight:600}
+.ov-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:900px){.ov-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-two{grid-template-columns:minmax(0,1fr)}}
+.ov-box{border:1px solid var(--border);border-radius:8px;min-width:0}
+.ov-bh{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.ov-bh h2{margin:0;font-size:15px;font-weight:700;color:var(--text);letter-spacing:normal;text-transform:none}
+.ov-bh .r{margin-left:auto;font-size:11px;color:var(--dim)}
+.ov-row,.ov-todo{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+.ov-todo{padding:10px 14px}
+.ov-box>.ov-todo:last-child,.ov-box>div:last-child>:last-child{border-bottom:0}
+.ov-row time{margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ov-s{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ov-ev{font-size:12px;color:var(--dim)}
+.ov-evl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-ev.open .ov-evl{white-space:normal;overflow-wrap:anywhere}
+.ov-ex{padding:0 14px 10px;border-bottom:1px solid var(--line);font-size:11px}
+.ov-todo .b{margin-left:auto}
+.ov-todo .t{min-width:0;overflow-wrap:anywhere}
+.ov-todo.ok .t,.ov-dim{color:var(--dim)}
+.ov-i{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
+.ov-i.ok{background:var(--on)}
 .activity-commands{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 </style></head><body>
 <div class="page">
@@ -3663,6 +3682,17 @@ const T = {
     hl_instr: n => `${n} instruction${n === 1 ? '' : 's'}`, hl_skills: n => `${n} skill${n === 1 ? '' : 's'}`,
     hl_tok: n => `about ${n.toLocaleString()} tokens`, hl_tok_na: 'Tokens unmeasured',
     title_activity: 'Overview', overview_no_group: 'None applied',
+    ov_agents: 'Agents in this folder', ov_todo: 'To tidy in this folder', ov_count: n => `${n} item${n === 1 ? '' : 's'}`,
+    ov_apply: (n, g) => `Apply “${g}” to ${n} worktree${n === 1 ? '' : 's'}`, ov_branch: 'branch',
+    ov_t_group: 'Applied group', ov_t_load: 'Read at session start', ov_t_skills: 'Always-on skills', ov_t_ins: 'Instruction files',
+    ov_grp_sub: (p, s) => `Plugins ${p} · Skills ${s}`, ov_grp_link: 'View groups',
+    ov_load_sub: cx => 'Claude Code basis' + (cx === null ? '' : ` · Codex about ${cx.toLocaleString()}`),
+    ov_skills_sub: (m, o) => `Name only ${m} · Excluded ${o}`, ov_skills_link: 'View skills',
+    ov_ins_related: n => ` + ${n} related`, ov_ins_sub: n => `Missing ${n}`, ov_ins_link: 'View instructions',
+    ov_st_work: 'Working', ov_st_idle: 'Idle', ov_st_off: 'Not connected', ov_expand: 'Expand', ov_collapse: 'Collapse',
+    ov_todo_ins: n => `${n} instruction file${n === 1 ? ' is' : 's are'} missing.`, ov_todo_ins_ok: 'All instruction files exist', ov_howto: 'How to create',
+    ov_todo_codex: n => `${n} Codex plugin skill${n === 1 ? '' : 's'} can't be switched here.`, ov_todo_codex_ok: 'No Codex plugin skills',
+    ov_todo_link_ok: names => `${names} linked`, ov_todo_link_off: names => `${names} not linked`, ov_link_go: 'Link settings',
     overview_group_partial: 'Partially applied', overview_group_applied: 'Applied', activity_unavailable: 'Activity unavailable',
     activity_project: 'Select a project', activity_unconnected: 'Disconnected', activity_connect: 'Connect',
     activity_connection: 'Connection commands', activity_settings: 'Connection', activity_guide: 'Setup guide',
@@ -3885,6 +3915,17 @@ const T = {
     hl_instr: n => `지침 ${n}개`, hl_skills: n => `스킬 ${n}개`,
     hl_tok: n => `약 ${n.toLocaleString()}토큰`, hl_tok_na: '토큰 미측정',
     title_activity: '개요', overview_no_group: '적용 없음',
+    ov_agents: '지금 이 폴더의 에이전트', ov_todo: '이 폴더에서 정리할 것', ov_count: n => `${n}건`,
+    ov_apply: (n, g) => `워크트리 ${n}곳에 「${g}」 적용`, ov_branch: '브랜치',
+    ov_t_group: '적용 그룹', ov_t_load: '세션 시작 때 읽는 양', ov_t_skills: '항상 켜진 스킬', ov_t_ins: '지침 파일',
+    ov_grp_sub: (p, s) => `플러그인 ${p} · 스킬 ${s}`, ov_grp_link: '그룹 보기',
+    ov_load_sub: cx => 'Claude Code 기준' + (cx === null ? '' : ` · Codex 약 ${cx.toLocaleString()}`),
+    ov_skills_sub: (m, o) => `이름 칠 때만 ${m} · 제외 ${o}`, ov_skills_link: '스킬 보기',
+    ov_ins_related: n => ` + 관련 ${n}`, ov_ins_sub: n => `없음 ${n}`, ov_ins_link: '지침 보기',
+    ov_st_work: '작업 중', ov_st_idle: '대기', ov_st_off: '연결 안 됨', ov_expand: '펼치기', ov_collapse: '접기',
+    ov_todo_ins: n => `지침 파일 ${n}개가 없습니다.`, ov_todo_ins_ok: '지침 파일이 모두 있습니다', ov_howto: '만드는 방법',
+    ov_todo_codex: n => `Codex 플러그인 스킬 ${n}개는 여기서 끌 수 없습니다.`, ov_todo_codex_ok: 'Codex 플러그인 스킬 없음',
+    ov_todo_link_ok: names => `${names} 연결 정상`, ov_todo_link_off: names => `${names} 연결 안 됨`, ov_link_go: '연결 설정',
     overview_group_partial: '일부 적용', overview_group_applied: '적용됨', activity_unavailable: '현황을 불러올 수 없음',
     activity_project: '프로젝트 선택', activity_unconnected: '미연결', activity_connect: '연결',
     activity_connection: '연결 명령', activity_settings: '연결 설정', activity_guide: '연결 안내',
@@ -5083,27 +5124,149 @@ function overviewGroupState(groups){
     ? 'overview_group_applied' : 'group_definition_unknown';
 }
 
-function renderOverview(container, activity, groups){
-  if(activity.registered){
-    const header = document.createElement('div'); header.className = 'overview-project';
-    const project = document.createElement('h2');
-    project.textContent = baseName(activity.project_dir); project.title = activity.project_dir;
-    const button = document.createElement('button'); button.className = 'btn';
-    const state = t()[overviewGroupState(groups)];
-    button.textContent = [t().title_groups, groups?.assigned, state].filter(Boolean).join(' · ') + ' ›';
-    button.onclick = () => {
-      if(currentProjectDir !== activity.project_dir || (selectedProject && selectedProject !== activity.project_dir)) return;
-      selectTab('Groups'); renderHeadline(); rerender();
-    };
-    header.append(project, button);
-    container.appendChild(header);
+// ---- 개요 탭 (#55): 숫자 타일 + 에이전트 활동 + 정리할 것 ----
+// 이미 받은 패널(스킬·지침·그룹·헤드라인)로만 만든다. 새로 모으는 데이터는 없다.
+let ovEventsOpen = false;
+function overviewModel(d, p, groups, sp){
+  const project = p.project_dir;
+  const skills = d.panels.find(x => x.title === 'Skills (who can see them)' && x.project_dir === project);
+  const instr = d.panels.find(x => x.files && x.project_dir === project);
+  const group = groups?.groups.find(g => g.assigned);
+  const wt = sp?.worktrees;
+  const sk = {all: 0, on: 0, manual: 0, off: 0, codex: 0};
+  for(const row of skills?.rows || []) for(const s of row.skills || []){
+    sk.all++;
+    const k = skillStateOf(row, s); if(k) sk[k]++;
   }
+  const files = instr?.files || [];
+  return {
+    branch: wt?.rows.find(r => r.path === project)?.branch || '',
+    group: groups?.assigned ? {
+      name: groups.assigned, found: !!group, state: overviewGroupState(groups),
+      plugins: (group?.members || []).filter(m => m.kind === 'plugin').length,
+      skills: (group?.members || []).filter(m => m.kind === 'skill').length,
+      command: group?.codex_command || ''} : null,
+    repoCount: wt?.can_apply ? wt.rows.filter(r => r.available).length : 0,
+    load: sp?.load || null,
+    skills: skills ? sk : null,
+    ins: instr ? {have: files.filter(f => f.exists).length,
+      related: files.reduce((n, f) => n + (f.related || []).length, 0),
+      missing: files.filter(f => !f.exists).map(f => f.path.startsWith(project + '/') ? f.path.slice(project.length + 1)
+        : f.path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~'))} : null,
+    links: skills ? (skills.link_dirs || []).map(l => ({dir: l.dir, on: l.on})) : null,
+  };
+}
+function overviewTodos(m, project, go){
+  const out = [];
+  if(m.ins){
+    const n = m.ins.missing.length;
+    out.push({bad: n > 0, text: n ? t().ov_todo_ins(n) : t().ov_todo_ins_ok, dim: n ? m.ins.missing.slice(0, 3).join(', ') : '',
+      btn: n ? [t().ov_howto, () => go('Instructions & agents (read-only)', () => { insFilter = 'none'; })] : null});
+  }
+  if(m.skills){
+    const n = m.skills.codex, command = m.group?.command;
+    const btn = n && command ? [t().group_codex_copy, async b => {
+      try{ await navigator.clipboard.writeText(command); b.textContent = t().group_codex_copied; }
+      catch(e){ window.prompt('', command); }
+    }] : null;
+    out.push({bad: n > 0, text: n ? t().ov_todo_codex(n) : t().ov_todo_codex_ok, dim: '', btn});
+  }
+  if(m.links?.length){
+    const off = m.links.filter(l => !l.on).map(l => l.dir);
+    out.push({bad: off.length > 0, text: off.length ? t().ov_todo_link_off(off.join(', ')) : t().ov_todo_link_ok(m.links.map(l => l.dir).join(' · ')),
+      dim: '', btn: off.length ? [t().ov_link_go, () => openSkillSetup(project, '', '', {kind: 'share'})] : null});
+  }
+  return out;
+}
+function renderOverview(container, activity, groups, m){
+  if(!activity.registered){ renderActivity(container, activity); return; }
+  const project = activity.project_dir;
+  const go = (tab, before) => {
+    if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
+    before?.(); selectTab(tab); renderHeadline(); rerender();
+  };
+  const link = (text, tab, before) => {
+    const a = gcEl('a', '', text); a.href = '#';
+    a.onclick = e => { e?.preventDefault?.(); go(tab, before); };
+    return a;
+  };
+  const head = gcEl('div', 'ov-head');
+  const title = gcEl('div', '');
+  const h2 = gcEl('h2', '', baseName(project)); h2.title = project;
+  const home = project.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~');
+  title.append(h2, gcEl('div', 'ov-path', home + (m.branch ? ' · ' + t().ov_branch + ' ' + m.branch : '')));
+  head.appendChild(title);
+  if(m.group?.found && m.repoCount){
+    const label = t().ov_apply(m.repoCount, m.group.name);
+    const apply = gcEl('button', 'gc-b gc-lg p', label); apply.type = 'button';
+    apply.onclick = () => {
+      if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
+      if(confirm(t().group_repo_confirm(label, m.group.name))) assignSet(m.group.name, apply, 'repo');
+    };
+    head.appendChild(apply);
+  }
+  container.appendChild(head);
+
+  // 숫자 타일 넷. 아래 줄에서 해당 탭으로 간다.
+  const tile = (label, big, small) => {
+    const el = gcEl('div', 'ov-st'); el.append(gcEl('span', 'ov-l', label), big, small); return el;
+  };
+  const value = (text, rest) => {
+    const v = gcEl('span', 'ov-v', text); if(rest) v.appendChild(gcEl('small', '', rest)); return v;
+  };
+  const sub = (...parts) => {
+    const el = gcEl('span', 'ov-d');
+    parts.forEach((part, i) => { if(i) el.appendChild(document.createTextNode(' · ')); el.append(part); });
+    return el;
+  };
+  const stats = gcEl('div', 'ov-stats');
+  const g = m.group;
+  const groupSub = sub(...[g?.found ? t().ov_grp_sub(g.plugins, g.skills) : null, link(t().ov_grp_link, 'Groups')].filter(Boolean));
+  if(g && g.state !== 'overview_group_applied'){
+    groupSub.prepend(gcEl('span', 'ov-bad', t()[g.state]), document.createElement('br'));
+  }
+  stats.appendChild(tile(t().ov_t_group, value(g ? g.name : t().overview_no_group), groupSub));
+  const claude = m.load?.['Claude Code'], codex = m.load?.['Codex'];
+  stats.appendChild(tile(t().ov_t_load,
+    value(claude ? (claude.tokens === null ? t().hl_tok_na : t().hl_tok(claude.tokens)) : '—'),
+    sub(document.createTextNode(t().ov_load_sub(codex?.tokens ?? null)))));
+  const sk = m.skills;
+  stats.appendChild(tile(t().ov_t_skills, value(sk ? sk.on : '—', sk ? ' / ' + sk.all : ''),
+    sk ? sub(document.createTextNode(t().ov_skills_sub(sk.manual, sk.off)), link(t().ov_skills_link, 'Skills (who can see them)')) : sub()));
+  const ins = m.ins;
+  stats.appendChild(tile(t().ov_t_ins, value(ins ? ins.have : '—', ins ? t().ov_ins_related(ins.related) : ''),
+    ins ? sub(document.createTextNode(t().ov_ins_sub(ins.missing.length)), link(t().ov_ins_link, 'Instructions & agents (read-only)')) : sub()));
+  container.appendChild(stats);
+
+  const two = gcEl('div', 'ov-two');
+  const left = gcEl('section', 'ov-box'); left.ariaLabel = t().ov_agents;
+  const lh = gcEl('div', 'ov-bh'); lh.appendChild(gcEl('h2', '', t().ov_agents));
   const live = document.createElement('div');
-  container.appendChild(live);
+  left.append(lh, live);
   renderActivity(live, activity);
+
+  const right = gcEl('section', 'ov-box'); right.ariaLabel = t().ov_todo;
+  const todos = overviewTodos(m, project, go);
+  const rh = gcEl('div', 'ov-bh'); rh.append(gcEl('h2', '', t().ov_todo), gcEl('span', 'r', t().ov_count(todos.filter(x => x.bad).length)));
+  right.appendChild(rh);
+  for(const todo of todos){
+    const row = gcEl('div', 'ov-todo' + (todo.bad ? '' : ' ok'));
+    const text = gcEl('span', 't', todo.text);
+    if(todo.dim) text.append(document.createTextNode(' '), gcEl('span', 'ov-dim', todo.dim));
+    row.append(gcEl('i', 'ov-i' + (todo.bad ? '' : ' ok')), text);
+    if(todo.btn){
+      const b = gcEl('button', 'gc-b b', todo.btn[0]); b.type = 'button';
+      b.onclick = () => todo.btn[1](b);
+      row.appendChild(b);
+    }
+    right.appendChild(row);
+  }
+  two.append(left, right);
+  container.appendChild(two);
 }
 
 let openActivityConnection;
+const ACTIVITY_WORKING = ['working', 'model_started', 'tool_started', 'tool_requested', 'approval_requested'];
 function renderActivity(container, panel){
   container.replaceChildren();
   if(!panel.registered || panel.unavailable){
@@ -5112,27 +5275,39 @@ function renderActivity(container, panel){
     container.appendChild(empty);
     return;
   }
-  const grid = document.createElement('div'); grid.className = 'activity-grid';
   const agents = panel.providers;
   for(const [id, name] of Object.entries(agents)){
-    const section = document.createElement('section'); section.className = 'activity-card';
-    const header = document.createElement('div'); header.className = 'activity-row';
-    const heading = document.createElement('h3'); heading.textContent = name;
-    header.appendChild(heading);
     const enabled = panel.enabled.includes(id);
     const expanded = openActivityConnection?.project === panel.project_dir && openActivityConnection.id === id;
-    const connect = document.createElement('button'); connect.className = 'btn sm';
-    connect.textContent = enabled ? t().activity_settings : t().activity_connect;
-    connect.dataset.activityConnect = id;
+    // 가장 최근 세션 하나만 한 줄로 보인다.
+    const s = panel.sessions.filter(x => x.provider === id).sort((a, b) => b.at - a.at)[0];
+    const working = enabled && s && ACTIVITY_WORKING.includes(s.state);
+    const row = gcEl('div', 'ov-row'); row.dataset.agent = id;
+    const chip = gcEl('span', 'gc-pill ' + (working ? 'ok' : 'off'), t()[working ? 'ov_st_work' : enabled ? 'ov_st_idle' : 'ov_st_off']);
+    let text;
+    if(!enabled) text = t().activity_unconnected;
+    else if(!s) text = t().activity_empty;
+    else {
+      const words = [t().activity_states[s.state]];
+      if(s.tool_kind) words.push(t().activity_tool_kinds[s.tool_kind]);
+      if(s.children) words.push(t().activity_children(s.children));
+      if(s.tools > 1 || (s.tools && !['tool_started', 'tool_requested'].includes(s.state))) words.push(t().activity_tools(s.tools));
+      text = words.join(' · ');
+    }
+    const when = gcEl('time', '', enabled && s ? fmtTime(s.at) : '—');
+    if(enabled && s) when.dateTime = new Date(s.at * 1000).toISOString();
+    const connect = gcEl('button', 'gc-b', enabled ? t().activity_settings : t().activity_connect);
+    connect.type = 'button'; connect.dataset.activityConnect = id;
     connect.setAttribute('aria-expanded', String(expanded));
     connect.onclick = () => {
       openActivityConnection = expanded ? null : {project: panel.project_dir, id};
       renderActivity(container, panel);
       container.querySelector(`[data-activity-connect="${id}"]`)?.focus();
     };
-    header.appendChild(connect);
-    section.appendChild(header);
+    row.append(gcEl('span', 'gc-dot ' + (enabled ? 'on' : 'off')), gcEl('b', '', name), chip, gcEl('span', 'ov-s', text), when, connect);
+    container.appendChild(row);
     if(expanded){
+      const ex = gcEl('div', 'ov-ex');
       const commands = document.createElement('pre'); commands.className = 'activity-commands';
       commands.setAttribute('aria-label', t().activity_connection);
       commands.tabIndex = 0;
@@ -5140,47 +5315,21 @@ function renderActivity(container, panel){
       const guide = document.createElement('a'); guide.textContent = t().activity_guide;
       guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
       guide.target = '_blank'; guide.rel = 'noopener noreferrer';
-      section.append(commands, guide);
+      ex.append(commands, guide);
+      container.appendChild(ex);
     }
-    const sessions = panel.sessions.filter(s => s.provider === id);
-    if(!sessions.length){
-      const status = document.createElement('div'); status.className = 'muted';
-      status.textContent = enabled ? t().activity_empty : t().activity_unconnected;
-      section.appendChild(status);
-    }
-    for(const s of sessions){
-      const details = document.createElement('section'); details.className = 'activity-session';
-      const row = document.createElement('div'); row.className = 'activity-row';
-      const state = document.createElement('strong'); state.dataset.state = s.state;
-      const words = [t().activity_states[s.state]];
-      if(s.tool_kind) words.push(t().activity_tool_kinds[s.tool_kind]);
-      if(s.children) words.push(t().activity_children(s.children));
-      if(s.tools > 1 || (s.tools && !['tool_started', 'tool_requested'].includes(s.state))) {
-        words.push(t().activity_tools(s.tools));
-      }
-      state.textContent = words.join(' · ');
-      const time = document.createElement('time'); time.textContent = fmtTime(s.at);
-      time.dateTime = new Date(s.at * 1000).toISOString();
-      row.append(state, time);
-      details.appendChild(row);
-      section.appendChild(details);
-    }
-    grid.appendChild(section);
   }
-  container.appendChild(grid);
   if(panel.timeline?.length){
-    const heading = document.createElement('h3'); heading.textContent = t().activity_recent;
-    container.appendChild(heading);
-    const list = document.createElement('ul'); list.className = 'activity-events';
-    for(const event of panel.timeline){
-      const item = document.createElement('li');
-      const subject = document.createElement('span');
-      subject.textContent = [agents[event.provider], t().activity_states[event.kind], event.subject].join(' · ');
-      const when = document.createElement('time'); when.textContent = fmtTime(event.at);
-      when.dateTime = new Date(event.at * 1000).toISOString();
-      item.append(subject, when); list.appendChild(item);
+    const line = gcEl('div', 'ov-row ov-ev' + (ovEventsOpen ? ' open' : ''));
+    const items = panel.timeline.map(e => fmtTime(e.at) + ' ' + [agents[e.provider], t().activity_states[e.kind], e.subject].filter(Boolean).join(' '));
+    line.appendChild(gcEl('span', 'ov-evl', [t().activity_recent, ...items].join(' · ')));
+    if(items.length > 2){
+      const more = gcEl('button', 'gc-b', t()[ovEventsOpen ? 'ov_collapse' : 'ov_expand']); more.type = 'button';
+      more.setAttribute('aria-expanded', String(ovEventsOpen));
+      more.onclick = () => { ovEventsOpen = !ovEventsOpen; renderActivity(container, panel); };
+      line.appendChild(more);
     }
-    container.appendChild(list);
+    container.appendChild(line);
   }
 }
 
@@ -5708,7 +5857,7 @@ function renderGroupsTab(c, p, d, sp){
 
 function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
-    if(p.title === 'Activity') renderOverview(c, p, overviewGroups);
+    if(p.title === 'Activity') renderOverview(c, p, overviewGroups, overviewModel(d, p, overviewGroups, sp));
     else if(p.title === 'Groups') renderGroupsTab(c, p, d, sp);
     else if(p.files){
       renderInstructionsTab(c, p);
@@ -5944,7 +6093,7 @@ function paintBody(d){
   const overviewGroups = activeTab === 'Activity'
     ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
   const activityState = activeTab === 'Activity'
-    ? JSON.stringify([lang, panel, overviewGroups?.assigned, overviewGroupState(overviewGroups)]) : '';
+    ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;
