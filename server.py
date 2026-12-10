@@ -3669,16 +3669,21 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .bar.none{fill:transparent;stroke:var(--dim);stroke-opacity:.6;stroke-dasharray:4 3}.wtb-dia .lbl.none,.wtb-dia .clip.none{fill:var(--dim)}
 .wtb-dia .h1{fill:var(--wait-tint)}.wtb-dia .h2{fill:var(--wait);opacity:.4}
 .wtb-dia .lbl{font-weight:600;text-anchor:middle;pointer-events:none}.wtb-dia .lbl.sm{font-size:11px}
-.wtb-dia .lbl.out{fill:var(--text);text-anchor:start}
+.wtb-dia .lbl.out{fill:var(--text);text-anchor:start}.wtb-dia .lbl.out.left{text-anchor:end}
 .wtb-dia .conn{fill:none;stroke:var(--dim);stroke-width:1.4}
 .wtb-dia .now{stroke:var(--accent);stroke-width:2}.wtb-dia .nowt{fill:var(--accent);font-weight:600;text-anchor:end}
 .wtb-det{margin-top:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .wtb-det h2{margin:0;font-size:13px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
-.wtb-cols{display:flex;overflow-x:auto}
-.wtb-col{flex:1 1 160px;min-width:150px;border:1px solid var(--border);background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-left:-1px;position:relative}
-.wtb-col:first-child{border-radius:8px 0 0 8px;margin-left:0}.wtb-col:last-child{border-radius:0 8px 8px 0}.wtb-col:only-child{border-radius:8px}
-.wtb-col.cur{border-color:var(--accent);background:var(--accent-tint);z-index:1}
-.wtb-col b{font-size:12px;display:flex;justify-content:space-between;gap:8px}.wtb-col b span{font-weight:400;color:var(--dim);font-size:11px}
+.wtb-log{display:flex;flex-direction:column}
+.wtb-lr{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 14px;border:1px solid var(--border);background:var(--panel);padding:10px 12px;margin-top:-1px;position:relative}
+.wtb-lr:first-child{border-radius:8px 8px 0 0;margin-top:0}.wtb-lr:last-child{border-radius:0 0 8px 8px}.wtb-lr:only-child{border-radius:8px}
+.wtb-lr.cur{border-color:var(--accent);background:var(--accent-tint);z-index:1}
+.wtb-when{font-size:12px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:2px}.wtb-when span{color:var(--dim);font-size:11px}
+.wtb-lb{display:flex;flex-direction:column;gap:6px;min-width:0}
+.wtb-lh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wtb-lh b{font-size:13px;overflow-wrap:anywhere}
+.wtb-reads{display:flex;flex-wrap:wrap;gap:6px}
+.wtb-sl{font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+@media (max-width:760px){.wtb-lr{grid-template-columns:minmax(0,1fr)}.wtb-when{flex-direction:row;gap:8px}}
 .wtb-f{display:inline-flex;font-size:12px;border-radius:6px;padding:2px 8px;border:1px solid var(--accent);background:var(--accent-tint);color:var(--text);width:max-content;max-width:100%;overflow-wrap:anywhere}
 .ov-st{border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .ov-l{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
@@ -5543,10 +5548,10 @@ function wtbLanes(p, sessions){
 // 단계 막대: 선언 전(none) · 지난 단계(done) · 지금 단계(cur). from보다 먼저 시작한 막대는 clipped.
 function wtbBars(stages, start, end, live, from, idle){
   const bars = [];
-  const add = (kind, label, a, b) => { if(b >= from && b >= a) bars.push({kind, label, start: a, end: b, clipped: a < from}); };
+  const add = (kind, label, a, b, task = '') => { if(b >= from && b >= a) bars.push({kind, label, task, start: a, end: b, clipped: a < from}); };
   const first = stages.length ? stages[0].start : end;
   if(!stages.length || first - start >= 1) add('none', stages.length ? t().wtb_before : idle, start, first);
-  for(const st of stages) add(st.end == null && live ? 'cur' : 'done', st.stage, st.start, st.end ?? end);
+  for(const st of stages) add(st.end == null && live ? 'cur' : 'done', st.stage, st.start, st.end ?? end, st.task);
   return bars;
 }
 // 세션 막대. 승인을 기다리는 동안은 마지막 관측부터 지금까지 빗금(wait)으로 잇는다.
@@ -5560,20 +5565,22 @@ function wtbSubBars(sub, s, from, now){
   const live = sub.end == null && !wtbEnded(s);
   return wtbBars(sub.stages || [], sub.start, sub.end ?? (live ? now : s.at), live, from, '');
 }
-// 아래 띠: 선택한 세션의 단계마다 그 단계 동안 읽은 지침·스킬(읽은 순서, 같은 것은 한 번), 도구 호출 수, 띄운 하위 에이전트 수.
+// 아래 기록: 선택한 세션의 단계마다 시간·작업, 그 단계 동안 읽은 지침·스킬(읽은 순서, 같은 것은 한 번), 도구 호출 수, 띄운 하위 에이전트.
+// end가 null이면 지금 진행 중인 칸이다.
 function wtbBuckets(s){
   const stages = s.stages || [], live = !wtbEnded(s);
-  const col = (stage, start, current) => ({stage, start, current, items: [], tools: 0, subs: 0});
-  const cols = stages.map(st => col(st.stage, st.start, live && st.end == null));
-  const pre = col(stages.length ? t().wtb_before : t().wtb_chip_none, s.start ?? s.at, live && !stages.length);
+  const col = (stage, task, start, end, current, pre) => ({stage, task, start, end, current, pre, items: [], tools: 0, subs: []});
+  const cols = stages.map(st => col(st.stage, st.task || '', st.start, st.end ?? (live ? null : s.at), live && st.end == null, false));
+  const pre = col(stages.length ? t().wtb_before : t().wtb_chip_none, '', s.start ?? s.at,
+                  stages.length ? stages[0].start : live ? null : s.at, live && !stages.length, true);
   const at = ts => cols.findLast(c => ts >= c.start) || pre;
   for(const o of s.observations || []){
     const bucket = at(o.at);
     if(!bucket.items.some(x => x.kind === o.kind && x.subject === o.subject)) bucket.items.push(o);
   }
   for(const ts of s.tool_times || []) at(ts).tools++;
-  for(const sub of s.subagent_list || []) at(sub.start).subs++;
-  return (pre.items.length || pre.tools || pre.subs || !cols.length ? [pre] : []).concat(cols);
+  for(const sub of s.subagent_list || []) at(sub.start).subs.push(sub);
+  return (pre.items.length || pre.tools || pre.subs.length || !cols.length ? [pre] : []).concat(cols);
 }
 function renderWorktreeBoard(c, p){
   c.className = 'wtb-page';
@@ -5595,7 +5602,8 @@ function wtbTrail(stages, live, now){
   stages.slice(Math.max(0, hidden)).forEach((st, i) => {
     if(i || hidden > 0) el.appendChild(gcEl('span', 'wtb-ar', '›'));
     const current = live && st.end == null;
-    el.appendChild(gcEl('span', 'wtb-tr ' + (current ? 'cur' : 'done'), st.stage));
+    const chip = el.appendChild(gcEl('span', 'wtb-tr ' + (current ? 'cur' : 'done'), st.stage));
+    if(st.task) chip.title = st.task;
     if(current) el.appendChild(gcEl('span', 'wtb-note', t().wtb_for(wtbMin(now - st.start))));
   });
   return el;
@@ -5718,19 +5726,25 @@ function wtbDiagram(c, p, sessions, now, redraw){
   svgEl(pattern, 'rect', {width: 3, height: 6, class: 'h2'});
   const ticks = svgEl(svg, 'g', {});
   svgEl(svg, 'text', {x: 24, y: 16, class: 'hd'}, t().wtb_axis);
-  // 막대 안에 이름이 안 들어가면 오른쪽 room(같은 줄 다음 막대의 시작, 없으면 X1) 앞까지 들어갈 때만 막대 오른쪽에 쓴다.
-  const bar = (g, b, top, height, small, room) => {
+  // 막대 안에 이름이 안 들어가면 오른쪽 room(같은 줄 다음 막대의 시작, 없으면 X1) 앞까지 들어갈 때 막대 오른쪽에,
+  // 아니면 왼쪽 floor(앞 막대와 그 이름이 끝나는 곳, 없으면 X0) 뒤에 들어갈 때 막대 왼쪽에 쓴다. 이 막대와 이름이 끝나는 x를 돌려준다.
+  const bar = (g, b, top, height, small, room, floor) => {
     const left = x(b.start), width = Math.max(3, x(b.end) - left);
     const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
     const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
-    svgEl(rect, 'title', {}, `${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${t().wtb_dur(wtbMin(b.end - b.start))}`);
+    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${t().wtb_dur(wtbMin(b.end - b.start))}`);
     const arrow = b.clipped ? 10 : 0;
     if(b.clipped) svgEl(g, 'path', {d: `M${left + 3} ${top + height / 2}l6 -4v8z`, class: 'clip ' + b.kind});
     const w = b.label ? wtbWidth(b.label, small ? 11 : 12) : 0, cls = 'lbl ' + b.kind + (small ? ' sm' : '');
     if(b.label && w + 10 + arrow <= width)
       svgEl(g, 'text', {x: left + arrow + (width - arrow) / 2, y: top + height / 2 + 4, class: cls}, b.label);
-    else if(b.label && left + width + 4 + w <= room)
+    else if(b.label && left + width + 4 + w <= room){
       svgEl(g, 'text', {x: left + width + 4, y: top + height / 2 + 4, class: cls + ' out'}, b.label);
+      return left + width + 4 + w;
+    }
+    else if(b.label && left - 4 - w >= floor)
+      svgEl(g, 'text', {x: left - 4, y: top + height / 2 + 4, class: cls + ' out left'}, b.label);
+    return left + width;
   };
   let y = 30;
   for(const lane of lanes){
@@ -5747,12 +5761,14 @@ function wtbDiagram(c, p, sessions, now, redraw){
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
       const room = (bars, i) => i + 1 < bars.length ? x(bars[i + 1].start) : X1;
-      wtbSessionBars(s, from, now).forEach((b, i, bars) => bar(g, b, y + 5, 24, false, room(bars, i)));
+      let edge = X0;
+      wtbSessionBars(s, from, now).forEach((b, i, bars) => { edge = bar(g, b, y + 5, 24, false, room(bars, i), edge); });
       subs.forEach((sub, i) => {
         const top = y + 37 + 24 * i, bars = wtbSubBars(sub, s, from, now);
         svgEl(g, 'text', {x: 58, y: top + 13}, wtbFit('↳ ' + (sub.task || sub.type || t().wtb_sub), X0 - 70, 12));
         if(bars.length) svgEl(g, 'path', {d: `M${x(sub.start)} ${y + 29}V${top + 7}q0 2 6 2`, class: 'conn'});
-        bars.forEach((b, j) => bar(g, b, top, 18, true, room(bars, j)));
+        let edge = X0;
+        bars.forEach((b, j) => { edge = bar(g, b, top, 18, true, room(bars, j), edge); });
       });
       y += h + 4;
     }
@@ -5768,26 +5784,37 @@ function wtbDiagram(c, p, sessions, now, redraw){
   c.appendChild(wrap);
 }
 function wtbStrip(s, p){
-  const box = gcEl('section', 'wtb-det'); box.ariaLabel = t().wtb_reads;
+  const box = gcEl('section', 'wtb-det'), now = Date.now() / 1000; box.ariaLabel = t().wtb_reads;
   box.appendChild(gcEl('h2', '', [wtbLanes(p, [s])[0].branch, s.task || t().wtb_no_task, t().wtb_reads].join(' · ')));
-  const cols = gcEl('div', 'wtb-cols');
+  const log = gcEl('div', 'wtb-log');
   for(const bucket of wtbBuckets(s)){
-    const col = gcEl('div', 'wtb-col' + (bucket.current ? ' cur' : ''));
-    const title = gcEl('b', '', bucket.stage + (bucket.current ? ' · ' + t().wtb_now : ''));
-    title.appendChild(gcEl('span', '', wtbHM(bucket.start)));
-    col.appendChild(title);
-    for(const o of bucket.items){
-      const instruction = o.kind === 'instruction_loaded';
-      col.appendChild(gcEl('span', 'wtb-f' + (instruction ? ' mono' : ''),
-        instruction ? o.subject : o.kind === 'skill_invoked' ? t().wtb_invoked(o.subject) : t().wtb_read(o.subject)));
+    const row = gcEl('div', 'wtb-lr' + (bucket.current ? ' cur' : ''));
+    const when = gcEl('div', 'wtb-when', `${wtbHM(bucket.start)}–${bucket.end == null ? t().wtb_now : wtbHM(bucket.end)}`);
+    when.appendChild(gcEl('span', '', t().wtb_dur(wtbMin((bucket.end ?? now) - bucket.start))));
+    row.appendChild(when);
+    const body = gcEl('div', 'wtb-lb'), head = gcEl('div', 'wtb-lh');
+    head.appendChild(gcEl('span', 'wtb-tr' + (bucket.current ? ' cur' : bucket.pre ? '' : ' done'), bucket.stage));
+    if(bucket.task) head.appendChild(gcEl('b', '', bucket.task));
+    body.appendChild(head);
+    if(bucket.items.length){
+      const reads = gcEl('div', 'wtb-reads');
+      for(const o of bucket.items){
+        const instruction = o.kind === 'instruction_loaded';
+        reads.appendChild(gcEl('span', 'wtb-f' + (instruction ? ' mono' : ''),
+          instruction ? o.subject : o.kind === 'skill_invoked' ? t().wtb_invoked(o.subject) : t().wtb_read(o.subject)));
+      }
+      body.appendChild(reads);
     }
-    const extra = [bucket.tools && t().activity_tools(bucket.tools), bucket.subs && t().activity_children(bucket.subs),
-                   bucket.current && wtbStateWord(s)].filter(Boolean);
-    const note = extra.join(' · ') || (bucket.items.length ? '' : '—');
-    if(note) col.appendChild(gcEl('span', 'wtb-note', note));
-    cols.appendChild(col);
+    const note = [bucket.tools && t().activity_tools(bucket.tools), bucket.current && wtbStateWord(s)].filter(Boolean).join(' · ');
+    if(note || !(bucket.items.length || bucket.subs.length)) body.appendChild(gcEl('span', 'wtb-note', note || '—'));
+    for(const sub of bucket.subs){
+      const live = sub.end == null && !wtbEnded(s), names = (sub.stages || []).map(st => st.stage).join(' › ');
+      body.appendChild(gcEl('div', 'wtb-sl', ['↳ ' + (sub.task || sub.type || t().wtb_sub), names, live ? t().ov_st_work : t().wtb_done].filter(Boolean).join(' · ')));
+    }
+    row.appendChild(body);
+    log.appendChild(row);
   }
-  box.appendChild(cols);
+  box.appendChild(log);
   return box;
 }
 // ---- 스킬 탭 (#52): 고정 열 표 ----

@@ -868,10 +868,10 @@ assert.strictEqual(draw({registered: false}).textContent, '프로젝트 선택')
 
 BOARD_CHECKS = r"""
 const NOW = Date.now() / 1000;
-const stg = (stage, ago, endAgo) => ({stage, start: NOW - ago, end: endAgo == null ? null : NOW - endAgo});
+const stg = (stage, ago, endAgo, task = '') => ({stage, task, start: NOW - ago, end: endAgo == null ? null : NOW - endAgo});
 const live = {provider: 'claude', session: 'a', state: 'tool_started', tool_kind: 'read', at: NOW - 5, start: NOW - 4000,
   worktree: '/repo/wt', branch: 'feat', task: 'Fix login',
-  stages: [stg('plan', 3000, 1200), stg('review', 1200)],
+  stages: [stg('plan', 3000, 1200, 'Plan login'), stg('review', 1200, null, 'Fix login')],
   subagent_list: [{child: 'c', type: 'Explore', task: 'Find auth', start: NOW - 600, end: null, stages: [stg('scan', 600)]}],
   observations: [{kind: 'instruction_loaded', at: NOW - 3500, subject: 'CLAUDE.md'}, {kind: 'skill_invoked', at: NOW - 2000, subject: 'grill'},
                  {kind: 'skill_invoked', at: NOW - 1900, subject: 'grill'}, {kind: 'skill_read', at: NOW - 100, subject: 'tdd'}],
@@ -889,6 +889,7 @@ assert.strictEqual(rows[0].className, 'sel');
 const cells = rows[0].children.map(td => td.textContent);
 assert.deepStrictEqual(cells.slice(0, 2), ['feat/repo/wt', 'Fix loginClaude CodeWorking · Read']);
 assert(cells[2].startsWith('plan›review20 min'), cells[2]);
+assert.deepStrictEqual(rows[0].children[2].find(e => /^wtb-tr /.test(e.className)).map(e => e.title), ['Plan login', 'Fix login']);
 assert.strictEqual(cells.length, 3);
 assert.strictEqual(rows[0].children[0].rowSpan, 2);   // 세션 줄 + 하위 에이전트 줄
 const sub = c.find(e => e.tag === 'tr' && e.className.startsWith('wtb-subrow'));
@@ -899,12 +900,14 @@ assert(sub[0].children[1].textContent.startsWith('scan10 min'), sub[0].children[
 assert.strictEqual(rows[1].children[2].textContent, T.en.wtb_chip_none);
 assert(c.textContent.includes(T.en.wtb_idle(1, false)));
 assert.deepStrictEqual(c.find(e => e.tag === 'button' && e.className.startsWith('skt-chip')).map(e => e.textContent), ['All 2', 'Working 1', 'Awaiting approval 0', 'Undeclared 1']);
-// 아래 띠: 단계 창마다 읽은 것을 나누고 같은 것은 한 번만, 지금 단계 표시
-const cols = c.find(e => /^wtb-col( |$)/.test(e.className));
-assert.deepStrictEqual(cols.map(e => e.className), ['wtb-col', 'wtb-col', 'wtb-col cur']);
-assert(cols[0].textContent.startsWith(T.en.wtb_before) && cols[0].textContent.includes('CLAUDE.md'));
-assert(cols[1].textContent.includes('grill invoked') && !cols[1].textContent.includes('grill invokedgrill') && cols[1].textContent.includes('1 tool call'));
-assert(cols[2].textContent.includes('review · now') && cols[2].textContent.includes('tdd read') && cols[2].textContent.includes('2 tool calls · 1 subagent'));
+// 아래 기록: 단계마다 한 줄(시간·길이·단계·작업), 읽은 것은 같은 것을 한 번만, 지금 단계 표시, 그 단계에 띄운 하위 에이전트
+const logRows = c.find(e => /^wtb-lr( |$)/.test(e.className));
+assert.deepStrictEqual(logRows.map(e => e.className), ['wtb-lr', 'wtb-lr', 'wtb-lr cur']);
+const logText = logRows.map(e => e.textContent);
+assert(logText[0].includes(T.en.wtb_before) && logText[0].includes('CLAUDE.md'), logText[0]);
+assert(logText[1].includes('30 minplanPlan login') && logText[1].includes('grill invoked') && !logText[1].includes('grill invokedgrill') && logText[1].includes('1 tool call'), logText[1]);
+assert(logText[2].includes('–now20 minreviewFix login') && logText[2].includes('tdd read') && logText[2].includes('2 tool calls'), logText[2]);
+assert(logText[2].endsWith('↳ Find auth · scan · Working'), logText[2]);
 // 도식: 범위(1시간)보다 먼저 시작한 막대는 잘림 표시와 왼쪽 화살표, 승인 대기는 빗금
 const bars = wtbSessionBars(live, NOW - 3600, NOW);
 assert.deepStrictEqual(bars.map(b => [b.kind, b.label, b.clipped]), [['none', T.en.wtb_before, true], ['done', 'plan', false], ['cur', 'review', false]]);
@@ -916,10 +919,13 @@ assert.deepStrictEqual(svgRows.map(g => g['data-session']), ['claude:a', 'codex:
 assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'clip none').length, 1);
 assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'conn').length, 1);
 assert(svgRows[0].find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Find auth')));
-assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('review · ') && e.textContent.endsWith('now · 20 min')));
+assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('Fix login · review · ') && e.textContent.endsWith('now · 20 min')));
 // 막대 안에 안 들어가는 짧은 막대의 이름은 막대 오른쪽에 쓴다
 Object.assign(live.subagent_list[0], {start: NOW - 900, end: NOW - 840, stages: [stg('scan', 900, 840)]});
 assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl done sm out' && e.textContent === 'scan').length, 1);
+// 지금에서 끝나는 짧은 막대는 오른쪽에 자리가 없어 왼쪽에 쓴다
+Object.assign(live.subagent_list[0], {start: NOW - 30, end: null, stages: [stg('scan', 30)]});
+assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl cur sm out left' && e.textContent === 'scan').length, 1);
 lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
 """
 

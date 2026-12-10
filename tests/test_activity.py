@@ -151,7 +151,11 @@ class Activity(unittest.TestCase):
         self.assertEqual(state["task"], "Fix login #12")
         child, = state["subagent_list"]
         self.assertEqual((child["type"], child["child"], child["task"], child["stages"]),
-                         ("Explore", sub.child, "Find", [{"stage": "explore", "start": self.now + 2, "end": None}]))
+                         ("Explore", sub.child, "Find", [{"stage": "explore", "task": "Find", "start": self.now + 2, "end": None}]))
+        again = Stage(own[1].provider, own[1].project, own[1].session, "", "구현", "Other", self.now + 2, "")
+        split = project_events(events, self.now + 3, [own[1], again])[0]["stages"]
+        self.assertEqual([(s["stage"], s["task"], s["start"] - self.now) for s in split],
+                         [("구현", "Fix login #12", 0), ("구현", "Other", 2)])
         stale, = project_events(events, self.now + STALE_SECONDS + 3, [own[1], sub])[0]["subagent_list"]
         orphan = Stage(sub.provider, sub.project, sub.session, "agent-2", "check", "Check", self.now + 2, "")
         only, = [c for c in project_events(events, self.now + 3, [own[1], orphan])[0]["subagent_list"] if c["child"] == "agent-2"]

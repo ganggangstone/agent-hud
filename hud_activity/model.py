@@ -122,11 +122,12 @@ def _new_state(provider, session, at):
 def _trail(stages, end):
     trail = []
     for stage in stages:
-        if trail and trail[-1]["stage"] == stage.stage:
+        # 같은 단계라도 작업이 바뀌면 새 칸이다.
+        if trail and (trail[-1]["stage"], trail[-1]["task"]) == (stage.stage, stage.task):
             continue
         if trail:
             trail[-1]["end"] = stage.at
-        trail.append({"stage": stage.stage, "start": stage.at, "end": None})
+        trail.append({"stage": stage.stage, "task": stage.task, "start": stage.at, "end": None})
     if trail and end is not None:
         trail[-1]["end"] = max(end, trail[-1]["start"])
     return trail
