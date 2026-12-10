@@ -8,7 +8,7 @@ import time
 from .model import Event, Place, Stage, replay_key
 
 RETENTION_SECONDS = 24 * 60 * 60
-MAX_EVENTS = 2000  # events only; stage declarations and places are kept for the whole retention period
+MAX_EVENTS = 2000  # events only; subagent start/end, stage declarations and places are kept for the whole retention period
 
 
 def _create_stages(db):
@@ -95,7 +95,8 @@ class Store:
         db.execute("DELETE FROM stages WHERE at < ?", (now - RETENTION_SECONDS,))
         db.execute("DELETE FROM places WHERE at < ?", (now - RETENTION_SECONDS,))
         db.execute("""DELETE FROM events WHERE rowid IN
-                      (SELECT rowid FROM events ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?)""",
+                      (SELECT rowid FROM events WHERE kind NOT IN ('child_started', 'child_finished')
+                       ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?)""",
                    (MAX_EVENTS,))
 
     def is_enabled(self, project, provider):

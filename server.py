@@ -5602,7 +5602,8 @@ function wtbSubLine(sub, s){
   const live = sub.end == null && !wtbEnded(s), stages = sub.stages || [], hidden = stages.length - WTB_LAST;
   const line = gcEl('span', '');
   line.appendChild(gcEl('i', 'wtb-sd ' + (live ? 'w' : 'i')));
-  line.appendChild(gcEl('b', '', sub.type || t().wtb_sub));
+  line.appendChild(gcEl('b', '', sub.task || sub.type || t().wtb_sub));
+  if(sub.task && sub.type) line.appendChild(gcEl('span', 'wtb-note', sub.type));
   if(hidden > 0) line.appendChild(gcEl('span', 'wtb-note', '+' + hidden));
   stages.slice(Math.max(0, hidden)).forEach((st, i) => {
     if(i || hidden > 0) line.appendChild(gcEl('span', 'wtb-ar', '›'));
@@ -5743,7 +5744,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
       for(const b of wtbSessionBars(s, from, now)) bar(g, b, y + 5, 24, false);
       subs.forEach((sub, i) => {
         const top = y + 37 + 24 * i, bars = wtbSubBars(sub, s, from, now);
-        svgEl(g, 'text', {x: 58, y: top + 13}, wtbFit('↳ ' + (sub.type || t().wtb_sub), X0 - 70, 12));
+        svgEl(g, 'text', {x: 58, y: top + 13}, wtbFit('↳ ' + (sub.task || sub.type || t().wtb_sub), X0 - 70, 12));
         if(bars.length) svgEl(g, 'path', {d: `M${x(sub.start)} ${y + 29}V${top + 7}q0 2 6 2`, class: 'conn'});
         for(const b of bars) bar(g, b, top, 18, true);
       });

@@ -144,8 +144,10 @@ def _stage_fields(state, stages, closed_at):
     for sub in subagents.values():
         if sub["end"] is None and closed_at is not None:
             sub["end"] = max(closed_at, sub["start"])
-    state["subagent_list"] = [dict(sub, stages=_trail([s for s in stages if s.child == sub["child"]], sub["end"]))
-                              for sub in subagents.values()]
+    state["subagent_list"] = []
+    for sub in subagents.values():
+        rows = [s for s in stages if s.child == sub["child"]]
+        state["subagent_list"].append(dict(sub, task=rows[-1].task if rows else "", stages=_trail(rows, sub["end"])))
 
 
 def _observe(state, event):

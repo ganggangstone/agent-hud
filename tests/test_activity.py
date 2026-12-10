@@ -150,8 +150,8 @@ class Activity(unittest.TestCase):
         state = project_events(events, self.now + 3, [own[1], sub])[0]
         self.assertEqual(state["task"], "Fix login #12")
         child, = state["subagent_list"]
-        self.assertEqual((child["type"], child["child"], child["stages"]),
-                         ("Explore", sub.child, [{"stage": "explore", "start": self.now + 2, "end": None}]))
+        self.assertEqual((child["type"], child["child"], child["task"], child["stages"]),
+                         ("Explore", sub.child, "Find", [{"stage": "explore", "start": self.now + 2, "end": None}]))
         stale, = project_events(events, self.now + STALE_SECONDS + 3, [own[1], sub])[0]["subagent_list"]
         self.assertEqual((stale["end"], stale["stages"][0]["end"]), (self.now + 2, self.now + 2))
 
@@ -173,10 +173,12 @@ class Activity(unittest.TestCase):
         with sqlite3.connect(store.path) as db:
             db.execute("DROP TABLE stages")
         store.append([self.stage("plan", -20, call="c"), self.stage("plan", -19, call="c")])
+        store.append([self.event("child_started", -15, child="agent-1")])
         with patch("hud_activity.store.MAX_EVENTS", 3):
             store.append([self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)])
         _, events, stages, _ = store.read(self.roots[0], self.now)
-        self.assertEqual((len(events), len(stages)), (3, 1))
+        self.assertEqual((len(events), len(stages)), (4, 1))
+        self.assertEqual(events[0].kind, "child_started")
         other = Event("codex", self.roots[0], "other", "working", self.now)
         state, = [s for s in project_events([other], self.now, stages) if s["session"] == "session"]
         self.assertEqual((state["state"], state["at"], state["children"], state["recent"], state["stages"][0]["stage"]),

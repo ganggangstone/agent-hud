@@ -872,7 +872,7 @@ const stg = (stage, ago, endAgo) => ({stage, start: NOW - ago, end: endAgo == nu
 const live = {provider: 'claude', session: 'a', state: 'tool_started', tool_kind: 'read', at: NOW - 5, start: NOW - 4000,
   worktree: '/repo/wt', branch: 'feat', task: 'Fix login',
   stages: [stg('plan', 3000, 1200), stg('review', 1200)],
-  subagent_list: [{child: 'c', type: 'Explore', start: NOW - 600, end: null, stages: [stg('scan', 600)]}],
+  subagent_list: [{child: 'c', type: 'Explore', task: 'Find auth', start: NOW - 600, end: null, stages: [stg('scan', 600)]}],
   observations: [{kind: 'instruction_loaded', at: NOW - 3500, subject: 'CLAUDE.md'}, {kind: 'skill_invoked', at: NOW - 2000, subject: 'grill'},
                  {kind: 'skill_invoked', at: NOW - 1900, subject: 'grill'}, {kind: 'skill_read', at: NOW - 100, subject: 'tdd'}],
   tool_times: [NOW - 2500, NOW - 50, NOW - 40]};
@@ -889,7 +889,7 @@ assert.strictEqual(rows[0].className, 'sel');
 const cells = rows[0].children.map(td => td.textContent);
 assert.deepStrictEqual(cells.slice(0, 2), ['feat/repo/wt', 'Fix loginClaude CodeWorking · Read']);
 assert(cells[2].startsWith('plan›review20 min'), cells[2]);
-assert.strictEqual(cells[3], 'Explorescan');
+assert.strictEqual(cells[3], 'Find authExplorescan');
 assert.strictEqual(rows[1].children[2].textContent, T.en.wtb_chip_none);
 assert(c.textContent.includes(T.en.wtb_idle(1, false)));
 assert.deepStrictEqual(c.find(e => e.tag === 'button' && e.className.startsWith('skt-chip')).map(e => e.textContent), ['All 2', 'Working 1', 'Awaiting approval 0', 'Undeclared 1']);
@@ -909,6 +909,7 @@ const svgRows = c.find(e => e.tag === 'g' && e['data-session']);
 assert.deepStrictEqual(svgRows.map(g => g['data-session']), ['claude:a', 'codex:b']);
 assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'clip none').length, 1);
 assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'conn').length, 1);
+assert(svgRows[0].find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Find auth')));
 assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('review · ') && e.textContent.endsWith('now · 20 min')));
 lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
 """
