@@ -3,17 +3,28 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import sqlite3
 import sys
 import time
 
-from .adapters import HOOKS, PROVIDERS, find_project, normalize, stage_error
+from .adapters import HOOKS, PROVIDERS, find_project, normalize, project_key, stage_error
 from .local import local_path
 from .model import project_events
 from .store import Store
 
 INPUT_LIMIT = 512 * 1024
 FAILURES = (OSError, ValueError, RuntimeError, sqlite3.Error)
+STAGE_REQUEST = ('Agent HUD: before you start working, and whenever your stage changes, run: '
+                 'agent-hud stage set <stage> --task "<task title>" (stage: one word, max 20 chars, '
+                 'e.g. plan, implement, test, review; task: a short title, max 40 chars, not a sentence). '
+                 'Run it as its own command.')
+PROMPT_REQUEST = ('Agent HUD: if this request starts new work or changes your stage, '
+                  'run agent-hud stage set <stage> --task "<task title>" first, as its own command.')
+# Hook events whose output the provider adds to the model context.
+CONTEXT = {("claude", "SessionStart"): STAGE_REQUEST, ("codex", "SessionStart"): STAGE_REQUEST,
+           ("claude", "SubagentStart"): STAGE_REQUEST,
+           ("claude", "UserPromptSubmit"): PROMPT_REQUEST, ("codex", "UserPromptSubmit"): PROMPT_REQUEST}
 
 
 def read_panel(home, project, roots):
@@ -22,8 +33,8 @@ def read_panel(home, project, roots):
     if panel["registered"]:
         try:
             now = time.time()
-            enabled, events, stages = Store(home).read(project, now)
-            sessions = project_events(events, now, stages)
+            enabled, events, stages, places = Store(home).read(project_key(project), now)
+            sessions = project_events(events, now, stages, places)
             providers = {provider: [] for provider in PROVIDERS}
             timeline = []
             for session in sessions:
@@ -91,16 +102,22 @@ def ingest(args, home):
             return 0
         data = sys.stdin.buffer.read(INPUT_LIMIT + 1)
         if len(data) <= INPUT_LIMIT:
-            events = normalize(args[0], json.loads(data), roots, time.time(),
-                               args[1] if len(args) == 2 else None)
+            payload = json.loads(data)
+            events = normalize(args[0], payload, roots, time.time(), args[1] if len(args) == 2 else None)
             if events:
                 store.append(events)
+                name = args[1] if len(args) == 2 else payload.get("hook_event_name")
+                context = CONTEXT.get((args[0], name))
+                if (context and store.is_enabled(events[0].project, args[0])
+                        and shutil.which("agent-hud") is not None):
+                    print(json.dumps({"hookSpecificOutput": {"hookEventName": name,
+                                                             "additionalContext": context}}))
     except FAILURES:
         pass
     finally:
         if neutral is not None:
             print(neutral)
-    # Observers never decide hook policy or return provider-visible content.
+    # Observers never decide hook policy; the only provider-visible content is the fixed stage request above.
     return 0
 
 
@@ -128,7 +145,7 @@ def run(args, home, roots, launcher):
             if project is None or target != local_path(project):
                 print("agent-hud: select a registered project root", file=sys.stderr)
                 return 2
-            Store(home).set_enabled(project, args[1], args[0] == "enable")
+            Store(home).set_enabled(project_key(project), args[1], args[0] == "enable")
             return 0
         except FAILURES:
             print("agent-hud: activity settings unavailable", file=sys.stderr)

@@ -1,4 +1,6 @@
 """Isolated checks for provider activity, projection, and the installed CLI."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,9 +15,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from hud_activity.adapters import normalize
-from hud_activity.cli import hook_plan, read_panel
-from hud_activity.model import Event, STALE_SECONDS, Stage, project_events
+from hud_activity.adapters import git_place, normalize
+from hud_activity.cli import hook_plan, ingest, read_panel, run as activity_run
+from hud_activity.model import Event, Place, STALE_SECONDS, Stage, project_events
 from hud_activity.store import Store
 
 
@@ -124,7 +126,7 @@ class Activity(unittest.TestCase):
             self.assertEqual(len(store.read(self.roots[0], self.now)[1]), 3)
         self.assertEqual(store.directory.stat().st_mode & 0o777, 0o700)
         store.set_enabled(self.roots[0], "codex", False)
-        self.assertEqual(store.read(self.roots[0], self.now), ([], [], []))
+        self.assertEqual(store.read(self.roots[0], self.now), ([], [], [], []))
         store.path.write_text("corrupt DB")
         self.assertTrue(read_panel(self.home, self.roots[0], self.roots)["unavailable"])
 
@@ -173,14 +175,14 @@ class Activity(unittest.TestCase):
         store.append([self.stage("plan", -20, call="c"), self.stage("plan", -19, call="c")])
         with patch("hud_activity.store.MAX_EVENTS", 3):
             store.append([self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)])
-        _, events, stages = store.read(self.roots[0], self.now)
+        _, events, stages, _ = store.read(self.roots[0], self.now)
         self.assertEqual((len(events), len(stages)), (3, 1))
         other = Event("codex", self.roots[0], "other", "working", self.now)
         state, = [s for s in project_events([other], self.now, stages) if s["session"] == "session"]
         self.assertEqual((state["state"], state["at"], state["children"], state["recent"], state["stages"][0]["stage"]),
                          ("unknown", self.now - 20, 0, [], "plan"))
         store.set_enabled(self.roots[0], "codex", False)
-        self.assertEqual(store.read(self.roots[0], self.now), ([], [], []))
+        self.assertEqual(store.read(self.roots[0], self.now), ([], [], [], []))
 
     def test_copied_install_cli_and_lock(self):
         install = self.home / "install"
@@ -188,7 +190,7 @@ class Activity(unittest.TestCase):
         shutil.copy(ROOT / "server.py", install)
         shutil.copytree(ROOT / "hud_activity", install / "hud_activity")
         (self.home / "projects.json").write_text(json.dumps({self.roots[0]: self.now}))
-        env = dict(os.environ, AGENT_HUD_HOME=str(self.home), AGENT_HUD_NO_BROWSER="1")
+        env = dict(os.environ, AGENT_HUD_HOME=str(self.home), AGENT_HUD_NO_BROWSER="1", PATH="/usr/bin:/bin")
 
         def run(*args, payload=""):
             return subprocess.run([sys.executable, str(install / "server.py"), "activity", *args],
@@ -213,6 +215,52 @@ class Activity(unittest.TestCase):
         self.assertEqual(run("ingest", "claude", payload="x" * (512 * 1024 + 1)).returncode, 0)
         self.assertEqual(run("disable", "claude", str(self.project)).returncode, 0)
         self.assertFalse(read_panel(self.home, self.roots[0], self.roots)["sessions"])
+
+    def git_repo(self):
+        """A main checkout on `main` and a linked worktree whose .git file points into it, detached."""
+        repo, tree = self.home / "repo", self.home / "trees" / "wt"
+        (repo / ".git" / "worktrees" / "wt").mkdir(parents=True)
+        (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        (repo / ".git" / "worktrees" / "wt" / "commondir").write_text("../..\n")
+        (repo / ".git" / "worktrees" / "wt" / "HEAD").write_text("0123456789abcdef\n")
+        (tree / "frontend").mkdir(parents=True)
+        (tree / ".git").write_text(f"gitdir: {repo}/.git/worktrees/wt\n")
+        return Path(os.path.realpath(repo)), Path(os.path.realpath(tree))
+
+    def test_git_place_and_repo_attribution(self):
+        repo, tree = self.git_repo()
+        (repo / "src").mkdir()
+        self.assertEqual(git_place(str(repo / "src")), (str(repo), str(repo), "main"))
+        self.assertEqual(git_place(str(tree / "frontend")), (str(repo), str(tree), "0123456"))
+        roots = [str(tree / "frontend")]
+        event, place = normalize("codex", dict(self.payload("SessionStart"), cwd=str(tree)), roots, self.now)
+        self.assertEqual((event.project, place), (str(repo), Place("codex", str(repo), event.session,
+                                                                   str(tree), "0123456", self.now)))
+        other = self.home / "other"
+        (other / ".git").mkdir(parents=True)
+        (other / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        self.assertFalse(normalize("codex", dict(self.payload("SessionStart"), cwd=str(other)), roots, self.now))
+        self.assertEqual(activity_run(["enable", "codex", roots[0]], self.home, roots, []), 0)
+        Store(self.home).append([event, place])
+        session, = read_panel(self.home, roots[0], roots)["sessions"]
+        self.assertEqual((session["worktree"], session["branch"]), (str(tree), "0123456"))
+
+    def test_ingest_requests_stage_only_for_enabled_session_start(self):
+        (self.home / "projects.json").write_text(json.dumps({self.roots[0]: self.now}))
+        Store(self.home).set_enabled(self.roots[0], "claude", True)
+
+        def hook(provider, name):
+            stdin = io.TextIOWrapper(io.BytesIO(json.dumps(self.payload(name)).encode()))
+            out = io.StringIO()
+            with patch("sys.stdin", stdin), contextlib.redirect_stdout(out), \
+                    patch("hud_activity.cli.shutil.which", return_value="/bin/agent-hud"):
+                self.assertEqual(ingest([provider, name], self.home), 0)
+            return out.getvalue()
+
+        output = json.loads(hook("claude", "SessionStart"))["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "SessionStart")
+        self.assertIn("agent-hud stage set", output["additionalContext"])
+        self.assertEqual((hook("codex", "SessionStart"), hook("claude", "PreToolUse")), ("", ""))
 
 
 if __name__ == "__main__":

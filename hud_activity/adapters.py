@@ -6,7 +6,7 @@ import re
 import shlex
 
 from .local import local_path
-from .model import Event, Stage
+from .model import Event, Place, Stage
 
 PROVIDERS = {"codex": "Codex", "claude": "Claude Code", "agy": "Antigravity CLI", "pi": "Pi"}
 _COMMON = {
@@ -102,6 +102,65 @@ def find_project(roots, raw_paths):
     return next(iter(choices)) if len(choices) == 1 else None
 
 
+_BRANCH = re.compile(r"[\w./-]{1,100}")
+
+
+def _small(path):
+    with open(path, "rb") as handle:
+        data = handle.read(4097)
+    if len(data) > 4096:
+        raise OSError("oversized git metadata")
+    return data.decode().strip()
+
+
+def git_place(path):
+    """Return (repo_root, worktree_root, branch) for a local path, reading git metadata files only."""
+    try:
+        current = local_path(path) if isinstance(path, str) and path.startswith("/") else None
+        for _ in range(64):
+            if current is None:
+                return None
+            dot = os.path.join(current, ".git")
+            if os.path.isdir(dot):
+                gitdir = dot
+                break
+            if os.path.isfile(dot):
+                text = _small(dot)
+                if not text.startswith("gitdir:"):
+                    return None
+                gitdir = local_path(os.path.join(current, text[7:].strip()))
+                break
+            parent = os.path.dirname(current)
+            current = None if parent == current else parent
+        else:
+            return None
+        if gitdir is None or not os.path.isdir(gitdir):
+            return None
+        common = gitdir
+        if os.path.isfile(os.path.join(gitdir, "commondir")):
+            common = local_path(os.path.join(gitdir, _small(os.path.join(gitdir, "commondir"))))
+        repo = os.path.dirname(common) if common and os.path.basename(common) == ".git" else current
+        head = _small(os.path.join(gitdir, "HEAD"))
+    except (OSError, UnicodeDecodeError):
+        return None
+    # A home or root repository (dotfiles) would swallow every unrelated project.
+    if repo in ("/", os.path.expanduser("~"), local_path(os.path.expanduser("~"))):
+        return None
+    branch = head[16:] if head.startswith("ref: refs/heads/") else head[:7]
+    return repo, current, branch if _BRANCH.fullmatch(branch) else ""
+
+
+def project_key(root):
+    """Store key of a registered root: the main checkout of its git repository, else the root itself."""
+    place = git_place(root)
+    return place[0] if place else root
+
+
+def _inside(root, place):
+    path = _path(root)
+    return path is not None and any(path == Path(top) or Path(top) in path.parents for top in place[:2])
+
+
 def _project_path(value, project):
     if not isinstance(value, str) or not value.startswith("/") or len(value) > 4096 or "\0" in value:
         return None
@@ -161,8 +220,13 @@ def normalize(provider, payload, roots, now, explicit_event=None):
         paths = [payload.get("cwd")]
         session = _id(payload.get("session_id"))
     project = find_project(roots, paths)
+    # Every worktree of a repository reports under the repository's main checkout.
+    place = git_place(paths[0]) if session else None
+    if place and (project or any(_inside(root, place) for root in roots)):
+        project = place[0]
     if not session or not project:
         return []
+    files = place[1] if place else project  # instruction and skill paths are relative to the worktree
     session = _id(f"{provider}:{session}")
     turn = _id(payload.get("turn_id") or payload.get("prompt_id"))
     child = _id(payload.get("agent_id" if kind.startswith("child_") else "tool_use_id"))
@@ -182,7 +246,7 @@ def normalize(provider, payload, roots, now, explicit_event=None):
         agent_type = payload.get("agent_type")
         subject = agent_type if isinstance(agent_type, str) and _NAME.fullmatch(agent_type) else ""
     if kind == "instruction_loaded":
-        subject = _instruction(payload.get("file_path"), project)
+        subject = _instruction(payload.get("file_path"), files)
         if not subject:
             return []
     if name == "UserPromptExpansion":
@@ -190,7 +254,7 @@ def normalize(provider, payload, roots, now, explicit_event=None):
         if not (payload.get("expansion_type") == "slash_command"
                 and payload.get("command_source") == "projectSettings"
                 and isinstance(skill, str) and _NAME.fullmatch(skill)
-                and _is_local_skill(project, skill)):
+                and _is_local_skill(files, skill)):
             return []
         subject = skill
     event = Event(provider, project, session, kind, now, turn, child, subject)
@@ -204,7 +268,7 @@ def normalize(provider, payload, roots, now, explicit_event=None):
             and isinstance(tool_call, dict) and tool_call.get("name") == "view_file"):
         inputs = tool_call.get("args")
         if isinstance(inputs, dict) and inputs.get("IsSkillFile") is True:
-            skill = _skill_file(inputs.get("AbsolutePath"), project)
+            skill = _skill_file(inputs.get("AbsolutePath"), files)
             if skill:
                 result.append(Event(provider, project, session, "skill_read", now, child=child, subject=skill))
     if provider == "claude" and kind == "tool_finished" and name == "PostToolUse":
@@ -217,7 +281,9 @@ def normalize(provider, payload, roots, now, explicit_event=None):
                     and response.get("commandName") == skill):
                 result.append(Event(provider, project, session, "skill_invoked", now, turn, child, skill))
         if isinstance(inputs, dict) and payload.get("tool_name") == "Read":
-            skill = _skill_file(inputs.get("file_path"), project)
+            skill = _skill_file(inputs.get("file_path"), files)
             if skill:
                 result.append(Event(provider, project, session, "skill_read", now, turn, child, skill))
+    if place:
+        result.append(Place(provider, project, session, place[1], place[2], now))
     return result

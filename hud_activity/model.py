@@ -31,6 +31,17 @@ class Stage:
     call: str = ""
 
 
+@dataclass(frozen=True)
+class Place:
+    """The worktree folder and branch a session was last seen in."""
+    provider: str
+    project: str
+    session: str
+    worktree: str
+    branch: str
+    at: float
+
+
 def replay_key(event):
     """Use only identifiers that distinguish deliveries of the same provider event."""
     if event.child and event.kind in ("tool_started", "tool_requested", "tool_finished", "child_started",
@@ -44,7 +55,7 @@ def replay_key(event):
     return event.provider, event.project, event.session, event.kind, identity, event.subject
 
 
-def project_events(events, now, stages=()):
+def project_events(events, now, stages=(), places=()):
     sessions = {}
     seen = set()
     for event in sorted(dict.fromkeys(events), key=lambda e: (e.at, e.kind in TERMINAL)):
@@ -68,6 +79,7 @@ def project_events(events, now, stages=()):
     for (provider, session), rows in declared.items():
         # Stage rows outlive the event cap, so a session may be known only from its declarations.
         sessions.setdefault((provider, session), _new_state(provider, session, rows[-1].at))
+    where = {(place.provider, place.session): place for place in sorted(places, key=lambda p: p.at)}
     result = []
     for state in sorted(sessions.values(), key=lambda s: s["at"], reverse=True):
         state.pop("turn")
@@ -86,6 +98,8 @@ def project_events(events, now, stages=()):
         # A declaration is activity too, so a closed trail never ends before its last stage began.
         last = max(state["at"], rows[-1].at) if rows else state["at"]
         _stage_fields(state, rows, last if stale or state["state"] == "session_ended" else None)
+        place = where.get((state["provider"], state["session"]))
+        state["worktree"], state["branch"] = (place.worktree, place.branch) if place else ("", "")
         result.append(state)
     return result
 
