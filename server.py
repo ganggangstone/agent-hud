@@ -3625,14 +3625,14 @@ span.clickable:hover{color:var(--accent)}
 .wtb-head .skt-seg{margin-left:auto}
 .wtb-fold{border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--dim);cursor:pointer}
 .wtb-fold:hover{color:var(--text)}
-table.wtb{width:100%;border-collapse:collapse;min-width:820px}
+table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb th{font-size:11px;font-weight:600;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
 .wtb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
 .wtb tr{cursor:pointer}
 .wtb tr:hover td:not(.wtb-wt){background:var(--off-tint)}
 .wtb tr.sel td:not(.wtb-wt){background:var(--accent-tint)}
 .wtb tr.end td:not(.wtb-wt){color:var(--dim)}
-.wtb td.wtb-wt{border-right:1px solid var(--line);background:var(--bg);width:210px}
+.wtb td.wtb-wt{border-right:1px solid var(--line);background:var(--bg);width:min(210px,30%)}
 .wtb-br{font-size:15px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
 .wtb-path{font-size:11px;color:var(--dim);overflow-wrap:anywhere}
 .wtb-task{font-weight:700;font-size:13px}.wtb-task.no{font-weight:500;color:var(--dim)}
