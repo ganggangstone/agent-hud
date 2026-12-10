@@ -150,6 +150,8 @@ class Activity(unittest.TestCase):
         child, = state["subagent_list"]
         self.assertEqual((child["type"], child["child"], child["stages"]),
                          ("Explore", sub.child, [{"stage": "explore", "start": self.now + 2, "end": None}]))
+        stale, = project_events(events, self.now + STALE_SECONDS + 3, [own[1], sub])[0]["subagent_list"]
+        self.assertEqual((stale["end"], stale["stages"][0]["end"]), (self.now + 2, self.now + 2))
 
     def test_stage_trail_order_duplicates_and_stale(self):
         work = self.event("working", 0)
@@ -173,6 +175,10 @@ class Activity(unittest.TestCase):
             store.append([self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)])
         _, events, stages = store.read(self.roots[0], self.now)
         self.assertEqual((len(events), len(stages)), (3, 1))
+        other = Event("codex", self.roots[0], "other", "working", self.now)
+        state, = [s for s in project_events([other], self.now, stages) if s["session"] == "session"]
+        self.assertEqual((state["state"], state["at"], state["children"], state["recent"], state["stages"][0]["stage"]),
+                         ("unknown", self.now - 20, 0, [], "plan"))
         store.set_enabled(self.roots[0], "codex", False)
         self.assertEqual(store.read(self.roots[0], self.now), ([], [], []))
 

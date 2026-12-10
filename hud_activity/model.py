@@ -54,11 +54,7 @@ def project_events(events, now, stages=()):
         if stable:
             seen.add(stable)
         key = event.provider, event.session
-        state = sessions.setdefault(key, {
-            "provider": event.provider, "session": event.session, "state": "unknown",
-            "at": event.at, "subagents": set(), "tools": {}, "recent": [], "turn": "",
-            "tool_kind": "", "prev_turns": set(), "approval": "", "subagent_map": {},
-        })
+        state = sessions.get(key) or sessions.setdefault(key, _new_state(event.provider, event.session, event.at))
         if event.kind == "child_started" and event.child:
             state["subagent_map"].setdefault(event.child, {"child": event.child, "type": event.subject,
                                                            "start": event.at, "end": None})
@@ -69,6 +65,9 @@ def project_events(events, now, stages=()):
     declared = {}
     for stage in sorted(set(stages), key=lambda s: (s.at, s.stage, s.task)):
         declared.setdefault((stage.provider, stage.session), []).append(stage)
+    for (provider, session), rows in declared.items():
+        # Stage rows outlive the event cap, so a session may be known only from its declarations.
+        sessions.setdefault((provider, session), _new_state(provider, session, rows[-1].at))
     result = []
     for state in sorted(sessions.values(), key=lambda s: s["at"], reverse=True):
         state.pop("turn")
@@ -83,10 +82,18 @@ def project_events(events, now, stages=()):
             state["tool_kind"] = ""
         state["children"] = 0 if stale else len(subagents)
         state["tools"] = 0 if stale else len(tools)
-        _stage_fields(state, declared.get((state["provider"], state["session"]), []),
-                      state["at"] if stale or state["state"] == "session_ended" else None)
+        rows = declared.get((state["provider"], state["session"]), [])
+        # A declaration is activity too, so a closed trail never ends before its last stage began.
+        last = max(state["at"], rows[-1].at) if rows else state["at"]
+        _stage_fields(state, rows, last if stale or state["state"] == "session_ended" else None)
         result.append(state)
     return result
+
+
+def _new_state(provider, session, at):
+    return {"provider": provider, "session": session, "state": "unknown", "at": at, "subagents": set(),
+            "tools": {}, "recent": [], "turn": "", "tool_kind": "", "prev_turns": set(), "approval": "",
+            "subagent_map": {}}
 
 
 def _trail(stages, end):
@@ -111,11 +118,11 @@ def _stage_fields(state, stages, closed_at):
     for stage in stages:
         if stage.child:
             subagents.setdefault(stage.child, {"child": stage.child, "type": "", "start": stage.at, "end": None})
-    state["subagent_list"] = [
-        dict(sub, stages=_trail([s for s in stages if s.child == sub["child"]],
-                                sub["end"] if sub["end"] is not None else closed_at))
-        for sub in subagents.values()
-    ]
+    for sub in subagents.values():
+        if sub["end"] is None and closed_at is not None:
+            sub["end"] = max(closed_at, sub["start"])
+    state["subagent_list"] = [dict(sub, stages=_trail([s for s in stages if s.child == sub["child"]], sub["end"]))
+                              for sub in subagents.values()]
 
 
 def _observe(state, event):
