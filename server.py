@@ -3323,12 +3323,12 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
    서드파티 개인 프로젝트라 그렇게 보이면 안 된다. */
 :root{
   --bg:#eeefe9;--panel:#ffffff;--border:#d3d6ca;--line:#e3e5dc;--text:#23251d;--dim:#6c6e63;
-  --accent:#836313;--on:#2f7a4f;--bad:#c0392b;--off:#62655a;--on-tint:#e6f2ea;--off-tint:#e7e9df;--accent-tint:#f6efd9;
+  --accent:#836313;--on:#2f7a4f;--bad:#c0392b;--off:#62655a;--on-tint:#e6f2ea;--off-tint:#e7e9df;--accent-tint:#f6efd9;--wait:#b45f06;--wait-tint:#fbe8d0;
   --shadow:0 1px 2px rgba(35,37,29,.05),0 1px 6px rgba(35,37,29,.04);
 }
 :root[data-theme="dark"]{
   --bg:#14150f;--panel:#1c1e17;--border:#3a3d32;--line:#2c2e25;--text:#eceee4;--dim:#8f9284;
-  --accent:#e8bb4e;--on:#6bbf8a;--bad:#e5705f;--off:#8f9284;--on-tint:rgba(107,191,138,.13);--off-tint:rgba(143,146,132,.11);--accent-tint:rgba(232,187,78,.14);
+  --accent:#e8bb4e;--on:#6bbf8a;--bad:#e5705f;--off:#8f9284;--on-tint:rgba(107,191,138,.13);--off-tint:rgba(143,146,132,.11);--accent-tint:rgba(232,187,78,.14);--wait:#e39a4f;--wait-tint:rgba(227,154,79,.16);
   --shadow:0 1px 2px rgba(0,0,0,.34),0 1px 6px rgba(0,0,0,.26);
 }
 *{box-sizing:border-box}
@@ -3603,6 +3603,66 @@ span.clickable:hover{color:var(--accent)}
 .ov-path{font-size:12px;color:var(--dim);font-family:ui-monospace,"SF Mono",Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ov-br{flex:none;font-size:11px;color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:1px 8px;white-space:nowrap}
 .ov-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.wtb-page{grid-column:1/-1;min-width:0}
+.wtb-head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:0 0 12px}
+.wtb-head .skt-chips,.wtb-head .wtb-fold{margin-left:auto}
+.wtb-head .wtb-fold+.skt-seg{margin-left:0}
+.wtb-head .skt-seg{margin-left:auto}
+.wtb-fold{border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--dim);cursor:pointer}
+.wtb-fold:hover{color:var(--text)}
+table.wtb{width:100%;border-collapse:collapse;min-width:820px}
+.wtb th{font-size:11px;font-weight:600;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.wtb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.wtb tr{cursor:pointer}
+.wtb tr:hover td:not(.wtb-wt){background:var(--off-tint)}
+.wtb tr.sel td:not(.wtb-wt){background:var(--accent-tint)}
+.wtb tr.end td:not(.wtb-wt){color:var(--dim)}
+.wtb td.wtb-wt{border-right:1px solid var(--line);background:var(--bg);width:210px}
+.wtb-br{font-size:15px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.wtb-path{font-size:11px;color:var(--dim);overflow-wrap:anywhere}
+.wtb-task{font-weight:700;font-size:13px}.wtb-task.no{font-weight:500;color:var(--dim)}
+.wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
+.wtb-ag b,.wtb-sub b{font-weight:600}
+.wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
+.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait)}.wtb-sd.i{background:var(--dim);opacity:.6}.wtb-sd.n{border:1px solid var(--dim)}
+.wtb-trail{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wtb-tr{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);color:var(--dim);background:var(--panel)}
+.wtb-tr.done{border-color:var(--on);color:var(--on);background:var(--on-tint)}
+.wtb-tr.cur{border-color:var(--accent);color:var(--panel);background:var(--accent)}
+.wtb-ar,.wtb-note{color:var(--dim);font-size:11px}
+.wtb-nosig{font-size:12px;color:var(--dim);border:1px dashed var(--dim);border-radius:6px;padding:5px 9px;display:inline-block}
+.wtb-sub{display:flex;flex-direction:column;gap:4px}
+.wtb-sub>span{display:inline-flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap}
+.wtb-sub .cur{color:var(--accent);font-weight:600}
+.wtb-page>.wtb-fold{margin-top:10px}
+.wtb-idle{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px}
+.wtb-idle>div{display:flex;gap:10px;align-items:baseline}
+.wtb-dia{overflow-x:auto}
+.wtb-dia svg{display:block;width:100%;min-width:900px;height:auto}
+.wtb-dia text{fill:var(--text);font-size:12px}
+.wtb-dia .hd{font-size:11px;font-weight:700;fill:var(--dim);letter-spacing:.06em}
+.wtb-dia .lane{fill:var(--bg)}.wtb-dia .hit{fill:transparent}.wtb-dia .sel{fill:var(--accent-tint)}
+.wtb-dia .row{cursor:pointer}
+.wtb-dia .br,.wtb-dia .task{font-size:13px;font-weight:700}.wtb-dia .task.no{font-weight:500;fill:var(--dim)}
+.wtb-dia .pt{font-size:11px;fill:var(--dim)}
+.wtb-dia .tick{stroke:var(--line)}
+.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--dim);opacity:.6}.wtb-dia .dot.n{fill:var(--panel);stroke:var(--dim)}
+.wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
+.wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
+.wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
+.wtb-dia .bar.none{fill:var(--bg);stroke:var(--dim);stroke-dasharray:4 3}.wtb-dia .lbl.none,.wtb-dia .clip.none{fill:var(--dim)}
+.wtb-dia .h1{fill:var(--wait-tint)}.wtb-dia .h2{fill:var(--wait);opacity:.4}
+.wtb-dia .lbl{font-weight:600;text-anchor:middle;pointer-events:none}.wtb-dia .lbl.sm{font-size:11px}
+.wtb-dia .conn{fill:none;stroke:var(--dim);stroke-width:1.4}
+.wtb-dia .now{stroke:var(--accent);stroke-width:2}.wtb-dia .nowt{fill:var(--accent);font-weight:600;text-anchor:end}
+.wtb-det{margin-top:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.wtb-det h2{margin:0;font-size:13px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.wtb-cols{display:flex;overflow-x:auto}
+.wtb-col{flex:1 1 160px;min-width:150px;border:1px solid var(--border);background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-left:-1px;position:relative}
+.wtb-col:first-child{border-radius:8px 0 0 8px;margin-left:0}.wtb-col:last-child{border-radius:0 8px 8px 0}.wtb-col:only-child{border-radius:8px}
+.wtb-col.cur{border-color:var(--accent);background:var(--accent-tint);z-index:1}
+.wtb-col b{font-size:12px;display:flex;justify-content:space-between;gap:8px}.wtb-col b span{font-weight:400;color:var(--dim);font-size:11px}
+.wtb-f{display:inline-flex;font-size:12px;border-radius:6px;padding:2px 8px;border:1px solid var(--accent);background:var(--accent-tint);color:var(--text);width:max-content;max-width:100%;overflow-wrap:anywhere}
 .ov-st{border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .ov-l{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .ov-v{font-size:20px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -3653,6 +3713,7 @@ span.clickable:hover{color:var(--accent)}
 <header class="top">
   <span class="crumb" id="crumb"></span>
   <div id="tabs" role="tablist"></div>
+  <span id="viewSeg"></span>
   <span class="ctl">
     <span id="topCopy"></span>
     <span id="installWrap">
@@ -3729,6 +3790,20 @@ const T = {
       session_ended:'Session ended', skill_invoked:'Skill invoked', instruction_loaded:'Instruction loaded',
       skill_read:'Skill file read'},
     title_groups: 'Groups', title_instructions: 'Instructions', title_skills: 'Skills',
+    title_worktrees: 'Worktrees', wtb_list: 'List', wtb_diagram: 'Diagram',
+    wtb_title: 'Worktrees · sessions · stages', wtb_diagram_title: 'Over time', wtb_axis: 'Worktree · session · subagent',
+    wtb_chip_all: 'All', wtb_chip_working: 'Working', wtb_chip_approval: 'Awaiting approval', wtb_chip_none: 'Undeclared',
+    wtb_col_wt: 'Worktree', wtb_col_session: 'Session · task', wtb_col_stage: 'Stage', wtb_col_sub: 'Subagents',
+    wtb_no_task: 'Task not declared', wtb_done: 'done', wtb_sub: 'subagent', wtb_now: 'now', wtb_before: 'Before declaring',
+    wtb_st_approval: 'Awaiting approval', wtb_st_ended: 'Ended', wtb_reads: 'Read in each stage',
+    wtb_empty: 'No sessions observed in this project in the last 24 hours',
+    wtb_ranges: {600: '10 min', 3600: '1 hour', 21600: '6 hours', 86400: '24 hours'},
+    wtb_for: m => `${m} min`,
+    wtb_dur: m => `${m} min`,
+    wtb_invoked: s => `${s} invoked`,
+    wtb_read: s => `${s} read`,
+    wtb_idle: (n, open) => `${n} worktree${n === 1 ? '' : 's'} without sessions ${open ? '▾' : 'folded ▸'}`,
+    wtb_ended: (n, open) => `Ended sessions ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
@@ -3964,6 +4039,20 @@ const T = {
       session_ended:'세션 종료', skill_invoked:'스킬 호출', instruction_loaded:'지침 로드',
       skill_read:'스킬 파일 읽음'},
     title_groups: '그룹', title_instructions: '지침', title_skills: '스킬',
+    title_worktrees: '워크트리', wtb_list: '목록', wtb_diagram: '도식',
+    wtb_title: '워크트리 · 세션 · 단계', wtb_diagram_title: '시간 흐름으로 보기', wtb_axis: '워크트리 · 세션 · 하위 에이전트',
+    wtb_chip_all: '전체', wtb_chip_working: '작업 중', wtb_chip_approval: '승인 대기', wtb_chip_none: '선언 없음',
+    wtb_col_wt: '워크트리', wtb_col_session: '세션 · 작업', wtb_col_stage: '단계', wtb_col_sub: '하위 에이전트',
+    wtb_no_task: '작업 미선언', wtb_done: '완료', wtb_sub: '하위 에이전트', wtb_now: '지금', wtb_before: '선언 전',
+    wtb_st_approval: '승인 대기', wtb_st_ended: '종료', wtb_reads: '단계별로 읽은 것',
+    wtb_empty: '최근 24시간 동안 이 프로젝트에서 관측된 세션이 없습니다',
+    wtb_ranges: {600: '10분', 3600: '1시간', 21600: '6시간', 86400: '24시간'},
+    wtb_for: m => `${m}분째`,
+    wtb_dur: m => `${m}분`,
+    wtb_invoked: s => `${s} 호출`,
+    wtb_read: s => `${s} 읽음`,
+    wtb_idle: (n, open) => `세션이 없는 워크트리 ${n}개${open ? ' ▾' : '는 접혀 있음 ▸'}`,
+    wtb_ended: (n, open) => `종료된 세션 ${n} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
@@ -4268,8 +4357,8 @@ function renderTokens(c, tk, agents){
   c.appendChild(box);
 }
 const fmtTime = ts => new Date(ts*1000).toLocaleDateString(undefined,{month:'2-digit',day:'2-digit'}) + ' ' + new Date(ts*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
-const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills' };
-const TABS = ['Activity', 'Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups'];
+const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills', Worktrees: 'title_worktrees' };
+const TABS = ['Activity', 'Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups', 'Worktrees'];
 // ?tab= 이 있으면 그걸 쓴다. 특정 탭을 링크로 걸거나 캡처할 때 필요하다.
 let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
 if(activeTab === 'Overview') activeTab = 'Activity';
@@ -4292,7 +4381,18 @@ function renderTabs(){
     el.onclick = () => { selectTab(tabKey); renderHeadline(); rerender(); };
     bar.appendChild(el);
   }
+  // 워크트리 탭에서만 탭 옆에 [목록 | 도식]을 둔다. 고른 보기는 기기별로 기억한다.
+  const slot = document.getElementById('viewSeg');
+  slot.replaceChildren();
+  if(activeTab === 'Worktrees') slot.appendChild(segControl(['list', 'diagram'].map(key => ({key, label: t()['wtb_' + key], cls: 'm'})), wtbView, key => {
+    wtbView = key;
+    try{ localStorage.setItem('agent-hud-wt-view', key); } catch(e){}
+    renderTabs();
+    if(lastState) paintBody(lastState);
+  }));
 }
+let wtbView = 'list';
+try{ if(localStorage.getItem('agent-hud-wt-view') === 'diagram') wtbView = 'diagram'; } catch(e){}
 renderTabs();
 let polling = true;
 // tick()은 polling=false면 즉시 반환한다(파일 내용을 펼쳐두면 그렇게 된다).
@@ -5383,6 +5483,291 @@ function renderActivity(container, panel){
   }
 }
 
+// ---- 워크트리 탭: 워크트리 · 세션 · 단계를 목록과 시간 흐름(도식) 두 보기로 ----
+// 두 보기는 같은 세션 목록과 선택한 세션, 아래 「단계별로 읽은 것」 띠를 함께 쓴다.
+// 범위·필터·펼침·선택은 이 창에서만 유지한다(보기 선택만 wtbView로 기억).
+let wtbRange = 3600, wtbFilter = 'all', wtbSelected = '', wtbEndedOpen = false, wtbIdleOpen = false;
+const WTB_RANGES = [600, 3600, 21600, 86400];
+const WTB_TICKS = {600: 120, 3600: 600, 21600: 3600, 86400: 14400};
+const WTB_CHIPS = ['all', 'working', 'approval', 'none'];
+const WTB_LAST = 4;   // 단계가 이보다 많으면 앞쪽을 +N으로 접는다
+const SVGNS = 'http://www.w3.org/2000/svg';
+const wtbKey = s => s.provider + ':' + s.session;
+// 세션 종료 또는 15분 넘게 소식이 없는 세션(상태 미확인)은 끝난 것으로 본다.
+const wtbEnded = s => s.state === 'session_ended' || s.state === 'unknown';
+const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w'
+  : !(s.stages || []).length && !wtbEnded(s) ? 'n' : 'i';
+const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
+function wtbStateWord(s){
+  if(s.state === 'approval_requested') return t().wtb_st_approval;
+  if(ACTIVITY_WORKING.includes(s.state)) return [t().ov_st_work, s.tool_kind && t().activity_tool_kinds[s.tool_kind]].filter(Boolean).join(' · ');
+  return wtbEnded(s) ? t().wtb_st_ended : t().ov_st_idle;
+}
+const wtbHM = ts => new Date(ts * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+const wtbMin = sec => Math.max(0, Math.round(sec / 60));
+function wtbPath(path){
+  const parts = path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~').split('/');
+  return parts.length > 4 ? parts[0] + '/…/' + parts.slice(-2).join('/') : parts.join('/');
+}
+// 세션을 워크트리별로 묶는다. 진행 중인 세션이 먼저, 그다음 최근 순이고 워크트리 순서도 그 첫 세션을 따른다.
+function wtbLanes(p, sessions){
+  const lanes = new Map();
+  const ended = s => wtbEnded(s) ? 1 : 0;
+  for(const s of [...sessions].sort((a, b) => ended(a) - ended(b) || b.at - a.at)){
+    const path = s.worktree || p.project_dir;
+    if(!lanes.has(path)){
+      const row = (p.worktrees || []).find(w => w.path === path);
+      lanes.set(path, {path, branch: row?.branch || s.branch || baseName(path), sessions: []});
+    }
+    lanes.get(path).sessions.push(s);
+  }
+  return [...lanes.values()];
+}
+// 단계 막대: 선언 전(none) · 지난 단계(done) · 지금 단계(cur). from보다 먼저 시작한 막대는 clipped.
+function wtbBars(stages, start, end, live, from, idle){
+  const bars = [];
+  const add = (kind, label, a, b) => { if(b >= from && b >= a) bars.push({kind, label, start: a, end: b, clipped: a < from}); };
+  const first = stages.length ? stages[0].start : end;
+  if(!stages.length || first - start >= 1) add('none', stages.length ? t().wtb_before : idle, start, first);
+  for(const st of stages) add(st.end == null && live ? 'cur' : 'done', st.stage, st.start, st.end ?? end);
+  return bars;
+}
+// 세션 막대. 승인을 기다리는 동안은 마지막 관측부터 지금까지 빗금(wait)으로 잇는다.
+function wtbSessionBars(s, from, now){
+  const waiting = s.state === 'approval_requested', live = !wtbEnded(s);
+  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, wtbStateWord(s));
+  if(live && waiting && now >= from) bars.push({kind: 'wait', label: t().wtb_st_approval, start: s.at, end: now, clipped: s.at < from});
+  return bars;
+}
+function wtbSubBars(sub, s, from, now){
+  const live = sub.end == null && !wtbEnded(s);
+  return wtbBars(sub.stages || [], sub.start, sub.end ?? (live ? now : s.at), live, from, '');
+}
+// 아래 띠: 선택한 세션의 단계마다 그 단계 동안 읽은 지침·스킬(읽은 순서, 같은 것은 한 번), 도구 호출 수, 띄운 하위 에이전트 수.
+function wtbBuckets(s){
+  const stages = s.stages || [], live = !wtbEnded(s);
+  const col = (stage, start, current) => ({stage, start, current, items: [], tools: 0, subs: 0});
+  const cols = stages.map(st => col(st.stage, st.start, live && st.end == null));
+  const pre = col(stages.length ? t().wtb_before : t().wtb_chip_none, s.start ?? s.at, live && !stages.length);
+  const at = ts => cols.findLast(c => ts >= c.start) || pre;
+  for(const o of s.observations || []){
+    const bucket = at(o.at);
+    if(!bucket.items.some(x => x.kind === o.kind && x.subject === o.subject)) bucket.items.push(o);
+  }
+  for(const ts of s.tool_times || []) at(ts).tools++;
+  for(const sub of s.subagent_list || []) at(sub.start).subs++;
+  return (pre.items.length || pre.tools || pre.subs || !cols.length ? [pre] : []).concat(cols);
+}
+function renderWorktreeBoard(c, p){
+  c.className = 'wtb-page';
+  if(!p.registered || p.unavailable){ c.appendChild(gcEl('div', 'empty', p.unavailable ? t().activity_unavailable : t().activity_project)); return; }
+  const now = Date.now() / 1000, sessions = p.sessions || [];
+  const redraw = () => { polling = true; if(lastState) paintBody(lastState); };
+  if(!sessions.some(s => wtbKey(s) === wtbSelected)) wtbSelected = sessions.length ? wtbKey(wtbLanes(p, sessions)[0].sessions[0]) : '';
+  (wtbView === 'diagram' ? wtbDiagram : wtbList)(c, p, sessions, now, redraw);
+  const selected = sessions.find(s => wtbKey(s) === wtbSelected);
+  if(selected) c.appendChild(wtbStrip(selected, p));
+}
+function wtbTrail(stages, live, now){
+  const el = gcEl('div', 'wtb-trail'), hidden = stages.length - WTB_LAST;
+  if(hidden > 0){
+    const more = gcEl('span', 'wtb-tr', '+' + hidden);
+    more.title = stages.slice(0, hidden).map(st => st.stage).join(' › ');
+    el.appendChild(more);
+  }
+  stages.slice(Math.max(0, hidden)).forEach((st, i) => {
+    if(i || hidden > 0) el.appendChild(gcEl('span', 'wtb-ar', '›'));
+    const current = live && st.end == null;
+    el.appendChild(gcEl('span', 'wtb-tr ' + (current ? 'cur' : 'done'), st.stage));
+    if(current) el.appendChild(gcEl('span', 'wtb-note', t().wtb_for(wtbMin(now - st.start))));
+  });
+  return el;
+}
+function wtbSubLine(sub, s){
+  const live = sub.end == null && !wtbEnded(s), stages = sub.stages || [], hidden = stages.length - WTB_LAST;
+  const line = gcEl('span', '');
+  line.appendChild(gcEl('i', 'wtb-sd ' + (live ? 'w' : 'i')));
+  line.appendChild(gcEl('b', '', sub.type || t().wtb_sub));
+  if(hidden > 0) line.appendChild(gcEl('span', 'wtb-note', '+' + hidden));
+  stages.slice(Math.max(0, hidden)).forEach((st, i) => {
+    if(i || hidden > 0) line.appendChild(gcEl('span', 'wtb-ar', '›'));
+    line.appendChild(gcEl('span', live && st.end == null ? 'cur' : '', st.stage));
+  });
+  if(!live) line.appendChild(gcEl('span', 'wtb-note', '· ' + t().wtb_done));
+  return line;
+}
+function wtbList(c, p, sessions, now, redraw){
+  const head = gcEl('div', 'wtb-head');
+  head.appendChild(gcEl('h1', '', t().wtb_title));
+  const chips = gcEl('div', 'skt-chips');
+  for(const k of WTB_CHIPS){
+    const chip = gcEl('button', 'skt-chip' + (wtbFilter === k ? ' is-on' : ''), t()['wtb_chip_' + k] + ' ');
+    chip.type = 'button';
+    chip.appendChild(gcEl('b', '', String(sessions.filter(wtbMatch[k]).length)));
+    chip.onclick = () => { wtbFilter = k; redraw(); };
+    chips.appendChild(chip);
+  }
+  head.appendChild(chips);
+  c.appendChild(head);
+  const lanes = wtbLanes(p, sessions.filter(wtbMatch[wtbFilter]));
+  if(!lanes.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty));
+  else {
+    const wrap = gcEl('div', 'skt-wrap'), table = gcEl('table', 'wtb'), thead = gcEl('thead', ''), tbody = gcEl('tbody', '');
+    const hr = gcEl('tr', '');
+    for(const k of ['wtb_col_wt', 'wtb_col_session', 'wtb_col_stage', 'wtb_col_sub']){ const th = gcEl('th', '', t()[k]); th.scope = 'col'; hr.appendChild(th); }
+    thead.appendChild(hr); table.appendChild(thead); table.appendChild(tbody); wrap.appendChild(table);
+    for(const lane of lanes) lane.sessions.forEach((s, i) => {
+      const tr = gcEl('tr', [wtbKey(s) === wtbSelected ? 'sel' : '', wtbEnded(s) ? 'end' : ''].join(' ').trim());
+      tr.dataset.session = wtbKey(s);
+      tr.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
+      if(!i){
+        const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.length;
+        td.appendChild(gcEl('div', 'wtb-br', lane.branch));
+        const path = gcEl('div', 'wtb-path', wtbPath(lane.path)); path.title = lane.path; td.appendChild(path);
+        tr.appendChild(td);
+      }
+      const who = gcEl('td', '');
+      who.appendChild(gcEl('div', 'wtb-task' + (s.task ? '' : ' no'), s.task || t().wtb_no_task));
+      const agent = gcEl('div', 'wtb-ag');
+      agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s)));
+      agent.appendChild(gcEl('b', '', p.providers[s.provider] || s.provider));
+      agent.appendChild(gcEl('span', '', wtbStateWord(s)));
+      who.appendChild(agent); tr.appendChild(who);
+      const stage = gcEl('td', '');
+      stage.appendChild((s.stages || []).length ? wtbTrail(s.stages, !wtbEnded(s), now) : gcEl('span', 'wtb-nosig', t().wtb_chip_none));
+      tr.appendChild(stage);
+      const subs = gcEl('td', ''), list = s.subagent_list || [];
+      if(!list.length) subs.appendChild(gcEl('span', 'wtb-note', '—'));
+      else { const box = gcEl('div', 'wtb-sub'); for(const sub of list) box.appendChild(wtbSubLine(sub, s)); subs.appendChild(box); }
+      tr.appendChild(subs);
+      tbody.appendChild(tr);
+    });
+    c.appendChild(wrap);
+  }
+  // 세션이 없는 워크트리는 개수만 보이고 누르면 펼친다.
+  const busy = new Set(sessions.map(s => s.worktree || p.project_dir));
+  const idle = (p.worktrees || []).filter(w => !busy.has(w.path));
+  if(!idle.length) return;
+  const fold = gcEl('button', 'wtb-fold', t().wtb_idle(idle.length, wtbIdleOpen));
+  fold.type = 'button'; fold.ariaExpanded = String(wtbIdleOpen);
+  fold.onclick = () => { wtbIdleOpen = !wtbIdleOpen; redraw(); };
+  c.appendChild(fold);
+  if(!wtbIdleOpen) return;
+  const box = gcEl('div', 'wtb-idle');
+  for(const w of idle){
+    const row = gcEl('div', '');
+    row.appendChild(gcEl('b', '', w.branch || t().wt_detached));
+    const path = gcEl('span', 'wtb-path', wtbPath(w.path)); path.title = w.path; row.appendChild(path);
+    box.appendChild(row);
+  }
+  c.appendChild(box);
+}
+function svgEl(parent, tag, attrs, text){
+  const el = document.createElementNS(SVGNS, tag);
+  for(const k in attrs) el.setAttribute(k, attrs[k]);
+  if(text !== undefined) el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+// SVG 글자는 줄바꿈이 없어 폭을 어림한다(한글 등은 1em, 나머지 0.6em).
+const wtbWidth = (text, size) => [...text].reduce((w, ch) => w + (ch.codePointAt(0) > 0x2e80 ? size : size * .6), 0);
+function wtbFit(text, px, size){
+  const chars = [...text];
+  if(wtbWidth(text, size) <= px) return text;
+  while(chars.length && wtbWidth(chars.join('') + '…', size) > px) chars.pop();
+  return chars.join('') + '…';
+}
+function wtbDiagram(c, p, sessions, now, redraw){
+  const head = gcEl('div', 'wtb-head');
+  head.appendChild(gcEl('h1', '', t().wtb_diagram_title));
+  const ended = sessions.filter(wtbEnded);
+  if(ended.length){
+    const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length, wtbEndedOpen));
+    fold.type = 'button'; fold.ariaExpanded = String(wtbEndedOpen);
+    fold.onclick = () => { wtbEndedOpen = !wtbEndedOpen; redraw(); };
+    head.appendChild(fold);
+  }
+  head.appendChild(segControl(WTB_RANGES.map(key => ({key, label: t().wtb_ranges[key], cls: 'm'})), wtbRange, key => { wtbRange = key; redraw(); }));
+  c.appendChild(head);
+  const lanes = wtbLanes(p, wtbEndedOpen ? sessions : sessions.filter(s => !wtbEnded(s)));
+  if(!lanes.length){ c.appendChild(gcEl('div', 'empty', t().wtb_empty)); return; }
+  // 그리는 폭을 본문 폭에 맞춰 글자가 줄지 않게 한다(좁으면 900에서 가로로 넘긴다).
+  const W = Math.max(900, document.getElementById?.('app')?.clientWidth || 1232), X0 = 330, X1 = W - 22, from = now - wtbRange;
+  const x = ts => X0 + (Math.min(Math.max(ts, from), now) - from) / wtbRange * (X1 - X0);
+  const wrap = gcEl('div', 'wtb-dia');
+  const svg = svgEl(wrap, 'svg', {role: 'img', 'aria-label': t().wtb_axis});
+  const pattern = svgEl(svgEl(svg, 'defs', {}), 'pattern', {id: 'wtb-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'});
+  svgEl(pattern, 'rect', {width: 6, height: 6, class: 'h1'});
+  svgEl(pattern, 'rect', {width: 3, height: 6, class: 'h2'});
+  const ticks = svgEl(svg, 'g', {});
+  svgEl(svg, 'text', {x: 24, y: 16, class: 'hd'}, t().wtb_axis);
+  const bar = (g, b, top, height, small) => {
+    const left = x(b.start), width = Math.max(3, x(b.end) - left);
+    const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
+    const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
+    svgEl(rect, 'title', {}, `${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${t().wtb_dur(wtbMin(b.end - b.start))}`);
+    const arrow = b.clipped ? 10 : 0;
+    if(b.clipped) svgEl(g, 'path', {d: `M${left + 3} ${top + height / 2}l6 -4v8z`, class: 'clip ' + b.kind});
+    if(b.label && wtbWidth(b.label, small ? 11 : 12) + 10 + arrow <= width)
+      svgEl(g, 'text', {x: left + arrow + (width - arrow) / 2, y: top + height / 2 + 4, class: 'lbl ' + b.kind + (small ? ' sm' : '')}, b.label);
+  };
+  let y = 30;
+  for(const lane of lanes){
+    svgEl(svg, 'rect', {x: 12, y, width: W - 24, height: 22, class: 'lane'});
+    svgEl(svgEl(svg, 'text', {x: 24, y: y + 15, class: 'br'}, wtbFit(lane.branch, X0 - 36, 13)), 'title', {}, lane.path);
+    y += 26;
+    for(const s of lane.sessions){
+      const subs = s.subagent_list || [], h = 34 + 24 * subs.length;
+      const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
+      g.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
+      svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
+      svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s)});
+      const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
+      svgEl(task, 'title', {}, s.task || t().wtb_no_task);
+      svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
+      for(const b of wtbSessionBars(s, from, now)) bar(g, b, y + 5, 24, false);
+      subs.forEach((sub, i) => {
+        const top = y + 37 + 24 * i, bars = wtbSubBars(sub, s, from, now);
+        svgEl(g, 'text', {x: 58, y: top + 13}, wtbFit('↳ ' + (sub.type || t().wtb_sub), X0 - 70, 12));
+        if(bars.length) svgEl(g, 'path', {d: `M${x(sub.start)} ${y + 29}V${top + 7}q0 2 6 2`, class: 'conn'});
+        for(const b of bars) bar(g, b, top, 18, true);
+      });
+      y += h + 4;
+    }
+  }
+  const tz = new Date().getTimezoneOffset() * 60, step = WTB_TICKS[wtbRange];
+  for(let ts = Math.ceil((from - tz) / step) * step + tz; ts < now - step / 4; ts += step){
+    svgEl(ticks, 'line', {x1: x(ts), y1: 26, x2: x(ts), y2: y, class: 'tick'});
+    svgEl(ticks, 'text', {x: x(ts), y: 16, class: 'pt', 'text-anchor': 'middle'}, wtbHM(ts));
+  }
+  svgEl(svg, 'line', {x1: X1, y1: 26, x2: X1, y2: y, class: 'now'});
+  svgEl(svg, 'text', {x: X1 - 4, y: y + 14, class: 'pt nowt'}, t().wtb_now);
+  svg.setAttribute('viewBox', `0 0 ${W} ${y + 20}`);
+  c.appendChild(wrap);
+}
+function wtbStrip(s, p){
+  const box = gcEl('section', 'wtb-det'); box.ariaLabel = t().wtb_reads;
+  box.appendChild(gcEl('h2', '', [wtbLanes(p, [s])[0].branch, s.task || t().wtb_no_task, t().wtb_reads].join(' · ')));
+  const cols = gcEl('div', 'wtb-cols');
+  for(const bucket of wtbBuckets(s)){
+    const col = gcEl('div', 'wtb-col' + (bucket.current ? ' cur' : ''));
+    const title = gcEl('b', '', bucket.stage + (bucket.current ? ' · ' + t().wtb_now : ''));
+    title.appendChild(gcEl('span', '', wtbHM(bucket.start)));
+    col.appendChild(title);
+    for(const o of bucket.items){
+      const instruction = o.kind === 'instruction_loaded';
+      col.appendChild(gcEl('span', 'wtb-f' + (instruction ? ' mono' : ''),
+        instruction ? o.subject : o.kind === 'skill_invoked' ? t().wtb_invoked(o.subject) : t().wtb_read(o.subject)));
+    }
+    const extra = [bucket.tools && t().activity_tools(bucket.tools), bucket.subs && t().activity_children(bucket.subs),
+                   bucket.current && wtbStateWord(s)].filter(Boolean);
+    const note = extra.join(' · ') || (bucket.items.length ? '' : '—');
+    if(note) col.appendChild(gcEl('span', 'wtb-note', note));
+    cols.appendChild(col);
+  }
+  box.appendChild(cols);
+  return box;
+}
 // ---- 스킬 탭 (#52): 고정 열 표 ----
 let skillFilter = 'all';
 const SKILL_CHIPS = ['all', 'on', 'manual', 'off', 'codex'];
@@ -5918,6 +6303,7 @@ function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
     if(p.title === 'Activity') renderOverview(c, p, overviewGroups, overviewModel(d, p, overviewGroups, sp));
     else if(p.title === 'Groups') renderGroupsTab(c, p, d, sp);
+    else if(p.title === 'Worktrees') renderWorktreeBoard(c, p);
     else if(p.files){
       renderInstructionsTab(c, p);
     } else {
@@ -6153,7 +6539,9 @@ function paintBody(d){
   const overviewGroups = activeTab === 'Activity'
     ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
   const activityState = activeTab === 'Activity'
-    ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection]) : '';
+    ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
+    : activeTab === 'Worktrees'
+    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, Math.floor(Date.now() / 60000)]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;

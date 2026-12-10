@@ -866,6 +866,72 @@ assert.strictEqual(draw({registered: false}).textContent, '프로젝트 선택')
     assert result.returncode == 0, result.stderr
 
 
+BOARD_CHECKS = r"""
+const NOW = Date.now() / 1000;
+const stg = (stage, ago, endAgo) => ({stage, start: NOW - ago, end: endAgo == null ? null : NOW - endAgo});
+const live = {provider: 'claude', session: 'a', state: 'tool_started', tool_kind: 'read', at: NOW - 5, start: NOW - 4000,
+  worktree: '/repo/wt', branch: 'feat', task: 'Fix login',
+  stages: [stg('plan', 3000, 1200), stg('review', 1200)],
+  subagent_list: [{child: 'c', type: 'Explore', start: NOW - 600, end: null, stages: [stg('scan', 600)]}],
+  observations: [{kind: 'instruction_loaded', at: NOW - 3500, subject: 'CLAUDE.md'}, {kind: 'skill_invoked', at: NOW - 2000, subject: 'grill'},
+                 {kind: 'skill_invoked', at: NOW - 1900, subject: 'grill'}, {kind: 'skill_read', at: NOW - 100, subject: 'tdd'}],
+  tool_times: [NOW - 2500, NOW - 50, NOW - 40]};
+const bare = {provider: 'codex', session: 'b', state: 'turn_ended', at: NOW - 60, start: NOW - 300, worktree: '/repo', branch: 'main',
+  task: '', stages: [], subagent_list: [], observations: [], tool_times: []};
+const board = {title: 'Worktrees', registered: true, project_dir: '/repo', providers: {claude: 'Claude Code', codex: 'Codex'},
+  sessions: [bare, live], worktrees: [{path: '/repo', branch: 'main'}, {path: '/repo/wt', branch: 'feat'}, {path: '/repo/idle', branch: 'old'}]};
+const draw = () => { const c = new El('div'); renderWorktreeBoard(c, board); return c; };
+// 목록: 진행 중인 세션이 먼저, 워크트리 칸·작업·단계·하위 에이전트, 접힌 빈 워크트리
+let c = draw();
+const rows = c.find(e => e.tag === 'tr' && e.dataset.session);
+assert.deepStrictEqual(rows.map(r => r.dataset.session), ['claude:a', 'codex:b']);
+assert.strictEqual(rows[0].className, 'sel');
+const cells = rows[0].children.map(td => td.textContent);
+assert.deepStrictEqual(cells.slice(0, 2), ['feat/repo/wt', 'Fix loginClaude CodeWorking · Read']);
+assert(cells[2].startsWith('plan›review20 min'), cells[2]);
+assert.strictEqual(cells[3], 'Explorescan');
+assert.strictEqual(rows[1].children[2].textContent, T.en.wtb_chip_none);
+assert(c.textContent.includes(T.en.wtb_idle(1, false)));
+assert.deepStrictEqual(c.find(e => e.tag === 'button' && e.className.startsWith('skt-chip')).map(e => e.textContent), ['All 2', 'Working 1', 'Awaiting approval 0', 'Undeclared 1']);
+// 아래 띠: 단계 창마다 읽은 것을 나누고 같은 것은 한 번만, 지금 단계 표시
+const cols = c.find(e => /^wtb-col( |$)/.test(e.className));
+assert.deepStrictEqual(cols.map(e => e.className), ['wtb-col', 'wtb-col', 'wtb-col cur']);
+assert(cols[0].textContent.startsWith(T.en.wtb_before) && cols[0].textContent.includes('CLAUDE.md'));
+assert(cols[1].textContent.includes('grill invoked') && !cols[1].textContent.includes('grill invokedgrill') && cols[1].textContent.includes('1 tool call'));
+assert(cols[2].textContent.includes('review · now') && cols[2].textContent.includes('tdd read') && cols[2].textContent.includes('2 tool calls · 1 subagent'));
+// 도식: 범위(1시간)보다 먼저 시작한 막대는 잘림 표시와 왼쪽 화살표, 승인 대기는 빗금
+const bars = wtbSessionBars(live, NOW - 3600, NOW);
+assert.deepStrictEqual(bars.map(b => [b.kind, b.label, b.clipped]), [['none', T.en.wtb_before, true], ['done', 'plan', false], ['cur', 'review', false]]);
+assert.deepStrictEqual(wtbSessionBars({...live, state: 'approval_requested', at: NOW - 30}, NOW - 600, NOW).map(b => [b.kind, b.clipped]),
+  [['cur', true], ['wait', false]]);   // 범위 전에 끝난 plan은 그리지 않는다
+wtbView = 'diagram'; c = draw();
+const svgRows = c.find(e => e.tag === 'g' && e['data-session']);
+assert.deepStrictEqual(svgRows.map(g => g['data-session']), ['claude:a', 'codex:b']);
+assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'clip none').length, 1);
+assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'conn').length, 1);
+assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('review · ') && e.textContent.endsWith('now · 20 min')));
+lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
+"""
+
+
+def check_worktree_board(js):
+    """워크트리 탭: 목록(세션·하위 에이전트), 도식 막대 잘림·화살표, 아래 띠의 단계별 나눔을 최소 DOM으로 그린다."""
+    head = WT_HARNESS.split("__T__")[0]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    fns = (re.search(r"const ACTIVITY_WORKING = .*?\n", js).group(0)
+           + re.search(r"function gcEl.*?\n}\n", js, re.S).group(0)
+           + re.search(r"function segControl.*?\n}\n", js, re.S).group(0)
+           + js[js.index("// ---- 워크트리 탭"):js.index("// ---- 스킬 탭 (#52)")])
+    script = head + table + r"""
+let lang = 'en'; const t = () => T[lang];
+let wtbView = 'list', polling = true, lastState = null;
+const paintBody = () => {}, baseName = p => p.split('/').pop();
+document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute = (k, v) => { e[k] = v; }; return e; };
+""" + fns + BOARD_CHECKS
+    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert r.returncode == 0, f"워크트리 탭 실행 검사 실패:\n{r.stderr}"
+
+
 def check_tab_click(js):
     """탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문이 바로 그려진다(#49).
     그룹 -> 스킬 -> 지침 순서로 누르고, 응답이 안 온 상태에서 본문을 본다."""
@@ -952,6 +1018,7 @@ def main():
     check_groups_cards(max(blocks, key=len))
     check_overview(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
+    check_worktree_board(max(blocks, key=len))
     check_type_scale()
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.
     assert "Only the skill links are removed" not in hud.PAGE and "연결한 스킬만 지웁니다" not in hud.PAGE
