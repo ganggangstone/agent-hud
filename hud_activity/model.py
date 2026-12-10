@@ -4,6 +4,8 @@ from dataclasses import dataclass
 STALE_SECONDS = 15 * 60
 OBSERVATIONS = ("skill_invoked", "instruction_loaded", "skill_read")
 TERMINAL = ("turn_ended", "session_ended")
+TOOL_CALLS = ("tool_started", "tool_requested")
+OBSERVATION_LIMIT = 200  # per session, for bucketing reads into stage windows; `recent` keeps only 8
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,12 @@ def project_events(events, now, stages=(), places=()):
             seen.add(stable)
         key = event.provider, event.session
         state = sessions.get(key) or sessions.setdefault(key, _new_state(event.provider, event.session, event.at))
+        if event.kind in OBSERVATIONS:
+            state["observations"].append({"kind": event.kind, "at": event.at, "subject": event.subject})
+            del state["observations"][:-OBSERVATION_LIMIT]
+        elif event.kind in TOOL_CALLS:
+            state["tool_times"].append(event.at)
+            del state["tool_times"][:-OBSERVATION_LIMIT]
         if event.kind == "child_started" and event.child:
             state["subagent_map"].setdefault(event.child, {"child": event.child, "type": event.subject,
                                                            "start": event.at, "end": None})
@@ -78,7 +86,8 @@ def project_events(events, now, stages=(), places=()):
         declared.setdefault((stage.provider, stage.session), []).append(stage)
     for (provider, session), rows in declared.items():
         # Stage rows outlive the event cap, so a session may be known only from its declarations.
-        sessions.setdefault((provider, session), _new_state(provider, session, rows[-1].at))
+        state = sessions.setdefault((provider, session), _new_state(provider, session, rows[-1].at))
+        state["start"] = min(state["start"], rows[0].at)
     where = {(place.provider, place.session): place for place in sorted(places, key=lambda p: p.at)}
     result = []
     for state in sorted(sessions.values(), key=lambda s: s["at"], reverse=True):
@@ -105,8 +114,8 @@ def project_events(events, now, stages=(), places=()):
 
 
 def _new_state(provider, session, at):
-    return {"provider": provider, "session": session, "state": "unknown", "at": at, "subagents": set(),
-            "tools": {}, "recent": [], "turn": "", "tool_kind": "", "prev_turns": set(), "approval": "",
+    return {"provider": provider, "session": session, "state": "unknown", "at": at, "start": at,
+            "subagents": set(), "tools": {}, "recent": [], "observations": [], "tool_times": [], "turn": "", "tool_kind": "", "prev_turns": set(), "approval": "",
             "subagent_map": {}}
 
 

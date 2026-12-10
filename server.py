@@ -3303,6 +3303,12 @@ def build_state(project_dir=None):
     if activity["registered"]:
         activity["commands"] = activity_module().connection_commands(activity_launcher(), project)
     panels.append(activity)
+    # The worktree tab joins sessions to every worktree of the repository; the Skills panel already listed them.
+    board = activity_module().read_board(TOOL_DIR, project, projects)
+    listed = skills.get("worktrees") if skills.get("project_dir") == project else None
+    board["worktrees"] = [{"path": row["path"], "branch": row["branch"]}
+                          for row in (listed or {}).get("rows", []) if row.get("available")]
+    panels.append(board)
     return {"ts": time.time(), "proc": proc_usage(), "panels": panels}
 
 

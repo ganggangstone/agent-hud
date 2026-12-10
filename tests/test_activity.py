@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from hud_activity.adapters import git_place, normalize
-from hud_activity.cli import hook_plan, ingest, read_panel, run as activity_run
+from hud_activity.cli import hook_plan, ingest, read_board, read_panel, run as activity_run
 from hud_activity.model import Event, Place, STALE_SECONDS, Stage, project_events
 from hud_activity.store import Store
 
@@ -183,6 +183,22 @@ class Activity(unittest.TestCase):
                          ("unknown", self.now - 20, 0, [], "plan"))
         store.set_enabled(self.roots[0], "codex", False)
         self.assertEqual(store.read(self.roots[0], self.now), ([], [], [], []))
+
+    def test_board_keeps_every_session_and_its_reads(self):
+        store = Store(self.home)
+        store.set_enabled(self.roots[0], "codex", True)
+        reads = [self.event("skill_read", -100 + idx, subject=f"s{idx}") for idx in range(10)]
+        tools = [self.event("tool_started", -50, child="t1"), self.event("tool_requested", -40, child="t2")]
+        others = [Event("codex", self.roots[0], f"other{idx}", "working", self.now - 5) for idx in range(5)]
+        store.append([*reads, *tools, *others])
+        board = read_board(self.home, self.roots[0], self.roots)
+        self.assertEqual(len(board["sessions"]), 6)
+        session, = [s for s in board["sessions"] if s["session"] == "session"]
+        self.assertEqual([o["subject"] for o in session["observations"]], [f"s{idx}" for idx in range(10)])
+        self.assertEqual((session["tool_times"], session["start"]), ([self.now - 50, self.now - 40], self.now - 100))
+        panel = read_panel(self.home, self.roots[0], self.roots)
+        self.assertEqual(len(panel["sessions"]), 4)
+        self.assertNotIn("observations", panel["sessions"][0])
 
     def test_copied_install_cli_and_lock(self):
         install = self.home / "install"

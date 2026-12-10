@@ -27,20 +27,40 @@ CONTEXT = {("claude", "SessionStart"): STAGE_REQUEST, ("codex", "SessionStart"):
            ("claude", "UserPromptSubmit"): PROMPT_REQUEST, ("codex", "UserPromptSubmit"): PROMPT_REQUEST}
 
 
+def _sessions(home, project):
+    now = time.time()
+    enabled, events, stages, places = Store(home).read(project_key(project), now)
+    return enabled, project_events(events, now, stages, places)
+
+
+def read_board(home, project, roots):
+    """Every session of the project kept in the store (24 h), with its reads and tool calls, for the worktree view."""
+    board = {"title": "Worktrees", "project_dir": project, "registered": project in roots,
+             "providers": PROVIDERS, "enabled": [], "sessions": [], "unavailable": False}
+    if board["registered"]:
+        try:
+            enabled, sessions = _sessions(home, project)
+            for session in sessions:
+                del session["recent"]
+            board.update(enabled=enabled, sessions=[s for s in sessions if s["provider"] in PROVIDERS])
+        except FAILURES:
+            board["unavailable"] = True
+    return board
+
+
 def read_panel(home, project, roots):
     panel = {"title": "Activity", "project_dir": project, "registered": project in roots,
              "providers": PROVIDERS, "enabled": [], "sessions": [], "unavailable": False}
     if panel["registered"]:
         try:
-            now = time.time()
-            enabled, events, stages, places = Store(home).read(project_key(project), now)
-            sessions = project_events(events, now, stages, places)
+            enabled, sessions = _sessions(home, project)
             providers = {provider: [] for provider in PROVIDERS}
             timeline = []
             for session in sessions:
                 provider = session["provider"]
                 if provider not in providers:
                     continue
+                del session["observations"], session["tool_times"]
                 timeline.extend(dict(observation, provider=provider) for observation in session.pop("recent"))
                 if len(providers[provider]) < 4:
                     providers[provider].append(session)
