@@ -3306,8 +3306,14 @@ def build_state(project_dir=None):
     # The worktree tab joins sessions to every worktree of the repository; the Skills panel already listed them.
     board = activity_module().read_board(TOOL_DIR, project, projects)
     listed = skills.get("worktrees") if skills.get("project_dir") == project else None
+    rows = (listed or {}).get("rows")
+    if not rows:
+        # A bare main checkout (core.bare=true) has no work tree, so the Skills panel lists nothing.
+        common = _git_read(project, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        common = local_path(common.removesuffix("\n")) if common else None
+        rows = git_worktrees({"root": project, "common_dir": common}) if common else None
     board["worktrees"] = [{"path": row["path"], "branch": row["branch"]}
-                          for row in (listed or {}).get("rows", []) if row.get("available")]
+                          for row in rows or [] if row.get("available")]
     panels.append(board)
     return {"ts": time.time(), "proc": proc_usage(), "panels": panels}
 
