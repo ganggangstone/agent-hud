@@ -3666,9 +3666,10 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
 .wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
 .wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
-.wtb-dia .bar.none{fill:var(--bg);stroke:var(--dim);stroke-dasharray:4 3}.wtb-dia .lbl.none,.wtb-dia .clip.none{fill:var(--dim)}
+.wtb-dia .bar.none{fill:transparent;stroke:var(--dim);stroke-opacity:.6;stroke-dasharray:4 3}.wtb-dia .lbl.none,.wtb-dia .clip.none{fill:var(--dim)}
 .wtb-dia .h1{fill:var(--wait-tint)}.wtb-dia .h2{fill:var(--wait);opacity:.4}
 .wtb-dia .lbl{font-weight:600;text-anchor:middle;pointer-events:none}.wtb-dia .lbl.sm{font-size:11px}
+.wtb-dia .lbl.out{fill:var(--text);text-anchor:start}
 .wtb-dia .conn{fill:none;stroke:var(--dim);stroke-width:1.4}
 .wtb-dia .now{stroke:var(--accent);stroke-width:2}.wtb-dia .nowt{fill:var(--accent);font-weight:600;text-anchor:end}
 .wtb-det{margin-top:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
@@ -5717,15 +5718,19 @@ function wtbDiagram(c, p, sessions, now, redraw){
   svgEl(pattern, 'rect', {width: 3, height: 6, class: 'h2'});
   const ticks = svgEl(svg, 'g', {});
   svgEl(svg, 'text', {x: 24, y: 16, class: 'hd'}, t().wtb_axis);
-  const bar = (g, b, top, height, small) => {
+  // 막대 안에 이름이 안 들어가면 오른쪽 room(같은 줄 다음 막대의 시작, 없으면 X1) 앞까지 들어갈 때만 막대 오른쪽에 쓴다.
+  const bar = (g, b, top, height, small, room) => {
     const left = x(b.start), width = Math.max(3, x(b.end) - left);
     const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
     const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
     svgEl(rect, 'title', {}, `${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${t().wtb_dur(wtbMin(b.end - b.start))}`);
     const arrow = b.clipped ? 10 : 0;
     if(b.clipped) svgEl(g, 'path', {d: `M${left + 3} ${top + height / 2}l6 -4v8z`, class: 'clip ' + b.kind});
-    if(b.label && wtbWidth(b.label, small ? 11 : 12) + 10 + arrow <= width)
-      svgEl(g, 'text', {x: left + arrow + (width - arrow) / 2, y: top + height / 2 + 4, class: 'lbl ' + b.kind + (small ? ' sm' : '')}, b.label);
+    const w = b.label ? wtbWidth(b.label, small ? 11 : 12) : 0, cls = 'lbl ' + b.kind + (small ? ' sm' : '');
+    if(b.label && w + 10 + arrow <= width)
+      svgEl(g, 'text', {x: left + arrow + (width - arrow) / 2, y: top + height / 2 + 4, class: cls}, b.label);
+    else if(b.label && left + width + 4 + w <= room)
+      svgEl(g, 'text', {x: left + width + 4, y: top + height / 2 + 4, class: cls + ' out'}, b.label);
   };
   let y = 30;
   for(const lane of lanes){
@@ -5741,12 +5746,13 @@ function wtbDiagram(c, p, sessions, now, redraw){
       const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
-      for(const b of wtbSessionBars(s, from, now)) bar(g, b, y + 5, 24, false);
+      const room = (bars, i) => i + 1 < bars.length ? x(bars[i + 1].start) : X1;
+      wtbSessionBars(s, from, now).forEach((b, i, bars) => bar(g, b, y + 5, 24, false, room(bars, i)));
       subs.forEach((sub, i) => {
         const top = y + 37 + 24 * i, bars = wtbSubBars(sub, s, from, now);
         svgEl(g, 'text', {x: 58, y: top + 13}, wtbFit('↳ ' + (sub.task || sub.type || t().wtb_sub), X0 - 70, 12));
         if(bars.length) svgEl(g, 'path', {d: `M${x(sub.start)} ${y + 29}V${top + 7}q0 2 6 2`, class: 'conn'});
-        for(const b of bars) bar(g, b, top, 18, true);
+        bars.forEach((b, j) => bar(g, b, top, 18, true, room(bars, j)));
       });
       y += h + 4;
     }

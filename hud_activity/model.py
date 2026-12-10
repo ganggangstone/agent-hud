@@ -138,9 +138,12 @@ def _stage_fields(state, stages, closed_at):
     state["task"] = own[-1].task if own else ""
     state["stages"] = _trail(own, closed_at)
     subagents = state.pop("subagent_map")
+    # A subagent known only from its declarations has no stop event; it ends at its last declaration.
+    started = set(subagents)
     for stage in stages:
-        if stage.child:
-            subagents.setdefault(stage.child, {"child": stage.child, "type": "", "start": stage.at, "end": None})
+        if stage.child and stage.child not in started:
+            sub = subagents.setdefault(stage.child, {"child": stage.child, "type": "", "start": stage.at, "end": None})
+            sub["end"] = stage.at
     for sub in subagents.values():
         if sub["end"] is None and closed_at is not None:
             sub["end"] = max(closed_at, sub["start"])

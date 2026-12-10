@@ -917,6 +917,9 @@ assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'clip no
 assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'conn').length, 1);
 assert(svgRows[0].find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Find auth')));
 assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('review · ') && e.textContent.endsWith('now · 20 min')));
+// 막대 안에 안 들어가는 짧은 막대의 이름은 막대 오른쪽에 쓴다
+Object.assign(live.subagent_list[0], {start: NOW - 900, end: NOW - 840, stages: [stg('scan', 900, 840)]});
+assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl done sm out' && e.textContent === 'scan').length, 1);
 lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
 """
 

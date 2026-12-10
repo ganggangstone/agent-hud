@@ -153,6 +153,9 @@ class Activity(unittest.TestCase):
         self.assertEqual((child["type"], child["child"], child["task"], child["stages"]),
                          ("Explore", sub.child, "Find", [{"stage": "explore", "start": self.now + 2, "end": None}]))
         stale, = project_events(events, self.now + STALE_SECONDS + 3, [own[1], sub])[0]["subagent_list"]
+        orphan = Stage(sub.provider, sub.project, sub.session, "agent-2", "check", "Check", self.now + 2, "")
+        only, = [c for c in project_events(events, self.now + 3, [own[1], orphan])[0]["subagent_list"] if c["child"] == "agent-2"]
+        self.assertEqual(only["end"], self.now + 2)
         self.assertEqual((stale["end"], stale["stages"][0]["end"]), (self.now + 2, self.now + 2))
 
     def test_stage_trail_order_duplicates_and_stale(self):
