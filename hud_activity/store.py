@@ -5,10 +5,11 @@ from pathlib import Path
 import sqlite3
 import time
 
-from .model import Event, Place, Stage, replay_key
+from .model import OBSERVATIONS, Event, Place, Stage, replay_key
 
 RETENTION_SECONDS = 24 * 60 * 60
-MAX_EVENTS = 2000  # events only; subagent start/end, stage declarations and places are kept for the whole retention period
+MAX_EVENTS = 2000  # events only; subagent start/end, read instructions/skills, stage declarations and places are kept for the whole retention period
+UNCAPPED_KINDS = ("child_started", "child_finished", *OBSERVATIONS)
 
 
 def _create_stages(db):
@@ -94,10 +95,10 @@ class Store:
         db.execute("DELETE FROM events WHERE at < ?", (now - RETENTION_SECONDS,))
         db.execute("DELETE FROM stages WHERE at < ?", (now - RETENTION_SECONDS,))
         db.execute("DELETE FROM places WHERE at < ?", (now - RETENTION_SECONDS,))
-        db.execute("""DELETE FROM events WHERE rowid IN
-                      (SELECT rowid FROM events WHERE kind NOT IN ('child_started', 'child_finished')
+        db.execute(f"""DELETE FROM events WHERE rowid IN
+                      (SELECT rowid FROM events WHERE kind NOT IN ({",".join("?" * len(UNCAPPED_KINDS))})
                        ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?)""",
-                   (MAX_EVENTS,))
+                   (*UNCAPPED_KINDS, MAX_EVENTS))
 
     def is_enabled(self, project, provider):
         if not self.path.is_file():

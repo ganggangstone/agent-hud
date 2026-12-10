@@ -180,12 +180,13 @@ class Activity(unittest.TestCase):
         with sqlite3.connect(store.path) as db:
             db.execute("DROP TABLE stages")
         store.append([self.stage("plan", -20, call="c"), self.stage("plan", -19, call="c")])
-        store.append([self.event("child_started", -15, child="agent-1")])
+        store.append([self.event("child_started", -15, child="agent-1"),
+                      self.event("instruction_loaded", -14, subject="AGENTS.md")])
         with patch("hud_activity.store.MAX_EVENTS", 3):
             store.append([self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)])
         _, events, stages, _ = store.read(self.roots[0], self.now)
-        self.assertEqual((len(events), len(stages)), (4, 1))
-        self.assertEqual(events[0].kind, "child_started")
+        self.assertEqual((len(events), len(stages)), (5, 1))
+        self.assertEqual([e.kind for e in events[:2]], ["child_started", "instruction_loaded"])
         other = Event("codex", self.roots[0], "other", "working", self.now)
         state, = [s for s in project_events([other], self.now, stages) if s["session"] == "session"]
         self.assertEqual((state["state"], state["at"], state["children"], state["recent"], state["stages"][0]["stage"]),
