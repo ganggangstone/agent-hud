@@ -3283,6 +3283,9 @@ def activity_module():
     return cli
 
 
+_BARE_WORKTREES = {}
+
+
 def build_state(project_dir=None):
     ctx = {"project_dir": project_dir}
     panels = [panel(ctx) for panel in PANELS]
@@ -3311,7 +3314,13 @@ def build_state(project_dir=None):
         # A bare main checkout (core.bare=true) has no work tree, so the Skills panel lists nothing.
         common = _git_read(project, "rev-parse", "--path-format=absolute", "--git-common-dir")
         common = local_path(common.removesuffix("\n")) if common else None
-        rows = git_worktrees({"root": project, "common_dir": common}) if common else None
+        # ponytail: per-process cache; listing ~50 worktrees costs about a second of git calls.
+        hit = _BARE_WORKTREES.get(project)
+        if hit and time.time() - hit[0] < WORKTREE_POLL_SECONDS:
+            rows = hit[1]
+        else:
+            rows = git_worktrees({"root": project, "common_dir": common}) if common else None
+            _BARE_WORKTREES[project] = (time.time(), rows)
     board["worktrees"] = [{"path": row["path"], "branch": row["branch"]}
                           for row in rows or [] if row.get("available")]
     panels.append(board)
