@@ -22,6 +22,9 @@ TOOL_DIR = os.environ.get("AGENT_HUD_HOME") or os.path.dirname(os.path.abspath(_
 if __name__ == "__main__" and sys.argv[1:3] == ["activity", "ingest"]:
     from hud_activity.cli import ingest
     sys.exit(ingest(sys.argv[3:], TOOL_DIR))
+if __name__ == "__main__" and sys.argv[1:3] == ["stage", "set"]:
+    from hud_activity.cli import stage
+    sys.exit(stage(sys.argv[2:]))
 os.makedirs(TOOL_DIR, exist_ok=True)
 PROJECTS_FILE = os.path.join(TOOL_DIR, "projects.json")
 MODES_FILE = os.path.join(TOOL_DIR, "modes.json")

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from hud_activity.adapters import normalize
 from hud_activity.cli import hook_plan, read_panel
-from hud_activity.model import Event, STALE_SECONDS, project_events
+from hud_activity.model import Event, STALE_SECONDS, Stage, project_events
 from hud_activity.store import Store
 
 
@@ -124,9 +124,57 @@ class Activity(unittest.TestCase):
             self.assertEqual(len(store.read(self.roots[0], self.now)[1]), 3)
         self.assertEqual(store.directory.stat().st_mode & 0o777, 0o700)
         store.set_enabled(self.roots[0], "codex", False)
-        self.assertEqual(store.read(self.roots[0], self.now), ([], []))
+        self.assertEqual(store.read(self.roots[0], self.now), ([], [], []))
         store.path.write_text("corrupt DB")
         self.assertTrue(read_panel(self.home, self.roots[0], self.roots)["unavailable"])
+
+    def stage(self, name, offset, child="", task="Fix login", call=""):
+        return Stage("codex", self.roots[0], "session", child, name, task, self.now + offset, call)
+
+    def test_stage_declaration_and_subagent_trail(self):
+        bash = lambda command, **ids: self.payload("PreToolUse", tool_name="Bash", tool_use_id="call",
+                                                   tool_input={"command": command}, **ids)
+        own = normalize("claude", bash("agent-hud stage set 구현 --task 'Fix login #12'"), self.roots, self.now)
+        self.assertEqual(own[0].kind, "tool_started")
+        self.assertEqual((own[1].stage, own[1].task, own[1].child), ("구현", "Fix login #12", ""))
+        for rejected in ["agent-hud stage set plan --task '로그인을 고친다'", "agent-hud stage set plan",
+                         "agent-hud stage set plan --task '" + "x" * 41 + "'",
+                         "agent-hud stage set plan --task 'Fix login' && rm -rf x"]:
+            self.assertEqual(len(normalize("claude", bash(rejected), self.roots, self.now)), 1, rejected)
+        start = self.payload("SubagentStart", agent_id="agent-1", agent_type="Explore")
+        sub = normalize("claude", bash("/opt/bin/agent-hud stage set explore --task Find", agent_id="agent-1"),
+                        self.roots, self.now + 2)[1]
+        events = [*normalize("claude", start, self.roots, self.now + 1), own[0]]
+        state = project_events(events, self.now + 3, [own[1], sub])[0]
+        self.assertEqual(state["task"], "Fix login #12")
+        child, = state["subagent_list"]
+        self.assertEqual((child["type"], child["child"], child["stages"]),
+                         ("Explore", sub.child, [{"stage": "explore", "start": self.now + 2, "end": None}]))
+
+    def test_stage_trail_order_duplicates_and_stale(self):
+        work = self.event("working", 0)
+        later = self.stage("review", 20, task="Fix login 2")
+        trail = [later, self.stage("plan", 10), self.stage("plan", 15), self.stage("plan", 10),
+                 self.stage("ship", 30)]
+        state = project_events([work], self.now + 31, trail)[0]
+        self.assertEqual([(s["stage"], s["start"] - self.now, s["end"] and s["end"] - self.now)
+                          for s in state["stages"]], [("plan", 10, 20), ("review", 20, 30), ("ship", 30, None)])
+        self.assertEqual(state["task"], "Fix login")
+        stale = project_events([work], self.now + STALE_SECONDS + 1, [self.stage("plan", 0)])[0]
+        self.assertEqual(stale["stages"][-1]["end"], work.at)
+
+    def test_stage_rows_outlive_event_cap(self):
+        store = Store(self.home)
+        store.set_enabled(self.roots[0], "codex", True)
+        with sqlite3.connect(store.path) as db:
+            db.execute("DROP TABLE stages")
+        store.append([self.stage("plan", -20, call="c"), self.stage("plan", -19, call="c")])
+        with patch("hud_activity.store.MAX_EVENTS", 3):
+            store.append([self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)])
+        _, events, stages = store.read(self.roots[0], self.now)
+        self.assertEqual((len(events), len(stages)), (3, 1))
+        store.set_enabled(self.roots[0], "codex", False)
+        self.assertEqual(store.read(self.roots[0], self.now), ([], [], []))
 
     def test_copied_install_cli_and_lock(self):
         install = self.home / "install"

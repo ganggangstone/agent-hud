@@ -18,6 +18,19 @@ class Event:
     subject: str = ""
 
 
+@dataclass(frozen=True)
+class Stage:
+    """An agent's own declaration of its work stage; child is the hashed subagent id or ""."""
+    provider: str
+    project: str
+    session: str
+    child: str
+    stage: str
+    task: str
+    at: float
+    call: str = ""
+
+
 def replay_key(event):
     """Use only identifiers that distinguish deliveries of the same provider event."""
     if event.child and event.kind in ("tool_started", "tool_requested", "tool_finished", "child_started",
@@ -31,7 +44,7 @@ def replay_key(event):
     return event.provider, event.project, event.session, event.kind, identity, event.subject
 
 
-def project_events(events, now):
+def project_events(events, now, stages=()):
     sessions = {}
     seen = set()
     for event in sorted(dict.fromkeys(events), key=lambda e: (e.at, e.kind in TERMINAL)):
@@ -44,10 +57,18 @@ def project_events(events, now):
         state = sessions.setdefault(key, {
             "provider": event.provider, "session": event.session, "state": "unknown",
             "at": event.at, "subagents": set(), "tools": {}, "recent": [], "turn": "",
-            "tool_kind": "", "prev_turns": set(), "approval": "",
+            "tool_kind": "", "prev_turns": set(), "approval": "", "subagent_map": {},
         })
+        if event.kind == "child_started" and event.child:
+            state["subagent_map"].setdefault(event.child, {"child": event.child, "type": event.subject,
+                                                           "start": event.at, "end": None})
+        elif event.kind == "child_finished" and event.child in state["subagent_map"]:
+            state["subagent_map"][event.child]["end"] = event.at
         if _observe(state, event):
             state["at"] = event.at
+    declared = {}
+    for stage in sorted(set(stages), key=lambda s: (s.at, s.stage, s.task)):
+        declared.setdefault((stage.provider, stage.session), []).append(stage)
     result = []
     for state in sorted(sessions.values(), key=lambda s: s["at"], reverse=True):
         state.pop("turn")
@@ -62,8 +83,39 @@ def project_events(events, now):
             state["tool_kind"] = ""
         state["children"] = 0 if stale else len(subagents)
         state["tools"] = 0 if stale else len(tools)
+        _stage_fields(state, declared.get((state["provider"], state["session"]), []),
+                      state["at"] if stale or state["state"] == "session_ended" else None)
         result.append(state)
     return result
+
+
+def _trail(stages, end):
+    trail = []
+    for stage in stages:
+        if trail and trail[-1]["stage"] == stage.stage:
+            continue
+        if trail:
+            trail[-1]["end"] = stage.at
+        trail.append({"stage": stage.stage, "start": stage.at, "end": None})
+    if trail and end is not None:
+        trail[-1]["end"] = max(end, trail[-1]["start"])
+    return trail
+
+
+def _stage_fields(state, stages, closed_at):
+    """Add the session's task, its stage trail, and each subagent's own trail."""
+    own = [stage for stage in stages if not stage.child]
+    state["task"] = own[-1].task if own else ""
+    state["stages"] = _trail(own, closed_at)
+    subagents = state.pop("subagent_map")
+    for stage in stages:
+        if stage.child:
+            subagents.setdefault(stage.child, {"child": stage.child, "type": "", "start": stage.at, "end": None})
+    state["subagent_list"] = [
+        dict(sub, stages=_trail([s for s in stages if s.child == sub["child"]],
+                                sub["end"] if sub["end"] is not None else closed_at))
+        for sub in subagents.values()
+    ]
 
 
 def _observe(state, event):

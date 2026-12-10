@@ -3,9 +3,10 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shlex
 
 from .local import local_path
-from .model import Event
+from .model import Event, Stage
 
 PROVIDERS = {"codex": "Codex", "claude": "Claude Code", "agy": "Antigravity CLI", "pi": "Pi"}
 _COMMON = {
@@ -37,6 +38,36 @@ TOOL_NAMES = {
     "agent": "agent", "task": "agent",
 }
 _NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}(?::[a-zA-Z0-9_-]{1,80})?")
+
+
+_STAGE = re.compile(r"[\w.-]{1,20}")
+_TASK = re.compile(r"[\w ./:#()·,-]{1,40}")
+
+
+def stage_error(stage, task):
+    """Return why a stage declaration is rejected, or "" when it may be stored."""
+    if not isinstance(stage, str) or not _STAGE.fullmatch(stage):
+        return "stage must be 1-20 letters, digits, '-', '_' or '.'"
+    if not isinstance(task, str) or not _TASK.fullmatch(task) or task.strip() != task:
+        return "task must be 1-40 letters, digits, spaces or -_./:#()·, characters"
+    if task.endswith((".", "?", "!", "다", "요")):
+        return "task must be a short title, not a sentence"
+    return ""
+
+
+def _declared_stage(payload):
+    inputs = payload.get("tool_input")
+    command = inputs.get("command") if isinstance(inputs, dict) else None
+    if payload.get("tool_name") != "Bash" or not isinstance(command, str) or "agent-hud" not in command:
+        return None
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return None
+    if (len(words) == 6 and os.path.basename(words[0]) == "agent-hud" and words[1:3] == ["stage", "set"]
+            and words[4] == "--task" and not stage_error(words[3], words[5])):
+        return words[3], words[5]
+    return None
 
 
 def _id(value):
@@ -147,6 +178,9 @@ def normalize(provider, payload, roots, now, explicit_event=None):
         tool = tool_call.get("name") if isinstance(tool_call, dict) else payload.get("tool_name")
         if isinstance(tool, str):
             subject = TOOL_NAMES.get(tool.lower(), "")
+    if kind == "child_started":
+        agent_type = payload.get("agent_type")
+        subject = agent_type if isinstance(agent_type, str) and _NAME.fullmatch(agent_type) else ""
     if kind == "instruction_loaded":
         subject = _instruction(payload.get("file_path"), project)
         if not subject:
@@ -161,6 +195,11 @@ def normalize(provider, payload, roots, now, explicit_event=None):
         subject = skill
     event = Event(provider, project, session, kind, now, turn, child, subject)
     result = [event]
+    if provider in ("claude", "codex") and name == "PreToolUse":
+        declared = _declared_stage(payload)
+        if declared:
+            result.append(Stage(provider, project, session, _id(payload.get("agent_id")), *declared, now,
+                                _id(payload.get("tool_use_id"))))
     if (provider == "agy" and kind == "tool_finished" and not payload.get("error")
             and isinstance(tool_call, dict) and tool_call.get("name") == "view_file"):
         inputs = tool_call.get("args")

@@ -7,7 +7,7 @@ import sqlite3
 import sys
 import time
 
-from .adapters import HOOKS, PROVIDERS, find_project, normalize
+from .adapters import HOOKS, PROVIDERS, find_project, normalize, stage_error
 from .local import local_path
 from .model import project_events
 from .store import Store
@@ -22,8 +22,8 @@ def read_panel(home, project, roots):
     if panel["registered"]:
         try:
             now = time.time()
-            enabled, events = Store(home).read(project, now)
-            sessions = project_events(events, now)
+            enabled, events, stages = Store(home).read(project, now)
+            sessions = project_events(events, now, stages)
             providers = {provider: [] for provider in PROVIDERS}
             timeline = []
             for session in sessions:
@@ -101,6 +101,19 @@ def ingest(args, home):
         if neutral is not None:
             print(neutral)
     # Observers never decide hook policy or return provider-visible content.
+    return 0
+
+
+def stage(args):
+    """`agent-hud stage set STAGE --task TASK`; the PreToolUse hook records it, this only validates."""
+    if len(args) != 4 or args[0] != "set" or args[2] != "--task":
+        print("usage: agent-hud stage set STAGE --task TASK", file=sys.stderr)
+        return 2
+    error = stage_error(args[1], args[3])
+    if error:
+        print("agent-hud: " + error, file=sys.stderr)
+        return 2
+    print("stage: " + args[1])
     return 0
 
 
