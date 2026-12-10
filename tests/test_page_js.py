@@ -881,7 +881,7 @@ const bare = {provider: 'codex', session: 'b', state: 'turn_ended', at: NOW - 60
 const board = {title: 'Worktrees', registered: true, project_dir: '/repo', providers: {claude: 'Claude Code', codex: 'Codex'},
   sessions: [bare, live], worktrees: [{path: '/repo', branch: 'main'}, {path: '/repo/wt', branch: 'feat'}, {path: '/repo/idle', branch: 'old'}]};
 const draw = () => { const c = new El('div'); renderWorktreeBoard(c, board); return c; };
-// 목록: 진행 중인 세션이 먼저, 워크트리 칸·작업·단계·하위 에이전트, 접힌 빈 워크트리
+// 목록: 진행 중인 세션이 먼저, 워크트리 칸·작업·단계, 세션 아래 하위 에이전트 줄, 접힌 빈 워크트리
 let c = draw();
 const rows = c.find(e => e.tag === 'tr' && e.dataset.session);
 assert.deepStrictEqual(rows.map(r => r.dataset.session), ['claude:a', 'codex:b']);
@@ -889,7 +889,13 @@ assert.strictEqual(rows[0].className, 'sel');
 const cells = rows[0].children.map(td => td.textContent);
 assert.deepStrictEqual(cells.slice(0, 2), ['feat/repo/wt', 'Fix loginClaude CodeWorking · Read']);
 assert(cells[2].startsWith('plan›review20 min'), cells[2]);
-assert.strictEqual(cells[3], 'Find authExplorescan');
+assert.strictEqual(cells.length, 3);
+assert.strictEqual(rows[0].children[0].rowSpan, 2);   // 세션 줄 + 하위 에이전트 줄
+const sub = c.find(e => e.tag === 'tr' && e.className.startsWith('wtb-subrow'));
+assert.strictEqual(sub.length, 1);
+assert.strictEqual(sub[0].className, 'wtb-subrow sel');
+assert.strictEqual(sub[0].children[0].textContent, '↳ Find authExploreWorking');
+assert(sub[0].children[1].textContent.startsWith('scan10 min'), sub[0].children[1].textContent);
 assert.strictEqual(rows[1].children[2].textContent, T.en.wtb_chip_none);
 assert(c.textContent.includes(T.en.wtb_idle(1, false)));
 assert.deepStrictEqual(c.find(e => e.tag === 'button' && e.className.startsWith('skt-chip')).map(e => e.textContent), ['All 2', 'Working 1', 'Awaiting approval 0', 'Undeclared 1']);
