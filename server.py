@@ -3813,7 +3813,7 @@ const T = {
     wtb_no_task: 'Task not declared', wtb_done: 'done', wtb_sub: 'subagent', wtb_now: 'now', wtb_before: 'Before declaring',
     wtb_st_approval: 'Awaiting approval', wtb_st_ended: 'Ended', wtb_reads: 'Read in each stage',
     wtb_empty: 'No sessions observed in this project in the last 24 hours',
-    wtb_ranges: {600: '10 min', 3600: '1 hour', 21600: '6 hours', 86400: '24 hours'},
+    wtb_ranges: {600: '10 min', 3600: '1 hour', 10800: '3 hours', 21600: '6 hours', 86400: '24 hours'},
     wtb_for: m => `${m} min`,
     wtb_dur: m => `${m} min`,
     wtb_invoked: s => `${s} invoked`,
@@ -4062,7 +4062,7 @@ const T = {
     wtb_no_task: '작업 미선언', wtb_done: '완료', wtb_sub: '하위 에이전트', wtb_now: '지금', wtb_before: '선언 전',
     wtb_st_approval: '승인 대기', wtb_st_ended: '종료', wtb_reads: '단계별로 읽은 것',
     wtb_empty: '최근 24시간 동안 이 프로젝트에서 관측된 세션이 없습니다',
-    wtb_ranges: {600: '10분', 3600: '1시간', 21600: '6시간', 86400: '24시간'},
+    wtb_ranges: {600: '10분', 3600: '1시간', 10800: '3시간', 21600: '6시간', 86400: '24시간'},
     wtb_for: m => `${m}분째`,
     wtb_dur: m => `${m}분`,
     wtb_invoked: s => `${s} 호출`,
@@ -5503,8 +5503,8 @@ function renderActivity(container, panel){
 // 두 보기는 같은 세션 목록과 선택한 세션, 아래 「단계별로 읽은 것」 띠를 함께 쓴다.
 // 범위·필터·펼침·선택은 이 창에서만 유지한다(보기 선택만 wtbView로 기억).
 let wtbRange = 3600, wtbFilter = 'all', wtbSelected = '', wtbEndedOpen = false, wtbIdleOpen = false;
-const WTB_RANGES = [600, 3600, 21600, 86400];
-const WTB_TICKS = {600: 120, 3600: 600, 21600: 3600, 86400: 14400};
+const WTB_RANGES = [600, 3600, 10800, 21600, 86400];
+const WTB_TICKS = {600: 120, 3600: 600, 10800: 1800, 21600: 3600, 86400: 14400};
 const WTB_CHIPS = ['all', 'working', 'approval', 'none'];
 const WTB_LAST = 4;   // 단계가 이보다 많으면 앞쪽을 +N으로 접는다
 const SVGNS = 'http://www.w3.org/2000/svg';
