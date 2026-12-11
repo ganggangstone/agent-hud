@@ -5614,7 +5614,8 @@ function wtbLegend(){
 }
 const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
 function wtbStateWord(s){
-  if(s.state === 'approval_requested') return t().wtb_st_approval;
+  // 승인 대기만 얼마나 기다렸는지 붙인다. state_since가 없는 옛 응답은 마지막 관측 시각으로 어림한다.
+  if(s.state === 'approval_requested') return t().wtb_st_approval + ' · ' + t().wtb_for(wtbLen(Date.now() / 1000 - (s.state_since ?? s.at)));
   if(ACTIVITY_WORKING.includes(s.state)) return [t().ov_st_work, s.tool_kind && t().activity_tool_kinds[s.tool_kind]].filter(Boolean).join(' · ');
   if(wtbQuiet(s)) return t().wtb_st_unknown(wtbLen(Date.now() / 1000 - s.at));
   if(s.state === 'unknown') return t().activity_states.unknown;   // 15분이 안 된 unknown(단계 선언만 남은 세션)
@@ -5658,7 +5659,7 @@ function wtbBars(stages, start, end, live, from, idle){
 function wtbSessionBars(s, from, now){
   const waiting = s.state === 'approval_requested', live = !wtbEnded(s);
   const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, wtbQuiet(s) ? t().wtb_chip_none : wtbStateWord(s));
-  if(live && waiting && now >= from) bars.push({kind: 'wait', label: t().wtb_st_approval, start: s.at, end: now, clipped: s.at < from});
+  if(live && waiting && now >= from) bars.push({kind: 'wait', label: t().wtb_st_approval, tip: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});
   // 소식 없음은 마지막 관측부터 지금까지 점선 꼬리를 그어 「끝남」(막대가 그냥 멈춤)과 구별한다.
   if(wtbQuiet(s) && now >= from) bars.push({kind: 'unk', label: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});
   return bars;
@@ -5951,7 +5952,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
     const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
     rect.onclick = e => { e.stopPropagation(); pick(b.start); };
     const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
-    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${wtbLen(b.end - b.start)}`);
+    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.tip || b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${wtbLen(b.end - b.start)}`);
     const arrow = b.clipped ? 10 : 0;
     if(b.clipped) svgEl(g, 'path', {d: `M${left + 3} ${top + height / 2}l6 -4v8z`, class: 'clip ' + b.kind});
     const w = b.label ? wtbWidth(b.label, small ? 11 : 12) : 0, cls = 'lbl ' + b.kind + (small ? ' sm' : '');
@@ -5977,7 +5978,8 @@ function wtbDiagram(c, p, sessions, now, redraw){
       g.onclick = () => pick();
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
       const unseen = wtbUnseen(s), dot = wtbSvgDot(g, 30, y + 13, wtbDot(s) + (unseen ? ' new' : ''));
-      if(wtbQuiet(s) || unseen) svgEl(dot, 'title', {}, t()[unseen ? 'wtb_unseen_tip' : 'wtb_unknown_tip']);
+      if(wtbQuiet(s) || unseen || s.state === 'approval_requested')
+        svgEl(dot, 'title', {}, unseen ? t().wtb_unseen_tip : wtbQuiet(s) ? t().wtb_unknown_tip : wtbStateWord(s));
       const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);

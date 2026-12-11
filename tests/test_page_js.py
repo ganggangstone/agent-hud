@@ -1082,6 +1082,17 @@ assert.deepStrictEqual(toasts(), []);
 // 프로젝트를 바꾼 뒤 첫 상태는 기준으로만 삼는다
 wtbToastApprovals({panels: [{...board, project_dir: '/other', sessions: [mk('z', 'approval_requested', 5, '/other')]}]});
 assert.deepStrictEqual(toasts(), []);
+// 승인 대기만 기다린 시간을 붙인다(state_since, 없으면 at). 목록 글자와 도식 점·빗금 막대 툴팁이 같은 글자를 쓴다.
+const asked = {...mk('q', 'approval_requested', 120, '/repo/q'), state_since: NOW - 420};
+assert.strictEqual(wtbStateWord(asked), 'Awaiting approval · 7 min');
+assert.strictEqual(wtbStateWord({...asked, state_since: undefined}), 'Awaiting approval · 2 min');
+lang = 'ko'; assert.strictEqual(wtbStateWord(asked), '승인 대기 · 7분째'); lang = 'en';
+board.sessions.push(asked);
+assert(draw().find(e => e.tag === 'tr' && e.dataset.session === 'codex:q')[0].textContent.includes('Awaiting approval · 7 min'));
+wtbView = 'diagram';
+const qTips = draw().find(e => e.tag === 'g' && e['data-session'] === 'codex:q')[0].find(e => e.tag === 'title').map(e => e.textContent);
+assert(qTips.includes('Awaiting approval · 7 min') && qTips.some(x => x.startsWith('Awaiting approval · 7 min · ')), qTips);
+wtbView = 'list';
 """
 
 
