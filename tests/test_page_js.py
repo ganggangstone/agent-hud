@@ -979,6 +979,10 @@ assert.strictEqual(svgDot(c, 'codex:b'), 'dot i new');
 assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
 wtbEndedOpen = true; c = draw();
 assert.strictEqual(svgDot(c, 'codex:e'), 'dot e new');
+// 안 봄은 도식에서도 도형 바깥 원형 고리로 그리고(사각형 테두리가 아니라), 목록에도 같은 범례를 둔다
+assert.strictEqual(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:e')[0].find(e => e.tag === 'circle' && e.class === 'ring').length, 1);
+assert.strictEqual(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:w')[0].find(e => e.class === 'ring').length, 0);
+wtbView = 'list'; assert.strictEqual(draw().find(e => e.className === 'wtb-legend').length, 1); wtbView = 'diagram';
 // 상태점 모양: 도식도 목록과 같은 값으로 승인 대기는 삼각형, 종료는 사각형, 나머지는 원으로 그리고, 범례 한 줄을 둔다
 assert.deepStrictEqual(['codex:w', 'claude:a', 'codex:b', 'codex:u', 'codex:e'].map(k => [svgDotEl(c, k).tag, svgDot(c, k)]),
   [['path', 'dot a'], ['circle', 'dot w'], ['circle', 'dot i new'], ['circle', 'dot u'], ['rect', 'dot e new']]);
@@ -1026,6 +1030,8 @@ lang = 'ko';
 assert.strictEqual(wtbStateWord(mk('h', 'unknown', 6 * 3600 + 900, '/repo')), '소식 없음 · 6시간');
 assert.strictEqual(wtbTrail([stg('plan', 5400, null)], true, NOW).textContent, 'plan1시간째');
 lang = 'en';
+// 시간 단위는 원래 초로 정한다: 59분 30초는 「59 min」이지 「1 h」가 아니다
+assert.deepStrictEqual([3570, 3599, 3600].map(wtbLen), ['59 min', '59 min', '1 h']);
 // 도식의 단계 막대를 누르면 그 세션을 고르고 아래 기록의 그 단계 줄로 스크롤하며 잠깐 강조한다
 wtbView = 'diagram'; wtbSelected = 'claude:a'; let root = draw(), scrolled = null;
 document.querySelectorAll = () => root.find(e => /^wtb-lr( |$)/.test(e.className));
@@ -1082,6 +1088,40 @@ assert.deepStrictEqual(toasts(), []);
 // 프로젝트를 바꾼 뒤 첫 상태는 기준으로만 삼는다
 wtbToastApprovals({panels: [{...board, project_dir: '/other', sessions: [mk('z', 'approval_requested', 5, '/other')]}]});
 assert.deepStrictEqual(toasts(), []);
+// 같은 세션이 두 갱신 사이에 승인을 마치고 다시 승인 대기에 들어가면(state_since가 바뀜) 새 알림으로 띄운다
+wtbToastApprovals({panels: [board]});
+board.sessions.find(x => x.session === 'n').state_since = NOW - 1;
+wtbToastApprovals({panels: [board]});
+assert.deepStrictEqual(toasts(), ['Awaiting approval: Ship it']);
+// 프로젝트를 바꾸면 이전 프로젝트의 토스트를 지운다
+wtbToastApprovals({panels: [{...board, project_dir: '/other', sessions: []}]});
+assert.deepStrictEqual(toasts(), []);
+// 탭이 숨겨진 동안 생긴 것은 보류했다가 다시 보일 때 아직 승인 대기인 것만 띄우고 그때 5초 타이머를 건다
+wtbToastApprovals({panels: [board]});
+document.hidden = true;
+board.sessions.push({...mk('h1', 'approval_requested', 5, '/repo/h'), task: 'Held'}, {...mk('h2', 'approval_requested', 5, '/repo/h'), task: 'Gone'});
+wtbToastApprovals({panels: [board]});
+board.sessions.find(x => x.session === 'h2').state = 'turn_ended';
+wtbToastApprovals({panels: [board]});
+const timersBefore = timers.length;
+assert.deepStrictEqual(toasts(), []);
+document.hidden = false; __listeners.visibilitychange();
+assert.deepStrictEqual([toasts(), timers.length - timersBefore], [['Awaiting approval: Held'], 1]);
+// 「선언 전」 줄이 기록에 없는 세션(첫 선언 전에 읽은 것·도구·하위 에이전트 없음)의 선언 전 막대를 누르면 고르기만 하고 엉뚱한 줄로 가지 않는다
+board.sessions.push({...bare, session: 'p', state: 'tool_started', at: NOW - 5, start: NOW - 900, worktree: '/repo/p', stages: [stg('plan', 600, null)]});
+wtbView = 'diagram'; wtbSelected = 'codex:p'; root = draw(); scrolled = null;
+document.querySelectorAll = sel => sel === '.wtb-lr' ? root.find(e => /^wtb-lr( |$)/.test(e.className)) : [];
+assert.strictEqual(document.querySelectorAll('.wtb-lr').length, 1);
+wtbSelected = 'claude:a';
+root.find(e => e.tag === 'g' && e['data-session'] === 'codex:p')[0].find(e => e.tag === 'rect' && e.class === 'bar none')[0].onclick({stopPropagation(){}});
+assert.deepStrictEqual([wtbSelected, scrolled], ['codex:p', null]);
+// 접은 구간 띠 배경은 줄들 뒤에 깔고(소식 없음 꼬리를 가리지 않게) 위에는 지그재그 선과 글자만 둔다
+wtbRange = 86400; root = draw();
+const svgKids = root.find(e => e.tag === 'svg')[0].children;
+assert(svgKids.findIndex(e => e.class === 'gap-bg') < svgKids.findIndex(e => e.class === 'row'));
+assert.strictEqual(svgKids.find(e => e.class === 'gap-bg').find(e => e.tag === 'rect').length, 1);
+assert.strictEqual(svgKids.find(e => e.class === 'gap').find(e => e.tag === 'rect').length, 0);
+wtbRange = 3600; wtbView = 'list';
 // 승인 대기만 기다린 시간을 붙인다(state_since, 없으면 at). 목록 글자와 도식 점·빗금 막대 툴팁이 같은 글자를 쓴다.
 const asked = {...mk('q', 'approval_requested', 120, '/repo/q'), state_since: NOW - 420};
 assert.strictEqual(wtbStateWord(asked), 'Awaiting approval · 7 min');
@@ -1125,6 +1165,9 @@ document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute 
     # 본 시각이 렌더 캐시 키에 없으면 줄을 골라도 다음 갱신까지 안 봄 표식이 남는다.
     key = js[js.index("JSON.stringify([lang, panel, wtbView"):]
     assert "wtbSeen" in key[:key.index("\n")], "워크트리 탭 렌더 캐시 키에 wtbSeen이 없다"
+    # 프로젝트를 바꾸는 두 길(chooseProject·forgetProject)이 모두 거치는 곳에서 이전 프로젝트의 토스트를 지운다.
+    clear = js[js.index("function clearPreviousOverview"):js.index("function chooseProject")]
+    assert "wtbDropToasts()" in clear, "프로젝트를 바꿀 때 승인 대기 토스트를 지우지 않는다"
 
 
 def check_tab_click(js):

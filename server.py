@@ -3639,7 +3639,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
 .wtb-ag b{font-weight:600}
 .wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
-.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait);border-radius:0;width:9px;height:8px;clip-path:polygon(50% 0,100% 100%,0 100%)}.wtb-sd.i{border:1.5px solid var(--dim)}.wtb-sd.e{border-radius:1px;background:var(--dim);opacity:.6}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;box-shadow:0 0 0 1.5px var(--panel),0 0 0 3px var(--accent)}
+.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait);border-radius:0;width:9px;height:8px;clip-path:polygon(50% 0,100% 100%,0 100%)}.wtb-sd.i{border:1.5px solid var(--dim)}.wtb-sd.e{border-radius:1px;background:var(--dim);opacity:.6}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;position:relative}.wtb-sd.new::after{content:'';position:absolute;left:50%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--accent)}
 .wtb-toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px))}
 .wtb-toast{font:inherit;font-size:13px;font-weight:600;text-align:left;border:1px solid var(--wait);border-left-width:4px;background:var(--panel);color:var(--text);border-radius:8px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;overflow-wrap:anywhere}
 .wtb-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim);margin:-4px 0 8px}.wtb-legend span{display:inline-flex;align-items:center;gap:5px}
@@ -3668,7 +3668,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .br,.wtb-dia .task{font-size:13px;font-weight:700}.wtb-dia .task.no{font-weight:500;fill:var(--dim)}
 .wtb-dia .pt{font-size:11px;fill:var(--dim)}
 .wtb-dia .tick{stroke:var(--line)}
-.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--panel);stroke:var(--dim);stroke-width:1.5}.wtb-dia .dot.e{fill:var(--dim);opacity:.6}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}.wtb-dia .dot.new{stroke:var(--accent);stroke-width:2;stroke-dasharray:none;opacity:1}
+.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--panel);stroke:var(--dim);stroke-width:1.5}.wtb-dia .dot.e{fill:var(--dim);opacity:.6}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}.wtb-dia .dot.new{opacity:1}.wtb-dia .ring{fill:none;stroke:var(--accent);stroke-width:1.5}
 .wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
 .wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
 .wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
@@ -3688,7 +3688,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-lr.flash{animation:wtb-flash 1.6s ease-out;z-index:2}
 @keyframes wtb-flash{from{box-shadow:0 0 0 3px var(--accent)}to{box-shadow:0 0 0 3px transparent}}
 .wtb-dia .bar{cursor:pointer}
-.wtb-dia .gap{pointer-events:none}.wtb-dia .gap rect{fill:var(--bg);opacity:.92}.wtb-dia .gap path{fill:none;stroke:var(--dim);stroke-opacity:.6}.wtb-dia .gap text{font-weight:600}
+.wtb-dia .gap,.wtb-dia .gap-bg{pointer-events:none}.wtb-dia .gap-bg rect{fill:var(--bg)}.wtb-dia .gap path{fill:none;stroke:var(--dim);stroke-opacity:.6}.wtb-dia .gap text{font-weight:600}
 .wtb-when{font-size:12px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:2px}.wtb-when span{color:var(--dim);font-size:11px}
 .wtb-lb{display:flex;flex-direction:column;gap:6px;min-width:0}
 .wtb-lh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wtb-lh b{font-size:13px;overflow-wrap:anywhere}
@@ -3831,7 +3831,7 @@ const T = {
     wtb_st_approval: 'Awaiting approval', wtb_st_ended: 'Ended', wtb_reads: 'Read in each stage',
     wtb_empty: 'No sessions observed in this project in the last 24 hours',
     wtb_ranges: {600: '10 min', 3600: '1 hour', 10800: '3 hours', 21600: '6 hours', 86400: '24 hours'},
-    wtb_len: m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`,
+    wtb_min: m => `${m} min`, wtb_hr: h => `${h} h`,
     wtb_for: d => d,
     wtb_invoked: s => `${s} invoked`,
     wtb_read: s => `${s} read`,
@@ -4088,7 +4088,7 @@ const T = {
     wtb_st_approval: '승인 대기', wtb_st_ended: '종료', wtb_reads: '단계별로 읽은 것',
     wtb_empty: '최근 24시간 동안 이 프로젝트에서 관측된 세션이 없습니다',
     wtb_ranges: {600: '10분', 3600: '1시간', 10800: '3시간', 21600: '6시간', 86400: '24시간'},
-    wtb_len: m => m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간`,
+    wtb_min: m => `${m}분`, wtb_hr: h => `${h}시간`,
     wtb_for: d => `${d}째`,
     wtb_invoked: s => `${s} 호출`,
     wtb_read: s => `${s} 읽음`,
@@ -4485,6 +4485,7 @@ async function forgetProject(path){
 }
 function clearPreviousOverview(){
   lastStateResponse = ++stateRequest;
+  wtbDropToasts();
   if(activeTab === 'Activity'){
     const app = document.getElementById('app');
     app.replaceChildren();
@@ -5597,8 +5598,10 @@ function wtbSee(s){
 // 상태점은 색과 함께 모양으로도 가른다: 승인 대기 ▲(a) · 작업 중 ●(w) · 대기 ○(i) · 소식 없음 점선 ○(u) · 종료 ■(e). 안 봄은 고리(new)를 더한다.
 // 목록(wtb-sd)·도식(wtbSvgDot)·범례(wtbLegend)가 이 값 하나를 쓴다.
 const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : wtbQuiet(s) ? 'u' : wtbEnded(s) ? 'e' : 'i';
+// 안 봄은 어떤 모양이든 바깥에 원형 고리를 더 그린다(목록·범례의 고리와 같다).
 function wtbSvgDot(parent, cx, cy, code){
   const cls = 'dot ' + code;
+  if(code.includes('new')) svgEl(parent, 'circle', {cx, cy, r: 7.5, class: 'ring'});
   return code[0] === 'a' ? svgEl(parent, 'path', {d: `M${cx} ${cy - 5}l5 9h-10z`, class: cls})
     : code[0] === 'e' ? svgEl(parent, 'rect', {x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 1, class: cls})
     : svgEl(parent, 'circle', {cx, cy, r: 4.5, class: cls});
@@ -5622,8 +5625,9 @@ function wtbStateWord(s){
   return wtbEnded(s) ? t().wtb_st_ended : t().ov_st_idle;
 }
 const wtbHM = ts => new Date(ts * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
-// 경과·길이 글자(단계 칩 옆 「N분째」, 소식 없음, 막대 툴팁, 아래 기록)는 모두 이것 하나로 쓴다. 60분 이상은 시간 단위(내림)다.
-const wtbLen = sec => t().wtb_len(Math.max(0, Math.round(sec / 60)));
+// 경과·길이 글자(단계 칩 옆 「N분째」, 소식 없음, 막대 툴팁, 아래 기록)는 모두 이것 하나로 쓴다.
+// 원래 초가 1시간 이상이면 시간 단위(내림), 아니면 분(반올림하되 59분까지)이다.
+const wtbLen = sec => sec >= 3600 ? t().wtb_hr(Math.floor(sec / 3600)) : t().wtb_min(Math.min(59, Math.max(0, Math.round(sec / 60))));
 function wtbPath(path){
   const parts = path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~').split('/');
   return parts.length > 4 ? parts[0] + '/…/' + parts.slice(-2).join('/') : parts.join('/');
@@ -5697,10 +5701,11 @@ function renderWorktreeBoard(c, p){
 }
 // 세션을 고른다(본 것으로 적는다). at(단계 막대의 시작 시각)을 주면 다시 그린 뒤 아래 기록에서 그 시각이 든 단계 줄로
 // 스크롤하고 잠깐 강조한다. 막대 시작은 단계 시작과 같고, 빗금·점선 꼬리는 그 시각이 든 단계로 간다.
+// 맞는 줄이 없으면(읽은 것이 없어 기록에 「선언 전」 줄이 없는 세션의 선언 전 막대) 고르기만 한다.
 function wtbPick(s, redraw, at){
   wtbSelected = wtbKey(s); wtbSee(s); redraw();
   if(at == null) return;
-  const rows = [...document.querySelectorAll('.wtb-lr')], row = rows.findLast(r => +r.dataset.at <= at) || rows[0];
+  const rows = [...document.querySelectorAll('.wtb-lr')], row = rows.findLast(r => +r.dataset.at <= at);
   if(!row) return;
   row.className = row.className.replace(/ flash/g, ''); void row.offsetWidth; row.className += ' flash';
   row.scrollIntoView({block: 'center', behavior: 'smooth'});
@@ -5725,22 +5730,34 @@ document.addEventListener('keydown', e => {
   wtbReveal(list[(list.findIndex(s => wtbKey(s) === wtbSelected) + 1) % list.length]);
 });
 // 새로 승인 대기가 된 세션을 페이지 안 토스트로 5초 알린다(알림 API·소리는 쓰지 않는다). 직전 갱신과 비교해 새로 생긴 것만 띄우고,
-// 처음 받은 상태와 프로젝트를 바꾼 뒤 첫 상태는 기준으로만 삼는다. 누르면 워크트리 탭에서 그 세션을 고른다.
-let wtbAsked = null, wtbToastBox = null;
+// 처음 받은 상태와 프로젝트를 바꾼 뒤 첫 상태는 기준으로만 삼는다. 같은 세션도 승인 대기 시작 시각(state_since, 없으면 at)이 바뀌면 새 알림이다.
+// 탭이 숨겨진 동안 생긴 것은 보류했다가 다시 보일 때 아직 그 승인 대기인 것만 띄우고 그때부터 5초를 잰다. 누르면 워크트리 탭에서 그 세션을 고른다.
+let wtbAsked = null, wtbToastBox = null, wtbHeld = [];
+const wtbAskKey = s => wtbKey(s) + '@' + (s.state_since ?? s.at);
+// 프로젝트를 바꾸면 이전 프로젝트의 토스트·보류분을 지우고 다음 상태를 새 기준으로 삼는다.
+function wtbDropToasts(){ wtbAsked = null; wtbHeld = []; if(wtbToastBox) wtbToastBox.textContent = ''; }
+function wtbShowToast(s){
+  if(!wtbToastBox){ wtbToastBox = document.body.appendChild(gcEl('div', 'wtb-toasts')); wtbToastBox.role = 'status'; }
+  const toast = wtbToastBox.appendChild(gcEl('button', 'wtb-toast', t().wtb_toast(s.task || t().wtb_no_task)));
+  toast.type = 'button';
+  toast.onclick = () => { toast.remove(); if(activeTab !== 'Worktrees'){ selectTab('Worktrees'); renderHeadline(); } wtbReveal(s); };
+  setTimeout(() => toast.remove(), 5000);
+}
 function wtbToastApprovals(d){
   const p = d.panels.find(p => p.title === 'Worktrees');
   if(!p) return;
+  if(wtbAsked && wtbAsked.project !== p.project_dir) wtbDropToasts();
   const waiting = (p.sessions || []).filter(s => s.state === 'approval_requested');
-  const fresh = wtbAsked?.project === p.project_dir ? waiting.filter(s => !wtbAsked.keys.has(wtbKey(s))) : [];
-  wtbAsked = {project: p.project_dir, keys: new Set(waiting.map(wtbKey))};
-  for(const s of fresh){
-    if(!wtbToastBox){ wtbToastBox = document.body.appendChild(gcEl('div', 'wtb-toasts')); wtbToastBox.role = 'status'; }
-    const toast = wtbToastBox.appendChild(gcEl('button', 'wtb-toast', t().wtb_toast(s.task || t().wtb_no_task)));
-    toast.type = 'button';
-    toast.onclick = () => { toast.remove(); if(activeTab !== 'Worktrees'){ selectTab('Worktrees'); renderHeadline(); } wtbReveal(s); };
-    setTimeout(() => toast.remove(), 5000);
-  }
+  const fresh = wtbAsked ? waiting.filter(s => !wtbAsked.keys.has(wtbAskKey(s))) : [];
+  wtbAsked = {project: p.project_dir, keys: new Set(waiting.map(wtbAskKey))};
+  if(document.hidden) wtbHeld.push(...fresh); else fresh.forEach(wtbShowToast);
 }
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) return;
+  const held = wtbAsked ? wtbHeld.filter(s => wtbAsked.keys.has(wtbAskKey(s))) : [];
+  wtbHeld = [];
+  held.forEach(wtbShowToast);
+});
 // 지금 단계 칩에 에이전트가 선언한 진행률(0~100)을 칩 배경 채움과 「NN%」 툴팁으로 보인다. 칩 폭은 그대로고, null이면 아무것도 하지 않는다.
 // 지난 단계의 마지막 진행률은 끝난 뒤에는 맞지 않을 수 있어 보이지 않는다.
 function wtbProgress(chip, progress){
@@ -5799,6 +5816,7 @@ function wtbList(c, p, sessions, now, redraw){
   wtbUnseenTag(chips, sessions);
   head.appendChild(chips);
   c.appendChild(head);
+  c.appendChild(wtbLegend());
   const shown = sessions.filter(wtbMatch[wtbFilter]), ended = shown.filter(wtbEnded);
   const lanes = wtbLanes(p, wtbOpenOnly(shown));
   if(!lanes.length && !ended.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty));
@@ -5951,7 +5969,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
   const pattern = svgEl(svgEl(svg, 'defs', {}), 'pattern', {id: 'wtb-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'});
   svgEl(pattern, 'rect', {width: 6, height: 6, class: 'h1'});
   svgEl(pattern, 'rect', {width: 3, height: 6, class: 'h2'});
-  const ticks = svgEl(svg, 'g', {});
+  const ticks = svgEl(svg, 'g', {}), gapBack = svgEl(svg, 'g', {class: 'gap-bg'});   // 접은 구간 띠 배경은 막대·꼬리 뒤에 둔다
   svgEl(svg, 'text', {x: 24, y: 16, class: 'hd'}, t().wtb_axis);
   // 막대 안에 이름이 안 들어가면 오른쪽 room(같은 줄 다음 막대의 시작, 없으면 X1) 앞까지 들어갈 때 막대 오른쪽에,
   // 아니면 왼쪽 floor(앞 막대와 그 이름이 끝나는 곳, 없으면 X0) 뒤에 들어갈 때 막대 왼쪽에 쓴다. 이 막대와 이름이 끝나는 x를 돌려준다.
@@ -6017,11 +6035,11 @@ function wtbDiagram(c, p, sessions, now, redraw){
     svgEl(ticks, 'line', {x1: x(ts), y1: 26, x2: x(ts), y2: y, class: 'tick'});
     svgEl(ticks, 'text', {x: x(ts), y: 16, class: 'pt', 'text-anchor': 'middle'}, wtbHM(ts));
   }
-  // 접은 구간: 모든 줄 위에 48px 지그재그 띠를 덮고 가운데에 쉰 길이를 쓴다.
+  // 접은 구간: 48px 띠 배경은 줄들 뒤(gapBack)에 깔고, 지그재그 선과 쉰 길이 글자만 위에 얹어 소식 없음 꼬리·글자를 가리지 않는다.
   const zig = (px, y0, y1) => { let d = `M${px} ${y0}`; for(let i = 0, yy = y0; yy < y1; i++) d += `L${px + (i % 2 ? -3 : 3)} ${yy = Math.min(yy + 6, y1)}`; return d; };
   for(const [a, b] of shut){
     const l = x(a), band = svgEl(svg, 'g', {class: 'gap'});
-    svgEl(band, 'rect', {x: l, y: 26, width: WTB_GAP_PX, height: y - 26});
+    svgEl(gapBack, 'rect', {x: l, y: 26, width: WTB_GAP_PX, height: y - 26});
     svgEl(band, 'path', {d: zig(l + 6, 26, y) + zig(l + WTB_GAP_PX - 6, 26, y).replace('M', ' M')});
     svgEl(band, 'text', {x: l + WTB_GAP_PX / 2, y: (26 + y) / 2 + 4, class: 'pt', 'text-anchor': 'middle'}, wtbLen(b - a));
   }
