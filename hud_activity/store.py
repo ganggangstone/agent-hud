@@ -22,7 +22,12 @@ def _create_stages(db):
         progress INTEGER, UNIQUE(provider, project, session, child, stage, task, at, call))""")
     # Stage tables made before progress existed get the column appended, matching Stage's field order.
     if "progress" not in {row[1] for row in db.execute("PRAGMA table_info(stages)")}:
-        db.execute("ALTER TABLE stages ADD COLUMN progress INTEGER")
+        try:
+            db.execute("ALTER TABLE stages ADD COLUMN progress INTEGER")
+        except sqlite3.OperationalError as error:
+            # Another process may add it between the check and here (set_enabled takes no write lock first).
+            if "duplicate column" not in str(error):
+                raise
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS stage_calls ON stages(provider, project, session, call) "
                "WHERE call != ''")
 

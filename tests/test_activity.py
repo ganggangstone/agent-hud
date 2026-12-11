@@ -104,16 +104,16 @@ class Activity(unittest.TestCase):
                       dict(claude="session_ended", codex="session_ended", agy=None, pi="session_ended")),
             "15분 무응답": (work, dict(claude="unknown", codex="unknown", agy="unknown", pi="unknown")),
             # codex·agy·pi: 하위 에이전트 훅이 없다. claude 는 하위 에이전트의 도구가 끝나도 띄운 Agent 도구(t1)가 남는다.
-            "하위 에이전트 중": ([*work, ("sub", "", "a1"), ("pre", "", "t2"), ("post", "", "t2")],
+            "하위 에이전트 중": ([*work, ("sub", "A", "a1"), ("pre", "A", "t2"), ("post", "A", "t2")],
                           dict(claude="tool_started", codex=None, agy=None, pi=None)),
             # 앞 턴의 도구 끝이 다음 턴 시작 뒤에 도착한다.
             "늦게 온 훅(도구 끝)": ([*work, *late, ("post", "A", "t1")],
                               dict(claude="working", codex="working", agy="model_started", pi="working")),
-            # 앞 턴의 턴 끝이 다음 턴 시작 뒤에 도착한다. 턴 id 를 보내는 것은 codex 뿐이다.
-            # 버그 후보(지금 동작을 적어 둠): claude·pi 는 working, agy 는 model_started 가 맞지만 턴을 구별할 id 가 없어
+            # 앞 턴의 턴 끝이 다음 턴 시작 뒤에 도착한다. 턴 id 를 보내는 것은 claude·codex 뿐이다.
+            # 버그 후보(지금 동작을 적어 둠): pi 는 working, agy 는 model_started 가 맞지만 턴을 구별할 id 가 없어
             # 늦은 턴 끝이 새 턴을 덮는다.
             "늦게 온 훅(턴 끝)": ([*work, *late, ("stop", "A", "")],
-                             dict(claude="turn_ended", codex="working", agy="turn_ended", pi="turn_ended")),
+                             dict(claude="working", codex="working", agy="turn_ended", pi="turn_ended")),
             # agy: 세션 종료 훅이 없어 끝난 뒤 같은 id 로 다시 여는 일이 없다.
             "같은 id 재개": ([("prompt", "A", ""), ("stop", "A", ""), ("end", "", ""), ("prompt", "B", "")],
                          dict(claude="working", codex="working", agy=None, pi="working")),
@@ -130,7 +130,7 @@ class Activity(unittest.TestCase):
                         if provider == "agy" and role in ("prompt", "stop"):
                             child = {"prompt": "invocation", "stop": "execution"}[role] + turn
                         events.append(Event(provider, self.roots[0], "s", HOOKS[provider][name], self.now + offset,
-                                            turn if provider == "codex" else "", child))
+                                            turn if provider in ("claude", "codex") else "", child))
                     now = self.now + len(steps) + (STALE_SECONDS + 1 if situation == "15분 무응답" else 1)
                     self.assertEqual(project_events(events, now)[0]["state"], want)
 
