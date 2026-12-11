@@ -339,7 +339,9 @@ agent-hud stage set STAGE --task "TASK" [--progress N]
 ```
 
 An agent runs this to say which stage it is in (for example plan, implement, test or review)
-and what it is working on. The command only checks the values: it prints `stage: STAGE`, or
+and what it is working on. While it waits on subagents it started, it declares that as a
+stage too (for example `wait`), so the wait does not count as time in the previous stage.
+The command only checks the values: it prints `stage: STAGE`, or
 an error with exit code 2, and stores nothing. The declaration is recorded by the
 `PreToolUse` hook that observes the agent's shell commands, for Claude Code and Codex
 sessions in a project whose activity observation is connected

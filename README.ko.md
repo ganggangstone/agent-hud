@@ -300,7 +300,8 @@ agent-hud stage set STAGE --task "TASK" [--progress N]
 ```
 
 에이전트가 지금 어느 단계(예: plan, implement, test, review)에서 무슨 작업을 하는지 알리는
-명령이다. 이 명령은 값만 검사한다. 통과하면 `stage: STAGE`를, 거부하면 오류를 출력하고
+명령이다. 맡긴 하위 에이전트를 기다리는 동안에도 `wait` 같은 단계로 선언해, 기다린 시간이 앞
+단계의 작업 시간으로 보이지 않게 한다. 이 명령은 값만 검사한다. 통과하면 `stage: STAGE`를, 거부하면 오류를 출력하고
 종료 코드 2로 끝나며, 아무것도 저장하지 않는다. 기록은 에이전트의 셸 명령을 보는
 `PreToolUse` 훅이 한다. 활동 관측을 연결한 프로젝트의 Claude Code·Codex 세션이 대상이며
 ([연결 안내](docs/specs/2026-11-30-live-activity.md#connection)), 훅은 이 명령이 받아들이는
