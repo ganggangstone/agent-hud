@@ -6622,6 +6622,12 @@ function paintBody(d){
   app.dataset.activity = activityState;
   if(app.dataset.tab === activeTab && app.dataset.project === project
       && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
+  // 본문을 비우는 순간 문서 높이가 줄어 화면이 맨 위로 튄다. 같은 탭·프로젝트를 다시 그릴 때만
+  // 페이지와 안쪽 가로 스크롤(도식·표) 위치를 기억해 두었다가 되돌린다. 탭·프로젝트가 바뀌면 맨 위에서 시작한다.
+  const page = document.scrollingElement, scrollers = ['.wtb-dia', '.skt-wrap'];
+  const inner = () => scrollers.map(s => [...(app.querySelectorAll?.(s) || [])]);
+  const kept = app.dataset.tab === activeTab && app.dataset.project === project && page
+    ? {x: page.scrollLeft, y: page.scrollTop, inner: inner().map(els => els.map(e => e.scrollLeft))} : null;
   app.dataset.tab = activeTab;
   app.dataset.project = project;
   currentProjectDir = project;
@@ -6631,6 +6637,10 @@ function paintBody(d){
     const c = document.createElement('div'); c.className='card wide';
     drawPanel(c, p, d, sp, overviewGroups);
     app.appendChild(c);
+  }
+  if(kept){
+    inner().forEach((els, i) => els.forEach((e, j) => { if(kept.inner[i][j] != null) e.scrollLeft = kept.inner[i][j]; }));
+    page.scrollLeft = kept.x; page.scrollTop = kept.y;
   }
   const pr = d.proc || {};
   document.getElementById('tsText').textContent = t().updated + new Date(d.ts*1000).toLocaleTimeString() +
