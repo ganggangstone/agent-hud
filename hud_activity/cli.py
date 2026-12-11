@@ -28,8 +28,9 @@ CONTEXT = {("claude", "SessionStart"): STAGE_REQUEST, ("codex", "SessionStart"):
 
 
 def _sessions(home, project):
-    now = time.time()
-    enabled, events, stages, places = Store(home).read(project_key(project), now)
+    now, store, key = time.time(), Store(home), project_key(project)
+    store.rekey(project, key)
+    enabled, events, stages, places = store.read(key, now)
     return enabled, project_events(events, now, stages, places)
 
 
@@ -165,7 +166,9 @@ def run(args, home, roots, launcher):
             if project is None or target != local_path(project):
                 print("agent-hud: select a registered project root", file=sys.stderr)
                 return 2
-            Store(home).set_enabled(project_key(project), args[1], args[0] == "enable")
+            store, key = Store(home), project_key(project)
+            store.rekey(project, key)
+            store.set_enabled(key, args[1], args[0] == "enable")
             return 0
         except FAILURES:
             print("agent-hud: activity settings unavailable", file=sys.stderr)

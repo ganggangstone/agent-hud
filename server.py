@@ -3627,7 +3627,7 @@ span.clickable:hover{color:var(--accent)}
 .wtb-fold:hover{color:var(--text)}
 table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb th{font-size:11px;font-weight:600;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
-.wtb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.wtb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 .wtb tr{cursor:pointer}
 .wtb tr:hover td:not(.wtb-wt){background:var(--off-tint)}
 .wtb tr.sel td:not(.wtb-wt){background:var(--accent-tint)}
@@ -5643,7 +5643,7 @@ function wtbList(c, p, sessions, now, redraw){
       const agent = gcEl('div', 'wtb-ag');
       agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s)));
       agent.appendChild(gcEl('b', '', p.providers[s.provider] || s.provider));
-      agent.appendChild(gcEl('span', '', wtbStateWord(s)));
+      agent.appendChild(gcEl('span', '', wtbStateWord(s) + (s.branch && s.branch !== lane.branch ? ' · ' + s.branch : '')));
       who.appendChild(agent); tr.appendChild(who);
       const stage = gcEl('td', '');
       stage.appendChild((s.stages || []).length ? wtbTrail(s.stages, !wtbEnded(s), now) : gcEl('span', 'wtb-nosig', t().wtb_chip_none));

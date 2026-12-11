@@ -60,6 +60,8 @@ def _declared_stage(payload):
     command = inputs.get("command") if isinstance(inputs, dict) else None
     if payload.get("tool_name") != "Bash" or not isinstance(command, str) or "agent-hud" not in command:
         return None
+    if "\n" in command or "\r" in command:  # shlex reads a newline as a space; the shell runs two commands
+        return None
     try:
         words = shlex.split(command)
     except ValueError:
@@ -102,7 +104,7 @@ def find_project(roots, raw_paths):
     return next(iter(choices)) if len(choices) == 1 else None
 
 
-_BRANCH = re.compile(r"[\w./-]{1,100}")
+_BRANCH = re.compile(r"[^\s\x00-\x1f\x7f~^:?*\[\\]{1,100}")  # what git forbids or is unsafe to show
 
 
 def _small(path):
@@ -139,7 +141,12 @@ def git_place(path):
         common = gitdir
         if os.path.isfile(os.path.join(gitdir, "commondir")):
             common = local_path(os.path.join(gitdir, _small(os.path.join(gitdir, "commondir"))))
-        repo = os.path.dirname(common) if common and os.path.basename(common) == ".git" else current
+        if common and os.path.basename(common) == ".git":
+            repo = os.path.dirname(common)
+        elif common and common != gitdir:
+            repo = common  # a linked worktree of a bare repository reports under the bare directory
+        else:
+            repo = current
         head = _small(os.path.join(gitdir, "HEAD"))
     except (OSError, UnicodeDecodeError):
         return None
@@ -222,7 +229,8 @@ def normalize(provider, payload, roots, now, explicit_event=None):
     project = find_project(roots, paths)
     # Every worktree of a repository reports under the repository's main checkout.
     place = git_place(paths[0]) if session else None
-    if place and (project or any(_inside(root, place) for root in roots)):
+    if place and (project or any(_inside(root, place) or local_path(project_key(root)) == place[0]
+                                 for root in roots)):
         project = place[0]
     if not session or not project:
         return []

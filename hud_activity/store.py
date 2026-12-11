@@ -8,8 +8,8 @@ import time
 from .model import OBSERVATIONS, Event, Place, Stage, replay_key
 
 RETENTION_SECONDS = 24 * 60 * 60
-MAX_EVENTS = 2000  # events only; subagent start/end, read instructions/skills, stage declarations and places are kept for the whole retention period
-UNCAPPED_KINDS = ("child_started", "child_finished", *OBSERVATIONS)
+MAX_EVENTS = 2000  # events only; subagent start/end, session end, read instructions/skills, stage declarations and places are kept for the whole retention period
+UNCAPPED_KINDS = ("child_started", "child_finished", "session_ended", *OBSERVATIONS)
 
 
 def _create_stages(db):
@@ -58,6 +58,21 @@ class Store:
                 db.execute("DELETE FROM stages WHERE project=? AND provider=?", (project, provider))
                 db.execute("DELETE FROM places WHERE project=? AND provider=?", (project, provider))
 
+    def rekey(self, old, new):
+        """Move rows v0.8.0 stored under a raw registered root to its project key."""
+        # ponytail: hooks arriving after the upgrade but before the HUD or enable runs once are still dropped.
+        if old == new or not self.path.is_file():
+            return
+        with self.connect() as db:
+            # Reads call this on every refresh; take the write lock only while old rows remain.
+            if db.execute("SELECT 1 FROM enabled WHERE project=?", (old,)).fetchone() is None:
+                return
+            db.execute("BEGIN IMMEDIATE")
+            _create_stages(db)
+            for table in ("enabled", "events", "stages", "places"):
+                db.execute(f"UPDATE OR IGNORE {table} SET project=? WHERE project=?", (new, old))
+                db.execute(f"DELETE FROM {table} WHERE project=?", (old,))
+
     def append(self, events):
         if not self.path.is_file():
             return
@@ -67,8 +82,12 @@ class Store:
             _create_stages(db)
             for event in events:
                 if isinstance(event, Place):
-                    db.execute("""INSERT OR REPLACE INTO places SELECT ?, ?, ?, ?, ?, ?
-                                  WHERE EXISTS(SELECT 1 FROM enabled WHERE project=? AND provider=?)""",
+                    # An older hook delivered late must not overwrite a newer place.
+                    db.execute("""INSERT INTO places SELECT ?, ?, ?, ?, ?, ?
+                                  WHERE EXISTS(SELECT 1 FROM enabled WHERE project=? AND provider=?)
+                                  ON CONFLICT(provider, project, session) DO UPDATE SET
+                                  worktree=excluded.worktree, branch=excluded.branch, at=excluded.at
+                                  WHERE excluded.at >= places.at""",
                                (*astuple(event), event.project, event.provider))
                     continue
                 if isinstance(event, Stage):

@@ -5,7 +5,6 @@ STALE_SECONDS = 15 * 60
 OBSERVATIONS = ("skill_invoked", "instruction_loaded", "skill_read")
 TERMINAL = ("turn_ended", "session_ended")
 TOOL_CALLS = ("tool_started", "tool_requested")
-OBSERVATION_LIMIT = 200  # per session, for bucketing reads into stage windows; `recent` keeps only 8
 
 
 @dataclass(frozen=True)
@@ -70,19 +69,23 @@ def project_events(events, now, stages=(), places=()):
         state = sessions.get(key) or sessions.setdefault(key, _new_state(event.provider, event.session, event.at))
         if event.kind in OBSERVATIONS:
             state["observations"].append({"kind": event.kind, "at": event.at, "subject": event.subject})
-            del state["observations"][:-OBSERVATION_LIMIT]
         elif event.kind in TOOL_CALLS:
             state["tool_times"].append(event.at)
-            del state["tool_times"][:-OBSERVATION_LIMIT]
         if event.kind == "child_started" and event.child:
             state["subagent_map"].setdefault(event.child, {"child": event.child, "type": event.subject,
                                                            "start": event.at, "end": None})
         elif event.kind == "child_finished" and event.child in state["subagent_map"]:
-            state["subagent_map"][event.child]["end"] = event.at
+            # A late stop after the session ended keeps the end the session gave it.
+            if state["subagent_map"][event.child]["end"] is None:
+                state["subagent_map"][event.child]["end"] = event.at
+        elif event.kind == "session_ended":
+            for sub in state["subagent_map"].values():
+                if sub["end"] is None:
+                    sub["end"] = event.at
         if _observe(state, event):
             state["at"] = event.at
     declared = {}
-    for stage in sorted(set(stages), key=lambda s: (s.at, s.stage, s.task)):
+    for stage in sorted(dict.fromkeys(stages), key=lambda s: s.at):
         declared.setdefault((stage.provider, stage.session), []).append(stage)
     for (provider, session), rows in declared.items():
         # Stage rows outlive the event cap, so a session may be known only from its declarations.

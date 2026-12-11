@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from hud_activity.adapters import git_place, normalize
+from hud_activity.adapters import git_place, normalize, project_key
 from hud_activity.cli import hook_plan, ingest, read_board, read_panel, run as activity_run
 from hud_activity.model import Event, Place, STALE_SECONDS, Stage, project_events
 from hud_activity.store import Store
@@ -141,7 +141,8 @@ class Activity(unittest.TestCase):
         self.assertEqual((own[1].stage, own[1].task, own[1].child), ("구현", "Fix login #12", ""))
         for rejected in ["agent-hud stage set plan --task '로그인을 고친다'", "agent-hud stage set plan",
                          "agent-hud stage set plan --task '" + "x" * 41 + "'",
-                         "agent-hud stage set plan --task 'Fix login' && rm -rf x"]:
+                         "agent-hud stage set plan --task 'Fix login' && rm -rf x",
+                         "agent-hud\nstage set plan --task Fix"]:
             self.assertEqual(len(normalize("claude", bash(rejected), self.roots, self.now)), 1, rejected)
         start = self.payload("SubagentStart", agent_id="agent-1", agent_type="Explore")
         sub = normalize("claude", bash("/opt/bin/agent-hud stage set explore --task Find", agent_id="agent-1"),
@@ -270,6 +271,40 @@ class Activity(unittest.TestCase):
         Store(self.home).append([event, place])
         session, = read_panel(self.home, roots[0], roots)["sessions"]
         self.assertEqual((session["worktree"], session["branch"]), (str(tree), "0123456"))
+
+    def test_sibling_and_bare_worktrees_and_upgrade_rekey(self):
+        repo, tree = self.git_repo()
+        sibling = self.home / "trees" / "wt2"
+        (repo / ".git" / "worktrees" / "wt2").mkdir()
+        (repo / ".git" / "worktrees" / "wt2" / "commondir").write_text("../..\n")
+        (repo / ".git" / "worktrees" / "wt2" / "HEAD").write_text("ref: refs/heads/other\n")
+        sibling.mkdir()
+        (sibling / ".git").write_text(f"gitdir: {repo}/.git/worktrees/wt2\n")
+        event = normalize("codex", dict(self.payload("SessionStart"), cwd=str(tree)), [str(sibling)], self.now)[0]
+        self.assertEqual(event.project, str(repo))
+        bare, linked = Path(os.path.realpath(self.home)) / "bare.git", Path(os.path.realpath(self.home)) / "linked"
+        (bare / "worktrees" / "b").mkdir(parents=True)
+        (bare / "worktrees" / "b" / "commondir").write_text("../..\n")
+        (bare / "worktrees" / "b" / "HEAD").write_text("ref: refs/heads/fix+ui\n")
+        linked.mkdir()
+        (linked / ".git").write_text(f"gitdir: {bare}/worktrees/b\n")
+        self.assertEqual(git_place(str(linked)), (str(bare), str(linked), "fix+ui"))
+        self.assertEqual(project_key(str(linked)), project_key(str(bare)))
+        # v0.8.0 stored rows under the raw registered root.
+        old = str(tree / "frontend")
+        store = Store(self.home)
+        store.set_enabled(old, "codex", True)
+        store.append([Event("codex", old, "s", "working", self.now)])
+        board = read_board(self.home, old, [old])
+        self.assertEqual((board["enabled"], len(board["sessions"])), (["codex"], 1))
+
+    def test_all_reads_kept_and_subagents_close_at_session_end(self):
+        reads = [self.event("skill_read", idx / 1000, subject=f"s{idx}") for idx in range(250)]
+        self.assertEqual(len(project_events(reads, self.now + 1)[0]["observations"]), 250)
+        events = [self.event("child_started", 1, child="a"), self.event("session_ended", 5),
+                  self.event("child_finished", 9, child="a")]
+        sub, = project_events(events, self.now + 10)[0]["subagent_list"]
+        self.assertEqual(sub["end"], self.now + 5)
 
     def test_ingest_requests_stage_only_for_enabled_session_start(self):
         (self.home / "projects.json").write_text(json.dumps({self.roots[0]: self.now}))
