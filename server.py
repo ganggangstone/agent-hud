@@ -3627,13 +3627,13 @@ span.clickable:hover{color:var(--accent)}
 .wtb-fold:hover{color:var(--text)}
 table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb th{font-size:11px;font-weight:600;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
-.wtb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.wtb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
 .wtb tr{cursor:pointer}
 .wtb tr:hover td:not(.wtb-wt){background:var(--off-tint)}
 .wtb tr.sel td:not(.wtb-wt){background:var(--accent-tint)}
 .wtb tr.end td:not(.wtb-wt){color:var(--dim)}
 .wtb td.wtb-wt{border-right:1px solid var(--line);background:var(--bg);width:min(210px,30%)}
-.wtb-br{font-size:15px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.wtb-br{font-size:15px;font-weight:700;letter-spacing:-.01em;overflow-wrap:break-word}
 .wtb-path{font-size:11px;color:var(--dim);overflow-wrap:anywhere}
 .wtb-task{font-weight:700;font-size:13px}.wtb-task.no{font-weight:500;color:var(--dim)}
 .wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
@@ -5634,7 +5634,9 @@ function wtbList(c, p, sessions, now, redraw){
       tr.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
       if(!i){
         const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => n + 1 + (x.subagent_list || []).length, 0);
-        td.appendChild(gcEl('div', 'wtb-br', lane.branch));
+        // '/' 뒤에서 줄을 바꿀 수 있게 <wbr>을 넣는다. 보이지 않는 문자는 복사한 글에 섞이므로 쓰지 않는다.
+        const br = td.appendChild(gcEl('div', 'wtb-br'));
+        lane.branch.split('/').forEach((part, i, all) => { const last = i === all.length - 1; br.appendChild(document.createTextNode(last ? part : part + '/')); if(!last) br.appendChild(document.createElement('wbr')); });
         const path = gcEl('div', 'wtb-path', wtbPath(lane.path)); path.title = lane.path; td.appendChild(path);
         tr.appendChild(td);
       }
