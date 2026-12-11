@@ -5628,7 +5628,10 @@ function wtbBars(stages, start, end, live, from, idle){
 // 세션 막대. 승인을 기다리는 동안은 마지막 관측부터 지금까지 빗금(wait)으로 잇는다.
 function wtbSessionBars(s, from, now){
   const waiting = s.state === 'approval_requested', live = !wtbEnded(s);
-  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, wtbQuiet(s) ? t().wtb_chip_none : wtbStateWord(s));
+  // 단계를 선언하지 않은 세션의 막대 글자는 상태다. 승인 대기는 막대에 짧게 쓰고 경과(「승인 대기 · N분째」)는 툴팁에만 둔다.
+  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from,
+                       wtbQuiet(s) ? t().wtb_chip_none : waiting ? t().wtb_st_approval : wtbStateWord(s));
+  if(waiting && !(s.stages || []).length) for(const b of bars) b.tip = wtbStateWord(s);
   if(live && waiting && now >= from) bars.push({kind: 'wait', label: t().wtb_st_approval, tip: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});
   // 소식 없음은 마지막 관측부터 지금까지 점선 꼬리를 그어 「끝남」(막대가 그냥 멈춤)과 구별한다.
   if(wtbQuiet(s) && now >= from) bars.push({kind: 'unk', label: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});

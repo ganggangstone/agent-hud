@@ -1113,6 +1113,9 @@ assert.strictEqual(wtbStateWord({...asked, state_since: undefined}), 'Awaiting a
 lang = 'ko'; assert.strictEqual(wtbStateWord(asked), '승인 대기 · 7분째'); lang = 'en';
 board.sessions.push(asked);
 assert(draw().find(e => e.tag === 'tr' && e.dataset.session === 'codex:q')[0].textContent.includes('Awaiting approval · 7 min'));
+// 단계를 선언하지 않은 승인 대기 세션은 도식 막대 글자를 짧은 「Awaiting approval」로, 툴팁에는 경과까지 쓴다
+const qBars = wtbSessionBars({...asked, start: NOW - 900}, NOW - 3600, NOW);
+assert.deepStrictEqual(qBars.map(b => [b.kind, b.label, b.tip]), [['none', 'Awaiting approval', 'Awaiting approval · 7 min'], ['wait', 'Awaiting approval', 'Awaiting approval · 7 min']]);
 wtbView = 'diagram';
 const qTips = draw().find(e => e.tag === 'g' && e['data-session'] === 'codex:q')[0].find(e => e.tag === 'title').map(e => e.textContent);
 assert(qTips.includes('Awaiting approval · 7 min') && qTips.some(x => x.startsWith('Awaiting approval · 7 min · ')), qTips);
