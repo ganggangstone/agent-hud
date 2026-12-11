@@ -3841,6 +3841,7 @@ const T = {
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     wtb_gaps: open => open ? 'Fold idle time' : 'Show idle time',
     wtb_quiet: 'No news',
+    wtb_key_tip: 'Press a to jump to the next session awaiting approval',
     instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
@@ -4096,6 +4097,7 @@ const T = {
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     wtb_gaps: open => open ? '쉬는 시간 접기' : '쉬는 시간 펴기',
     wtb_quiet: '소식 없음',
+    wtb_key_tip: 'a 키로 다음 승인 대기 세션으로 이동',
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
@@ -5682,7 +5684,7 @@ function renderWorktreeBoard(c, p){
   c.className = 'wtb-page';
   if(!p.registered || p.unavailable){ c.appendChild(gcEl('div', 'empty', p.unavailable ? t().activity_unavailable : t().activity_project)); return; }
   const now = Date.now() / 1000, sessions = p.sessions || [];
-  const redraw = () => { polling = true; if(lastState) paintBody(lastState); };
+  const redraw = wtbRedraw;
   if(!sessions.some(s => wtbKey(s) === wtbSelected)) wtbSelected = sessions.length ? wtbKey(wtbLanes(p, sessions)[0].sessions[0]) : '';
   (wtbView === 'diagram' ? wtbDiagram : wtbList)(c, p, sessions, now, redraw);
   const selected = sessions.find(s => wtbKey(s) === wtbSelected);
@@ -5698,6 +5700,25 @@ function wtbPick(s, redraw, at){
   row.className = row.className.replace(/ flash/g, ''); void row.offsetWidth; row.className += ' flash';
   row.scrollIntoView({block: 'center', behavior: 'smooth'});
 }
+function wtbRedraw(){ polling = true; if(lastState) paintBody(lastState); }
+// 세션을 고르고 그 줄(목록의 tr·도식의 g)을 화면 가운데로 스크롤한다. 필터가 그 세션을 가리면 「전체」로 돌린다.
+function wtbReveal(s){
+  if(!wtbMatch[wtbFilter](s)) wtbFilter = 'all';
+  wtbPick(s, wtbRedraw);
+  [...document.querySelectorAll('[data-session]')].find(el => (el.dataset?.session ?? el.getAttribute('data-session')) === wtbKey(s))
+    ?.scrollIntoView({block: 'center', behavior: 'smooth'});
+}
+// 「a」 키: 워크트리 탭에서 다음 승인 대기 세션을 화면 순서대로 돌아가며 고른다. 글자를 치는 중이거나 ⌘·Ctrl·Alt를 함께 누르면 무시한다.
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if(e.key !== 'a' || e.metaKey || e.ctrlKey || e.altKey || activeTab !== 'Worktrees'
+     || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el?.tagName) || el?.isContentEditable) return;
+  const p = lastState?.panels.find(p => p.title === 'Worktrees');
+  const list = p ? wtbLanes(p, p.sessions || []).flatMap(lane => lane.sessions).filter(s => s.state === 'approval_requested') : [];
+  if(!list.length) return;
+  e.preventDefault();
+  wtbReveal(list[(list.findIndex(s => wtbKey(s) === wtbSelected) + 1) % list.length]);
+});
 function wtbTrail(stages, live, now){
   const el = gcEl('div', 'wtb-trail'), hidden = stages.length - WTB_LAST;
   if(hidden > 0){
@@ -5742,6 +5763,7 @@ function wtbList(c, p, sessions, now, redraw){
     chip.type = 'button';
     chip.appendChild(gcEl('b', '', String(sessions.filter(wtbMatch[k]).length)));
     chip.onclick = () => { wtbFilter = k; redraw(); };
+    if(k === 'approval') chip.title = t().wtb_key_tip;
     chips.appendChild(chip);
   }
   wtbUnseenTag(chips, sessions);

@@ -1046,6 +1046,19 @@ assert.deepStrictEqual(gapText(draw()), []);
 wtbGapsOpen = false; wtbRange = 3600;
 assert.deepStrictEqual(gapText(draw()), []);
 wtbView = 'list';
+// 「a」: 다음 승인 대기 세션을 화면 순서대로 돌아가며 고르고 그 줄로 스크롤한다(가리는 필터는 「전체」로). 입력칸·수정키·다른 탭에서는 무시한다.
+let activeTab = 'Worktrees';
+board.sessions.push(mk('v', 'approval_requested', 3000, '/repo/v'));
+lastState = {panels: [board]}; root = draw(); wtbFilter = 'working';
+document.querySelectorAll = sel => sel === '.wtb-lr' ? [] : root.find(e => e.dataset?.session);
+const press = (o = {}) => __listeners.keydown({key: 'a', target: {tagName: 'BODY'}, preventDefault(){}, ...o});
+press();
+assert.deepStrictEqual([wtbSelected, wtbFilter, scrolled.dataset.session], ['codex:w', 'all', 'codex:w']);
+press(); assert.strictEqual(wtbSelected, 'codex:v');
+press(); assert.strictEqual(wtbSelected, 'codex:w');
+press({target: {tagName: 'INPUT'}}); press({metaKey: true}); press({ctrlKey: true}); press({altKey: true}); press({key: 'b'});
+activeTab = 'Groups'; press(); activeTab = 'Worktrees';
+assert.strictEqual(wtbSelected, 'codex:w');
 """
 
 
