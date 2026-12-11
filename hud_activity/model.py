@@ -93,7 +93,10 @@ def project_events(events, now, stages=(), places=()):
         declared.setdefault((stage.provider, stage.session), []).append(stage)
     for (provider, session), rows in declared.items():
         # Stage rows outlive the event cap, so a session may be known only from its declarations.
-        state = sessions.setdefault((provider, session), _new_state(provider, session, rows[-1].at))
+        if (provider, session) not in sessions:
+            # Known only from declarations: its unknown state began with the first one, not the latest.
+            sessions[provider, session] = dict(_new_state(provider, session, rows[-1].at), state_since=rows[0].at)
+        state = sessions[provider, session]
         state["start"] = min(state["start"], rows[0].at)
     where = {(place.provider, place.session): place for place in sorted(places, key=lambda p: p.at)}
     result = []
@@ -104,7 +107,7 @@ def project_events(events, now, stages=(), places=()):
         subagents = state.pop("subagents")
         tools = state.pop("tools")
         stale = state["state"] != "session_ended" and now - state["at"] > STALE_SECONDS
-        if stale:
+        if stale and state["state"] != "unknown":
             state.update(state="unknown", state_since=state["at"])
         if stale or state["state"] not in ("tool_started", "tool_requested", "approval_requested"):
             state["tool_kind"] = ""

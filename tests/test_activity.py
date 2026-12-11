@@ -4,7 +4,6 @@ import io
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -77,8 +76,11 @@ class Activity(unittest.TestCase):
         self.assertEqual((state["state"], state["state_since"]), ("approval_requested", ask.at))
         stale = project_events([start, first, second, ask], self.now + STALE_SECONDS + 6)[0]
         self.assertEqual((stale["state"], stale["state_since"]), ("unknown", ask.at))
-        declared, = project_events([], self.now + 8, [self.stage("plan", 7)])
-        self.assertEqual(declared["state_since"], self.now + 7)
+        redeclared = [self.stage("plan", 7, progress=10), self.stage("plan", 9, progress=50)]
+        declared, = project_events([], self.now + 10, redeclared)
+        self.assertEqual((declared["state_since"], declared["at"]), (self.now + 7, self.now + 9))
+        declared, = project_events([], self.now + 9 + STALE_SECONDS + 1, redeclared)
+        self.assertEqual((declared["state"], declared["state_since"]), ("unknown", self.now + 7))
 
     def test_state_matrix(self):
         """상태 판정 대조표: 공급자 × 상황마다 마지막에 보일 state. None 은 그 공급자에게 없는 상황이다."""
@@ -237,15 +239,23 @@ class Activity(unittest.TestCase):
         bash = lambda command: self.payload("PreToolUse", tool_name="Bash", tool_use_id="call",
                                             tool_input={"command": command})
         base = "agent-hud stage set test --task 'Run suite'"
-        for tail, progress in [("", None), (" --progress 0", 0), (" --progress 100", 100), (" --progress 40", 40),
-                               (" --progress 101", "rejected"), (" --progress -1", "rejected"),
-                               (" --progress 4.5", "rejected"), (" --progress", "rejected"),
-                               (" --progress ４", "rejected"), (" --pct 40", "rejected")]:
-            events = normalize("claude", bash(base + tail), self.roots, self.now)
+        for command, progress in [(base, None), (base + " --progress 0", 0), (base + " --progress 100", 100),
+                                  (base + " --progress 40", 40), (base + " --progress 101", "rejected"),
+                                  (base + " --progress -1", "rejected"), (base + " --progress 4.5", "rejected"),
+                                  (base + " --progress", "rejected"), (base + " --progress ４", "rejected"),
+                                  (base + " --pct 40", "rejected"),
+                                  # An unquoted # starting a word is a shell comment; inside a word or quoted it is text.
+                                  ("agent-hud stage set test --task #triage --progress 40", "rejected"),
+                                  ("agent-hud stage set test --task '#triage' --progress 40", 40),
+                                  ("agent-hud stage set test --task fix#12 --progress 40", 40)]:
+            events = normalize("claude", bash(command), self.roots, self.now)
             recorded = events[1].progress if len(events) > 1 else "rejected"
+            # The shell, not shlex, decides what the CLI receives.
+            argv = subprocess.run(["bash", "-c", "agent-hud() { printf '%s\\0' \"$@\"; }; " + command],
+                                  capture_output=True, text=True, check=True).stdout.split("\0")[:-1]
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                accepted = stage_cli(shlex.split(base + tail)[2:]) == 0
-            self.assertEqual((recorded, accepted), (progress, progress != "rejected"), tail)
+                accepted = stage_cli(argv[1:]) == 0
+            self.assertEqual((recorded, accepted), (progress, progress != "rejected"), command)
         first, more, other = (self.stage("test", 1, progress=10), self.stage("test", 2, progress=60),
                               self.stage("review", 3))
         cells = project_events([self.event("working", 0)], self.now + 4, [first, more, other])[0]["stages"]

@@ -57,6 +57,20 @@ def stage_error(stage, task, progress=None):
     return ""
 
 
+def _shell_words(line):
+    """Split one line like the shell: an unquoted # that starts a word comments out the rest; a # inside a word does not."""
+    # shlex's own comments=True also cuts at a # inside a word, which the shell keeps.
+    lexer = shlex.shlex(line, posix=True)
+    lexer.whitespace_split, lexer.commenters = True, ""
+    words = []
+    while not line[lexer.instream.tell():].lstrip().startswith("#"):
+        word = lexer.get_token()
+        if word is None:
+            break
+        words.append(word)
+    return words
+
+
 def _declared_stage(payload):
     inputs = payload.get("tool_input")
     command = inputs.get("command") if isinstance(inputs, dict) else None
@@ -65,7 +79,7 @@ def _declared_stage(payload):
     if "\n" in command or "\r" in command:  # shlex reads a newline as a space; the shell runs two commands
         return None
     try:
-        words = shlex.split(command)
+        words = _shell_words(command)
     except ValueError:
         return None
     # The hook records exactly what `agent-hud stage set` accepts, so a rejected command leaves no stage behind.
