@@ -57,8 +57,31 @@ def stage_error(stage, task, progress=None):
     return ""
 
 
+def _operator(text):
+    """Whether the shell would read part of text as an operator, substitution or expansion, not as plain words."""
+    quote, escaped = "", False
+    for char in text:
+        if escaped:
+            escaped = False
+        elif quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            escaped = True
+        elif quote == '"':
+            if char in "`$":
+                return True
+            quote = "" if char == '"' else quote
+        elif char in "'\"":
+            quote = char
+        elif char in ";&|<>()`$":
+            return True
+    return False
+
+
 def _shell_words(line):
-    """Split one line like the shell: an unquoted # that starts a word comments out the rest; a # inside a word does not."""
+    """Split one line like the shell: an unquoted # that starts a word comments out the rest; a # inside a word does not.
+
+    A line that joins commands, redirects or substitutes is rejected with ValueError: its words are not one command's arguments."""
     # shlex's own comments=True also cuts at a # inside a word, which the shell keeps.
     lexer = shlex.shlex(line, posix=True)
     lexer.whitespace_split, lexer.commenters = True, ""
@@ -68,6 +91,8 @@ def _shell_words(line):
         if word is None:
             break
         words.append(word)
+    if _operator(line[:lexer.instream.tell()]):
+        raise ValueError("not a single command")
     return words
 
 

@@ -213,7 +213,11 @@ class Activity(unittest.TestCase):
         for rejected in ["agent-hud stage set plan --task '로그인을 고친다'", "agent-hud stage set plan",
                          "agent-hud stage set plan --task '" + "x" * 41 + "'",
                          "agent-hud stage set plan --task 'Fix login' && rm -rf x",
-                         "agent-hud\nstage set plan --task Fix"]:
+                         "agent-hud\nstage set plan --task Fix",
+                         # Joined, redirected or substituted commands are not one declaration, whatever bash then runs.
+                         'true;/opt/bin/agent-hud stage set plan --task "Check"', "agent-hud stage set plan --task Check|cat",
+                         "agent-hud stage set plan --task Check>/dev/null", "(agent-hud stage set plan --task Check)",
+                         "agent-hud stage set plan --task $(echo Check)", 'agent-hud stage set plan --task "$TASK"']:
             self.assertEqual(len(normalize("claude", bash(rejected), self.roots, self.now)), 1, rejected)
         start = self.payload("SubagentStart", agent_id="agent-1", agent_type="Explore")
         sub = normalize("claude", bash("/opt/bin/agent-hud stage set explore --task Find", agent_id="agent-1"),
@@ -247,7 +251,10 @@ class Activity(unittest.TestCase):
                                   # An unquoted # starting a word is a shell comment; inside a word or quoted it is text.
                                   ("agent-hud stage set test --task #triage --progress 40", "rejected"),
                                   ("agent-hud stage set test --task '#triage' --progress 40", 40),
-                                  ("agent-hud stage set test --task fix#12 --progress 40", 40)]:
+                                  ("agent-hud stage set test --task fix#12 --progress 40", 40),
+                                  # Quoted operator characters are task text; after a comment they are ignored.
+                                  ("agent-hud stage set test --task 'a;b' --progress 40", "rejected"),
+                                  ("agent-hud stage set test --task Check --progress 40 # a;b", 40)]:
             events = normalize("claude", bash(command), self.roots, self.now)
             recorded = events[1].progress if len(events) > 1 else "rejected"
             # The shell, not shlex, decides what the CLI receives.
