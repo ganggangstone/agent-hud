@@ -1059,6 +1059,29 @@ press(); assert.strictEqual(wtbSelected, 'codex:w');
 press({target: {tagName: 'INPUT'}}); press({metaKey: true}); press({ctrlKey: true}); press({altKey: true}); press({key: 'b'});
 activeTab = 'Groups'; press(); activeTab = 'Worktrees';
 assert.strictEqual(wtbSelected, 'codex:w');
+// 토스트: 처음 받은 상태의 승인 대기(w·v)는 띄우지 않고, 다음 갱신에서 새로 승인 대기가 된 세션만 「Awaiting approval: 작업」으로 띄운다.
+// 누르면 워크트리 탭에서 그 세션을 고르고 토스트를 닫는다. 5초 뒤에는 저절로 닫힌다.
+document.body = new El('body');
+El.prototype.remove = function(){ for(const p of [document.body, ...document.body.find(() => true)]) p.children = p.children.filter(x => x !== this); };
+const timers = []; globalThis.setTimeout = fn => timers.push(fn);
+const toasts = () => document.body.find(e => e.className === 'wtb-toast').map(e => e.textContent);
+wtbToastApprovals({panels: [board]});
+assert.deepStrictEqual(toasts(), []);
+board.sessions.push({...mk('n', 'approval_requested', 5, '/repo/n'), task: 'Ship it'});
+wtbToastApprovals({panels: [board]});
+assert.deepStrictEqual(toasts(), ['Awaiting approval: Ship it']);
+wtbToastApprovals({panels: [board]});
+assert.deepStrictEqual(toasts(), ['Awaiting approval: Ship it']);   // 같은 세션은 다시 띄우지 않는다
+document.body.find(e => e.className === 'wtb-toast')[0].onclick();
+assert.deepStrictEqual([wtbSelected, toasts()], ['codex:n', []]);
+board.sessions.push(mk('m', 'approval_requested', 5, '/repo/m'));
+wtbToastApprovals({panels: [board]});
+assert.deepStrictEqual(toasts(), ['Awaiting approval: ' + T.en.wtb_no_task]);
+timers.forEach(fn => fn());
+assert.deepStrictEqual(toasts(), []);
+// 프로젝트를 바꾼 뒤 첫 상태는 기준으로만 삼는다
+wtbToastApprovals({panels: [{...board, project_dir: '/other', sessions: [mk('z', 'approval_requested', 5, '/other')]}]});
+assert.deepStrictEqual(toasts(), []);
 """
 
 
@@ -1107,7 +1130,7 @@ let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
 const renderTopBar = () => {}, renderTabs = () => {}, renderHeadline = () => {}, renderUpdate = () => {}, renderOldService = () => {};
-const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {};
+const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {}, wtbToastApprovals = () => {};
 const TITLES = ['Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
 const state = {ts: 1, proc: {}, panels: TITLES.map(title => ({title, project_dir: '/p'}))};
 let hold = null;

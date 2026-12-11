@@ -3640,6 +3640,8 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-ag b{font-weight:600}
 .wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
 .wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait);border-radius:0;width:9px;height:8px;clip-path:polygon(50% 0,100% 100%,0 100%)}.wtb-sd.i{border:1.5px solid var(--dim)}.wtb-sd.e{border-radius:1px;background:var(--dim);opacity:.6}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;box-shadow:0 0 0 1.5px var(--panel),0 0 0 3px var(--accent)}
+.wtb-toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px))}
+.wtb-toast{font:inherit;font-size:13px;font-weight:600;text-align:left;border:1px solid var(--wait);border-left-width:4px;background:var(--panel);color:var(--text);border-radius:8px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;overflow-wrap:anywhere}
 .wtb-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim);margin:-4px 0 8px}.wtb-legend span{display:inline-flex;align-items:center;gap:5px}
 .wtb-unseen{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);padding:0 4px}
 .wtb-unseen b{font-variant-numeric:tabular-nums}
@@ -3842,6 +3844,7 @@ const T = {
     wtb_gaps: open => open ? 'Fold idle time' : 'Show idle time',
     wtb_quiet: 'No news',
     wtb_key_tip: 'Press a to jump to the next session awaiting approval',
+    wtb_toast: task => `Awaiting approval: ${task}`,
     instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
@@ -4098,6 +4101,7 @@ const T = {
     wtb_gaps: open => open ? '쉬는 시간 접기' : '쉬는 시간 펴기',
     wtb_quiet: '소식 없음',
     wtb_key_tip: 'a 키로 다음 승인 대기 세션으로 이동',
+    wtb_toast: task => `승인 대기: ${task}`,
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
@@ -5719,6 +5723,23 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   wtbReveal(list[(list.findIndex(s => wtbKey(s) === wtbSelected) + 1) % list.length]);
 });
+// 새로 승인 대기가 된 세션을 페이지 안 토스트로 5초 알린다(알림 API·소리는 쓰지 않는다). 직전 갱신과 비교해 새로 생긴 것만 띄우고,
+// 처음 받은 상태와 프로젝트를 바꾼 뒤 첫 상태는 기준으로만 삼는다. 누르면 워크트리 탭에서 그 세션을 고른다.
+let wtbAsked = null, wtbToastBox = null;
+function wtbToastApprovals(d){
+  const p = d.panels.find(p => p.title === 'Worktrees');
+  if(!p) return;
+  const waiting = (p.sessions || []).filter(s => s.state === 'approval_requested');
+  const fresh = wtbAsked?.project === p.project_dir ? waiting.filter(s => !wtbAsked.keys.has(wtbKey(s))) : [];
+  wtbAsked = {project: p.project_dir, keys: new Set(waiting.map(wtbKey))};
+  for(const s of fresh){
+    if(!wtbToastBox){ wtbToastBox = document.body.appendChild(gcEl('div', 'wtb-toasts')); wtbToastBox.role = 'status'; }
+    const toast = wtbToastBox.appendChild(gcEl('button', 'wtb-toast', t().wtb_toast(s.task || t().wtb_no_task)));
+    toast.type = 'button';
+    toast.onclick = () => { toast.remove(); if(activeTab !== 'Worktrees'){ selectTab('Worktrees'); renderHeadline(); } wtbReveal(s); };
+    setTimeout(() => toast.remove(), 5000);
+  }
+}
 function wtbTrail(stages, live, now){
   const el = gcEl('div', 'wtb-trail'), hidden = stages.length - WTB_LAST;
   if(hidden > 0){
@@ -6861,6 +6882,7 @@ async function tick(){
   renderTopBar();
   lastState = d; lastStateUrl = url;
   paintBody(d);
+  wtbToastApprovals(d);
 }
 
 // 갱신 주기는 사용자가 정한다. 3초는 켜두고 보는 화면에는 과할 수 있고,
