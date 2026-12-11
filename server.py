@@ -5649,10 +5649,10 @@ function wtbLanes(p, sessions){
 // 단계 막대: 선언 전(none) · 지난 단계(done) · 지금 단계(cur). from보다 먼저 시작한 막대는 clipped.
 function wtbBars(stages, start, end, live, from, idle){
   const bars = [];
-  const add = (kind, label, a, b, task = '') => { if(b >= from && b >= a) bars.push({kind, label, task, start: a, end: b, clipped: a < from}); };
+  const add = (kind, label, a, b, task = '', progress = null) => { if(b >= from && b >= a) bars.push({kind, label, task, progress, start: a, end: b, clipped: a < from}); };
   const first = stages.length ? stages[0].start : end;
   if(!stages.length || first - start >= 1) add('none', stages.length ? t().wtb_before : idle, start, first);
-  for(const st of stages) add(st.end == null && live ? 'cur' : 'done', st.stage, st.start, st.end ?? end, st.task);
+  for(const st of stages) add(st.end == null && live ? 'cur' : 'done', st.stage, st.start, st.end ?? end, st.task, st.end == null && live ? st.progress : null);
   return bars;
 }
 // 세션 막대. 승인을 기다리는 동안은 마지막 관측부터 지금까지 빗금(wait)으로 잇는다.
@@ -5672,8 +5672,8 @@ function wtbSubBars(sub, s, from, now){
 // end가 null이면 지금 진행 중인 칸이다.
 function wtbBuckets(s){
   const stages = s.stages || [], live = !wtbEnded(s);
-  const col = (stage, task, start, end, current, pre) => ({stage, task, start, end, current, pre, items: [], tools: 0, subs: []});
-  const cols = stages.map(st => col(st.stage, st.task || '', st.start, st.end ?? (live ? null : s.at), live && st.end == null, false));
+  const col = (stage, task, start, end, current, pre, progress) => ({stage, task, start, end, current, pre, progress, items: [], tools: 0, subs: []});
+  const cols = stages.map(st => col(st.stage, st.task || '', st.start, st.end ?? (live ? null : s.at), live && st.end == null, false, st.progress));
   const pre = col(stages.length ? t().wtb_before : t().wtb_chip_none, '', s.start ?? s.at,
                   stages.length ? stages[0].start : live ? null : s.at, live && !stages.length, true);
   const at = ts => cols.findLast(c => ts >= c.start) || pre;
@@ -5741,6 +5741,13 @@ function wtbToastApprovals(d){
     setTimeout(() => toast.remove(), 5000);
   }
 }
+// 지금 단계 칩에 에이전트가 선언한 진행률(0~100)을 칩 배경 채움과 「NN%」 툴팁으로 보인다. 칩 폭은 그대로고, null이면 아무것도 하지 않는다.
+// 지난 단계의 마지막 진행률은 끝난 뒤에는 맞지 않을 수 있어 보이지 않는다.
+function wtbProgress(chip, progress){
+  if(progress == null) return;
+  chip.style.backgroundImage = `linear-gradient(90deg, color-mix(in srgb, currentColor 30%, transparent) ${progress}%, transparent ${progress}%)`;
+  chip.title = [chip.title, progress + '%'].filter(Boolean).join(' · ');
+}
 function wtbTrail(stages, live, now){
   const el = gcEl('div', 'wtb-trail'), hidden = stages.length - WTB_LAST;
   if(hidden > 0){
@@ -5753,6 +5760,7 @@ function wtbTrail(stages, live, now){
     const current = live && st.end == null;
     const chip = el.appendChild(gcEl('span', 'wtb-tr ' + (current ? 'cur' : 'done'), st.stage));
     if(st.task) chip.title = st.task;
+    if(current) wtbProgress(chip, st.progress);
     if(current) el.appendChild(gcEl('span', 'wtb-note', t().wtb_for(wtbLen(now - st.start))));
   });
   return el;
@@ -5952,7 +5960,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
     const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
     rect.onclick = e => { e.stopPropagation(); pick(b.start); };
     const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
-    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.tip || b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${wtbLen(b.end - b.start)}`);
+    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.tip || b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${wtbLen(b.end - b.start)}${b.progress == null ? '' : ' · ' + b.progress + '%'}`);
     const arrow = b.clipped ? 10 : 0;
     if(b.clipped) svgEl(g, 'path', {d: `M${left + 3} ${top + height / 2}l6 -4v8z`, class: 'clip ' + b.kind});
     const w = b.label ? wtbWidth(b.label, small ? 11 : 12) : 0, cls = 'lbl ' + b.kind + (small ? ' sm' : '');
@@ -6033,7 +6041,8 @@ function wtbStrip(s, p){
     when.appendChild(gcEl('span', '', wtbLen((bucket.end ?? now) - bucket.start)));
     row.appendChild(when);
     const body = gcEl('div', 'wtb-lb'), head = gcEl('div', 'wtb-lh');
-    head.appendChild(gcEl('span', 'wtb-tr' + (bucket.current ? ' cur' : bucket.pre ? '' : ' done'), bucket.stage));
+    const chip = head.appendChild(gcEl('span', 'wtb-tr' + (bucket.current ? ' cur' : bucket.pre ? '' : ' done'), bucket.stage));
+    if(bucket.current) wtbProgress(chip, bucket.progress);
     if(bucket.task) head.appendChild(gcEl('b', '', bucket.task));
     body.appendChild(head);
     if(bucket.items.length){

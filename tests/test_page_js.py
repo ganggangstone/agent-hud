@@ -1093,6 +1093,14 @@ wtbView = 'diagram';
 const qTips = draw().find(e => e.tag === 'g' && e['data-session'] === 'codex:q')[0].find(e => e.tag === 'title').map(e => e.textContent);
 assert(qTips.includes('Awaiting approval · 7 min') && qTips.some(x => x.startsWith('Awaiting approval · 7 min · ')), qTips);
 wtbView = 'list';
+// 진행률: 지금 단계 칩(목록 단계 칸, 아래 기록 줄)에만 배경 채움과 「NN%」 툴팁을 단다. 지난 단계(plan 90)와 null은 그대로, 도식 지금 막대는 툴팁에만.
+live.stages[0].progress = 90; live.stages[1].progress = 40; wtbSelected = 'claude:a';
+const filled = c => c.find(e => /^wtb-tr/.test(e.className) && e.style.backgroundImage).map(e => [e.className, e.title, e.style.backgroundImage.includes(' 40%, transparent 40%)')]);
+assert.deepStrictEqual(filled(draw()), [['wtb-tr cur', 'Fix login · 40%', true], ['wtb-tr cur', '40%', true]]);
+wtbView = 'diagram';
+assert(draw().find(e => e.tag === 'title').some(e => e.textContent.startsWith('Fix login · review · ') && e.textContent.endsWith(' · 40%')));
+wtbView = 'list'; live.stages[1].progress = null;
+assert.deepStrictEqual(filled(draw()), []);
 """
 
 
