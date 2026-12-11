@@ -65,6 +65,20 @@ class Activity(unittest.TestCase):
         self.assertEqual((state["state"], state["children"], state["at"]),
                          ("turn_ended", 0, sub_end.at))
 
+    def test_state_since_marks_when_the_state_value_began(self):
+        start = self.event("working", 1, turn="t")
+        first = self.event("tool_started", 2, turn="t", child="a")
+        second = self.event("tool_started", 3, turn="t", child="b")
+        state = project_events([start, first, second], self.now + 4)[0]
+        self.assertEqual((state["state"], state["state_since"]), ("tool_started", first.at))
+        ask = self.event("approval_requested", 5, turn="t", child="b")
+        state = project_events([start, first, second, ask], self.now + 6)[0]
+        self.assertEqual((state["state"], state["state_since"]), ("approval_requested", ask.at))
+        stale = project_events([start, first, second, ask], self.now + STALE_SECONDS + 6)[0]
+        self.assertEqual((stale["state"], stale["state_since"]), ("unknown", ask.at))
+        declared, = project_events([], self.now + 8, [self.stage("plan", 7)])
+        self.assertEqual(declared["state_since"], self.now + 7)
+
     def test_provider_fixtures(self):
         skill = self.project / ".claude" / "skills" / "outline"
         skill.mkdir(parents=True)

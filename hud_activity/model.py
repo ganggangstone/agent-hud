@@ -82,8 +82,11 @@ def project_events(events, now, stages=(), places=()):
             for sub in state["subagent_map"].values():
                 if sub["end"] is None:
                     sub["end"] = event.at
+        before = state["state"]
         if _observe(state, event):
             state["at"] = event.at
+        if state["state"] != before:
+            state["state_since"] = event.at
     declared = {}
     for stage in sorted(dict.fromkeys(stages), key=lambda s: s.at):
         declared.setdefault((stage.provider, stage.session), []).append(stage)
@@ -101,7 +104,7 @@ def project_events(events, now, stages=(), places=()):
         tools = state.pop("tools")
         stale = state["state"] != "session_ended" and now - state["at"] > STALE_SECONDS
         if stale:
-            state["state"] = "unknown"
+            state.update(state="unknown", state_since=state["at"])
         if stale or state["state"] not in ("tool_started", "tool_requested", "approval_requested"):
             state["tool_kind"] = ""
         state["children"] = 0 if stale else len(subagents)
@@ -117,7 +120,7 @@ def project_events(events, now, stages=(), places=()):
 
 
 def _new_state(provider, session, at):
-    return {"provider": provider, "session": session, "state": "unknown", "at": at, "start": at,
+    return {"provider": provider, "session": session, "state": "unknown", "at": at, "start": at, "state_since": at,
             "subagents": set(), "tools": {}, "recent": [], "observations": [], "tool_times": [], "turn": "", "tool_kind": "", "prev_turns": set(), "approval": "",
             "subagent_map": {}}
 
