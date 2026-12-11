@@ -922,7 +922,23 @@ assert(svgRows[0].find(e => e.tag === 'text').some(e => e.textContent.startsWith
 assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('Fix login · review · ') && e.textContent.endsWith('now · 20 min')));
 // 막대 안에 안 들어가는 짧은 막대의 이름은 막대 오른쪽에 쓴다
 Object.assign(live.subagent_list[0], {start: NOW - 900, end: NOW - 840, stages: [stg('scan', 900, 840)]});
+wtbSubOpen.add('claude:a');
 assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl done sm out' && e.textContent === 'scan').length, 1);
+wtbSubOpen.clear();
+// 끝난 하위 에이전트는 보이는 범위 안이어도 접고, 접힌 동안 부모 줄 위에 단계 막대보다 먼저(뒤에) 반투명 상자로 그린다(같은 x 배율, 최소 4px).
+// 상자를 누르면 펼쳐 줄로 보이고 상자는 사라진다.
+const aRow = () => draw().find(e => e.tag === 'g' && e['data-session'] === 'claude:a')[0];
+let row = aRow(), box = row.find(e => e.tag === 'rect' && e.class === 'subbox');
+assert(!row.find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Find auth')));
+assert.strictEqual(box.length, 1);
+assert(row.children.indexOf(box[0]) < row.children.findIndex(e => e.tag === 'rect' && /^bar /.test(e.class)));
+assert(Math.abs(box[0].x - (330 + 2700 / 3600 * 880)) < 1 && Math.abs(box[0].width - 60 / 3600 * 880) < 1, JSON.stringify([box[0].x, box[0].width]));
+box[0].onclick({stopPropagation(){}});
+row = aRow();
+assert(row.find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Find auth')) && !row.find(e => e.class === 'subbox').length);
+wtbSubOpen.clear();
+Object.assign(live.subagent_list[0], {end: NOW - 899});
+assert.strictEqual(aRow().find(e => e.class === 'subbox')[0].width, 4);
 // 지금에서 끝나는 짧은 막대는 오른쪽에 자리가 없어 왼쪽에 쓴다
 Object.assign(live.subagent_list[0], {start: NOW - 30, end: null, stages: [stg('scan', 30)]});
 assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl cur sm out left' && e.textContent === 'scan').length, 1);

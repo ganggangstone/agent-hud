@@ -3686,6 +3686,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-lr.flash{animation:wtb-flash 1.6s ease-out;z-index:2}
 @keyframes wtb-flash{from{box-shadow:0 0 0 3px var(--accent)}to{box-shadow:0 0 0 3px transparent}}
 .wtb-dia .bar{cursor:pointer}
+.wtb-dia .subbox{fill:var(--accent);fill-opacity:.14;stroke:var(--accent);stroke-opacity:.35;cursor:pointer}
 .wtb-dia .gap,.wtb-dia .gap-bg{pointer-events:none}.wtb-dia .gap-bg rect{fill:var(--bg)}.wtb-dia .gap path{fill:none;stroke:var(--dim);stroke-opacity:.6}.wtb-dia .gap text{font-weight:600}
 .wtb-when{font-size:12px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:2px}.wtb-when span{color:var(--dim);font-size:11px}
 .wtb-lb{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -5549,11 +5550,17 @@ const wtbQuiet = s => s.state === 'unknown' && Date.now() / 1000 - s.at > 15 * 6
 // 세션 종료와 소식 없음은 「종료된 세션」으로 함께 접되, 점 모양·상태 글자·도식 꼬리로 구별한다.
 const wtbEnded = s => s.state === 'session_ended' || wtbQuiet(s);
 const wtbSubOpen = new Set();   // 끝난 하위 에이전트를 펼친 세션(wtbKey)
-// 하위 에이전트는 도는 것(도식에서는 보이는 범위 from에 걸친 것도)만 줄로 보이고 나머지는 세션마다 한 줄로 접는다.
-function wtbSubRows(s, now, from = Infinity){
-  const subs = s.subagent_list || [], show = sub => sub.end == null && !wtbEnded(s) || (sub.end ?? now) >= from;
-  const folded = subs.filter(sub => !show(sub)).length, open = wtbSubOpen.has(wtbKey(s));
-  return {subs: folded && open ? subs : subs.filter(show), folded, open};
+// 하위 에이전트는 도는 것만 줄로 보이고, 끝난 것(세션이 끝나 끝 시각이 없는 것 포함)은 보이는 범위에 걸쳤어도 세션마다
+// 「끝난 하위 에이전트 N개」 한 줄로 접는다(목록·도식 같다). 도식은 접힌 동안 그 실행 구간을 부모 줄 위 상자(wtbSubBoxes)로 그린다.
+function wtbSubRows(s){
+  const all = s.subagent_list || [], live = sub => sub.end == null && !wtbEnded(s);
+  const hidden = all.filter(sub => !live(sub)), open = wtbSubOpen.has(wtbKey(s));
+  return {subs: hidden.length && open ? all : all.filter(live), folded: hidden.length, open, hidden};
+}
+// 접힌 끝난 하위 에이전트의 실행 구간 중 보이는 범위에 걸친 것. 끝 시각이 없으면 세션이 끝난 시각(at)까지 돈 것으로 본다.
+function wtbSubBoxes(s, from, now){
+  const {open, hidden} = wtbSubRows(s);
+  return open ? [] : hidden.map(sub => ({sub, start: sub.start, end: sub.end ?? s.at})).filter(b => b.end >= from && b.start <= now);
 }
 const wtbSubToggle = s => { const k = wtbKey(s); if(!wtbSubOpen.delete(k)) wtbSubOpen.add(k); };
 // 상태점은 색과 함께 모양으로도 가른다: 승인 대기 ▲(a) · 작업 중 ●(w) · 대기 ○(i) · 소식 없음 점선 ○(u) · 종료 ■(e).
@@ -5779,7 +5786,7 @@ function wtbList(c, p, sessions, now, redraw){
       tr.dataset.session = wtbKey(s);
       tr.onclick = () => wtbPick(s, redraw);
       if(!i){
-        const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => { const r = wtbSubRows(x, now); return n + 1 + r.subs.length + (r.folded ? 1 : 0); }, 0);
+        const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => { const r = wtbSubRows(x); return n + 1 + r.subs.length + (r.folded ? 1 : 0); }, 0);
         // '/' 뒤에서 줄을 바꿀 수 있게 <wbr>을 넣는다. 보이지 않는 문자는 복사한 글에 섞이므로 쓰지 않는다.
         const br = td.appendChild(gcEl('div', 'wtb-br'));
         lane.branch.split('/').forEach((part, i, all) => { const last = i === all.length - 1; br.appendChild(document.createTextNode(last ? part : part + '/')); if(!last) br.appendChild(document.createElement('wbr')); });
@@ -5799,7 +5806,7 @@ function wtbList(c, p, sessions, now, redraw){
       tr.appendChild(stage);
       tbody.appendChild(tr);
       // 하위 에이전트는 세션 아래 줄로 들여 쓴다. 누르면 그 세션을 고른다.
-      const subRows = wtbSubRows(s, now);
+      const subRows = wtbSubRows(s);
       for(const sub of subRows.subs){
         const live = sub.end == null && !wtbEnded(s), stages = sub.stages || [];
         const row = gcEl('tr', ['wtb-subrow', wtbKey(s) === wtbSelected ? 'sel' : '', live ? '' : 'end'].join(' ').trim());
@@ -5896,7 +5903,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
   // 그리는 폭을 본문 폭에 맞춰 글자가 줄지 않게 한다(좁으면 900에서 가로로 넘긴다).
   const W = Math.max(900, document.getElementById?.('app')?.clientWidth || 1232), X0 = 330, X1 = W - 22, from = now - wtbRange;
   const spans = wtbRange < 21600 ? [] : lanes.flatMap(lane => lane.sessions.flatMap(s => [
-    ...wtbSessionBars(s, from, now), ...wtbSubRows(s, now, from).subs.flatMap(sub => wtbSubBars(sub, s, from, now))]))
+    ...wtbSessionBars(s, from, now), ...wtbSubRows(s).subs.flatMap(sub => wtbSubBars(sub, s, from, now)), ...wtbSubBoxes(s, from, now)]))
     .filter(b => b.kind !== 'unk').map(b => [b.start, b.end]);
   const gaps = wtbGaps(spans, from, now, X1 - X0), x = wtbScale(from, now, X0, X1, wtbGapsOpen ? [] : gaps);
   const head = gcEl('div', 'wtb-head');
@@ -5945,7 +5952,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
     svgEl(svgEl(svg, 'text', {x: 24, y: y + 15, class: 'br'}, wtbFit(lane.branch, X0 - 36, 13)), 'title', {}, lane.path);
     y += 26;
     for(const s of lane.sessions){
-      const {subs, folded, open} = wtbSubRows(s, now, from), h = 34 + 24 * (subs.length + (folded ? 1 : 0));
+      const {subs, folded, open} = wtbSubRows(s), h = 34 + 24 * (subs.length + (folded ? 1 : 0));
       const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
       const pick = at => wtbPick(s, redraw, at);
       g.onclick = () => pick();
@@ -5956,6 +5963,12 @@ function wtbDiagram(c, p, sessions, now, redraw){
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
       const room = (bars, i) => i + 1 < bars.length ? x(bars[i + 1].start) : X1;
+      // 접힌 끝난 하위 에이전트는 부모 줄 위 반투명 상자로 단계 막대보다 먼저(뒤에) 그린다. 누르면 펼친다.
+      for(const box of wtbSubBoxes(s, from, now)){
+        const left = x(box.start), r = svgEl(g, 'rect', {x: left, y: y + 2, width: Math.max(4, x(box.end) - left), height: 30, class: 'subbox'});
+        svgEl(r, 'title', {}, `↳ ${box.sub.task || box.sub.type || t().wtb_sub} · ${wtbHM(box.start)}–${wtbHM(box.end)} · ${wtbLen(box.end - box.start)}`);
+        r.onclick = e => { e.stopPropagation(); wtbSubToggle(s); redraw(); };
+      }
       let edge = X0;
       wtbSessionBars(s, from, now).forEach((b, i, bars) => { edge = bar(g, b, y + 5, 24, false, room(bars, i), edge, pick); });
       subs.forEach((sub, i) => {
