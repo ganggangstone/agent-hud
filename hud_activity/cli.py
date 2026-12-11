@@ -19,6 +19,7 @@ STAGE_REQUEST = ('Agent HUD: before you start working, and whenever your stage c
                  'agent-hud stage set <stage> --task "<task title>" (stage: one word, max 20 chars, '
                  'e.g. plan, implement, test, review; task: a short title, max 40 chars, not a sentence). '
                  'In a long stage you may add --progress N (0-100) when you know it. '
+                 'While you wait on subagents you started, declare that as a stage too (e.g. wait). '
                  'Run it as its own command.')
 PROMPT_REQUEST = ('Agent HUD: if this request starts new work or changes your stage, '
                   'run agent-hud stage set <stage> --task "<task title>" first, as its own command.')
