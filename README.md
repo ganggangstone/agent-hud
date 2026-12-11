@@ -332,6 +332,48 @@ main checkout’s skills. Creating that directory stops the fallback, so choose 
 documentation; this feature was tested with temporary Git worktrees and HTTP/browser
 requests, not live Codex or Claude sessions.
 
+## Declaring stages
+
+```bash
+agent-hud stage set STAGE --task "TASK" [--progress N]
+```
+
+An agent runs this to say which stage it is in (for example plan, implement, test or review)
+and what it is working on. The command only checks the values: it prints `stage: STAGE`, or
+an error with exit code 2, and stores nothing. The declaration is recorded by the
+`PreToolUse` hook that observes the agent's shell commands, for Claude Code and Codex
+sessions in a project whose activity observation is connected
+([Connection guide](docs/specs/2026-11-30-live-activity.md#connection)). The hook records
+only what the command would accept.
+
+Run it as its own command. The hook records it only when the whole shell command is
+`agent-hud stage set STAGE --task "TASK"`, optionally followed by `--progress N`. Joined
+to another command with `&&`, `;` or a pipe, or written over more than one line, it is not
+recorded. As in the shell, an unquoted word that starts with `#` begins a comment and is ignored.
+
+- `STAGE`: one word, 1–20 letters, digits, `-`, `_` or `.`.
+- `TASK`: a short title, not a sentence: 1–40 letters, digits, spaces or `-_./:#()·,`,
+  with no space at either end, and not ending in `.`, `?`, `!`, `다` or `요`.
+- `--progress N`: how far the current stage has come, as a whole number from 0 to 100. Add
+  it in a long stage when you know it. Any other value rejects the whole declaration.
+  Declaring the same stage and task again does not start a new stage; it only replaces the
+  progress with the latest value. A different task starts a new stage, even with the same
+  stage name.
+
+The **Worktrees** tab shows the declarations for each session. In the list, the stage column
+shows the latest stages as chips (earlier ones fold into `+N`), with the task as the chip's
+tooltip and how long the current stage has run. The diagram draws each stage as a bar on the
+session's timeline, and the time before the first declaration as "Before declaring". The
+log below the selected session has a row per stage with its time, stage, task, what was read,
+tool calls and subagents. Progress fills the current stage's chip in the list and in the log
+up to N% and adds `N%` to its tooltip; on the diagram's current bar it appears only in the
+tooltip. Past stages show no progress.
+
+Agents are asked to declare stages by hooks: Claude Code's `SessionStart`, `SubagentStart`
+and `UserPromptSubmit` hooks and Codex's `SessionStart` and `UserPromptSubmit` hooks add a
+fixed request to the agent's context, when observation is on for that agent in the project
+and the `agent-hud` command is on the `PATH`.
+
 ## Managing the service
 
 For a script install:
