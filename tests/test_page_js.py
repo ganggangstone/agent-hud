@@ -910,7 +910,7 @@ assert(logText[2].includes('–now20 minreviewFix login') && logText[2].includes
 assert(logText[2].endsWith('↳ Find auth · scan · Working'), logText[2]);
 // 도식: 범위(1시간)보다 먼저 시작한 막대는 잘림 표시와 왼쪽 화살표, 승인 대기는 빗금
 const bars = wtbSessionBars(live, NOW - 3600, NOW);
-assert.deepStrictEqual(bars.map(b => [b.kind, b.label, b.clipped]), [['none', T.en.wtb_before, true], ['done', 'plan', false], ['cur', 'review', false]]);
+assert.deepStrictEqual(bars.map(b => [b.kind, b.label, b.clipped]), [['none', '', true], ['done', 'plan', false], ['cur', 'review', false]]);
 assert.deepStrictEqual(wtbSessionBars({...live, state: 'approval_requested', at: NOW - 30}, NOW - 600, NOW).map(b => [b.kind, b.clipped]),
   [['cur', true], ['wait', false]]);   // 범위 전에 끝난 plan은 그리지 않는다
 wtbView = 'diagram'; c = draw();
@@ -920,6 +920,9 @@ assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'clip no
 assert.strictEqual(svgRows[0].find(e => e.tag === 'path' && e.class === 'conn').length, 1);
 assert(svgRows[0].find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Find auth')));
 assert(svgRows[0].find(e => e.tag === 'title').some(e => e.textContent.startsWith('Fix login · review · ') && e.textContent.endsWith('now · 20 min')));
+// 「선언 전」 막대는 글자 없이 점선과 툴팁만 남긴다
+assert(!c.find(e => e.tag === 'text').some(e => e.textContent === T.en.wtb_before));
+assert(svgRows[0].find(e => e.tag === 'rect' && e.class === 'bar none')[0].find(e => e.tag === 'title')[0].textContent.startsWith(T.en.wtb_before + ' · '));
 // 막대 안에 안 들어가는 짧은 막대의 이름은 막대 오른쪽에 쓴다
 Object.assign(live.subagent_list[0], {start: NOW - 900, end: NOW - 840, stages: [stg('scan', 900, 840)]});
 wtbSubOpen.add('claude:a');

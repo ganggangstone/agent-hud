@@ -5621,7 +5621,8 @@ function wtbBars(stages, start, end, live, from, idle){
   const bars = [];
   const add = (kind, label, a, b, task = '', progress = null) => { if(b >= from && b >= a) bars.push({kind, label, task, progress, start: a, end: b, clipped: a < from}); };
   const first = stages.length ? stages[0].start : end;
-  if(!stages.length || first - start >= 1) add('none', stages.length ? t().wtb_before : idle, start, first);
+  // 「선언 전」은 도식 막대 글자로 쓰지 않는다(점선과 툴팁으로 충분하다). 선언이 하나도 없으면 상태 글자(idle)를 쓴다.
+  if(!stages.length || first - start >= 1) add('none', stages.length ? '' : idle, start, first);
   for(const st of stages) add(st.end == null && live ? 'cur' : 'done', st.stage, st.start, st.end ?? end, st.task, st.end == null && live ? st.progress : null);
   return bars;
 }
