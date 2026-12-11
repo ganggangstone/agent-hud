@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -16,7 +17,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from hud_activity.adapters import git_place, normalize, project_key
-from hud_activity.cli import hook_plan, ingest, read_board, read_panel, run as activity_run
+from hud_activity.cli import hook_plan, ingest, read_board, read_panel, run as activity_run, stage as stage_cli
 from hud_activity.model import Event, Place, STALE_SECONDS, Stage, project_events
 from hud_activity.store import Store
 
@@ -144,8 +145,8 @@ class Activity(unittest.TestCase):
         store.path.write_text("corrupt DB")
         self.assertTrue(read_panel(self.home, self.roots[0], self.roots)["unavailable"])
 
-    def stage(self, name, offset, child="", task="Fix login", call=""):
-        return Stage("codex", self.roots[0], "session", child, name, task, self.now + offset, call)
+    def stage(self, name, offset, child="", task="Fix login", call="", progress=None):
+        return Stage("codex", self.roots[0], "session", child, name, task, self.now + offset, call, progress)
 
     def test_stage_declaration_and_subagent_trail(self):
         bash = lambda command, **ids: self.payload("PreToolUse", tool_name="Bash", tool_use_id="call",
@@ -166,7 +167,8 @@ class Activity(unittest.TestCase):
         self.assertEqual(state["task"], "Fix login #12")
         child, = state["subagent_list"]
         self.assertEqual((child["type"], child["child"], child["task"], child["stages"]),
-                         ("Explore", sub.child, "Find", [{"stage": "explore", "task": "Find", "start": self.now + 2, "end": None}]))
+                         ("Explore", sub.child, "Find", [{"stage": "explore", "task": "Find", "start": self.now + 2, "end": None,
+                                                           "progress": None}]))
         again = Stage(own[1].provider, own[1].project, own[1].session, "", "구현", "Other", self.now + 2, "")
         split = project_events(events, self.now + 3, [own[1], again])[0]["stages"]
         self.assertEqual([(s["stage"], s["task"], s["start"] - self.now) for s in split],
@@ -176,6 +178,39 @@ class Activity(unittest.TestCase):
         only, = [c for c in project_events(events, self.now + 3, [own[1], orphan])[0]["subagent_list"] if c["child"] == "agent-2"]
         self.assertEqual(only["end"], self.now + 2)
         self.assertEqual((stale["end"], stale["stages"][0]["end"]), (self.now + 2, self.now + 2))
+
+    def test_stage_progress_hook_matches_cli_and_updates_its_cell(self):
+        bash = lambda command: self.payload("PreToolUse", tool_name="Bash", tool_use_id="call",
+                                            tool_input={"command": command})
+        base = "agent-hud stage set test --task 'Run suite'"
+        for tail, progress in [("", None), (" --progress 0", 0), (" --progress 100", 100), (" --progress 40", 40),
+                               (" --progress 101", "rejected"), (" --progress -1", "rejected"),
+                               (" --progress 4.5", "rejected"), (" --progress", "rejected"),
+                               (" --progress ４", "rejected"), (" --pct 40", "rejected")]:
+            events = normalize("claude", bash(base + tail), self.roots, self.now)
+            recorded = events[1].progress if len(events) > 1 else "rejected"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                accepted = stage_cli(shlex.split(base + tail)[2:]) == 0
+            self.assertEqual((recorded, accepted), (progress, progress != "rejected"), tail)
+        first, more, other = (self.stage("test", 1, progress=10), self.stage("test", 2, progress=60),
+                              self.stage("review", 3))
+        cells = project_events([self.event("working", 0)], self.now + 4, [first, more, other])[0]["stages"]
+        self.assertEqual([(c["stage"], c["start"] - self.now, c["progress"]) for c in cells],
+                         [("test", 1, 60), ("review", 3, None)])
+
+    def test_stage_table_without_progress_column_is_migrated(self):
+        store = Store(self.home)
+        store.set_enabled(self.roots[0], "codex", True)
+        with sqlite3.connect(store.path) as db:
+            db.execute("DROP TABLE stages")
+            db.execute("""CREATE TABLE stages(provider TEXT, project TEXT, session TEXT, child TEXT, stage TEXT,
+                          task TEXT, at REAL, call TEXT, UNIQUE(provider, project, session, child, stage, task, at, call))""")
+            db.execute("INSERT INTO stages VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       ("codex", self.roots[0], "session", "", "plan", "Fix login", self.now - 9, ""))
+        self.assertEqual([s.progress for s in store.read(self.roots[0], self.now)[2]], [None])
+        store.append([self.stage("test", -5, call="c", progress=30)])
+        self.assertEqual([(s.stage, s.progress) for s in store.read(self.roots[0], self.now)[2]],
+                         [("plan", None), ("test", 30)])
 
     def test_stage_trail_order_duplicates_and_stale(self):
         work = self.event("working", 0)

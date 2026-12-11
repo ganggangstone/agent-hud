@@ -44,8 +44,10 @@ _STAGE = re.compile(r"[\w.-]{1,20}")
 _TASK = re.compile(r"[\w ./:#()·,-]{1,40}")
 
 
-def stage_error(stage, task):
-    """Return why a stage declaration is rejected, or "" when it may be stored."""
+def stage_error(stage, task, progress=None):
+    """Return why a stage declaration is rejected, or "" when it may be stored; progress is the raw text or None."""
+    if progress is not None and not (progress.isascii() and progress.isdigit() and int(progress) <= 100):
+        return "progress must be a whole number from 0 to 100"
     if not isinstance(stage, str) or not _STAGE.fullmatch(stage):
         return "stage must be 1-20 letters, digits, '-', '_' or '.'"
     if not isinstance(task, str) or not _TASK.fullmatch(task) or task.strip() != task:
@@ -66,9 +68,12 @@ def _declared_stage(payload):
         words = shlex.split(command)
     except ValueError:
         return None
-    if (len(words) == 6 and os.path.basename(words[0]) == "agent-hud" and words[1:3] == ["stage", "set"]
-            and words[4] == "--task" and not stage_error(words[3], words[5])):
-        return words[3], words[5]
+    # The hook records exactly what `agent-hud stage set` accepts, so a rejected command leaves no stage behind.
+    progress = words[7] if len(words) == 8 and words[6] == "--progress" else None
+    if (len(words) in (6, 8) and (len(words) == 6 or progress is not None)
+            and os.path.basename(words[0]) == "agent-hud" and words[1:3] == ["stage", "set"]
+            and words[4] == "--task" and not stage_error(words[3], words[5], progress)):
+        return words[3], words[5], None if progress is None else int(progress)
     return None
 
 
@@ -270,8 +275,9 @@ def normalize(provider, payload, roots, now, explicit_event=None):
     if provider in ("claude", "codex") and name == "PreToolUse":
         declared = _declared_stage(payload)
         if declared:
-            result.append(Stage(provider, project, session, _id(payload.get("agent_id")), *declared, now,
-                                _id(payload.get("tool_use_id"))))
+            stage, task, progress = declared
+            result.append(Stage(provider, project, session, _id(payload.get("agent_id")), stage, task, now,
+                                _id(payload.get("tool_use_id")), progress))
     if (provider == "agy" and kind == "tool_finished" and not payload.get("error")
             and isinstance(tool_call, dict) and tool_call.get("name") == "view_file"):
         inputs = tool_call.get("args")

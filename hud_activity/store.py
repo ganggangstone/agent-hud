@@ -19,7 +19,10 @@ def _create_stages(db):
         PRIMARY KEY(provider, project, session))""")
     db.execute("""CREATE TABLE IF NOT EXISTS stages(
         provider TEXT, project TEXT, session TEXT, child TEXT, stage TEXT, task TEXT, at REAL, call TEXT,
-        UNIQUE(provider, project, session, child, stage, task, at, call))""")
+        progress INTEGER, UNIQUE(provider, project, session, child, stage, task, at, call))""")
+    # Stage tables made before progress existed get the column appended, matching Stage's field order.
+    if "progress" not in {row[1] for row in db.execute("PRAGMA table_info(stages)")}:
+        db.execute("ALTER TABLE stages ADD COLUMN progress INTEGER")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS stage_calls ON stages(provider, project, session, call) "
                "WHERE call != ''")
 
@@ -91,7 +94,7 @@ class Store:
                                (*astuple(event), event.project, event.provider))
                     continue
                 if isinstance(event, Stage):
-                    db.execute("""INSERT OR IGNORE INTO stages SELECT ?, ?, ?, ?, ?, ?, ?, ?
+                    db.execute("""INSERT OR IGNORE INTO stages SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
                                   WHERE EXISTS(SELECT 1 FROM enabled WHERE project=? AND provider=?)""",
                                (*astuple(event), event.project, event.provider))
                     continue

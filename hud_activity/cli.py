@@ -18,6 +18,7 @@ FAILURES = (OSError, ValueError, RuntimeError, sqlite3.Error)
 STAGE_REQUEST = ('Agent HUD: before you start working, and whenever your stage changes, run: '
                  'agent-hud stage set <stage> --task "<task title>" (stage: one word, max 20 chars, '
                  'e.g. plan, implement, test, review; task: a short title, max 40 chars, not a sentence). '
+                 'In a long stage you may add --progress N (0-100) when you know it. '
                  'Run it as its own command.')
 PROMPT_REQUEST = ('Agent HUD: if this request starts new work or changes your stage, '
                   'run agent-hud stage set <stage> --task "<task title>" first, as its own command.')
@@ -143,11 +144,12 @@ def ingest(args, home):
 
 
 def stage(args):
-    """`agent-hud stage set STAGE --task TASK`; the PreToolUse hook records it, this only validates."""
-    if len(args) != 4 or args[0] != "set" or args[2] != "--task":
-        print("usage: agent-hud stage set STAGE --task TASK", file=sys.stderr)
+    """`agent-hud stage set STAGE --task TASK [--progress N]`; the PreToolUse hook records it, this only validates."""
+    if (len(args) not in (4, 6) or args[0] != "set" or args[2] != "--task"
+            or (len(args) == 6 and args[4] != "--progress")):
+        print("usage: agent-hud stage set STAGE --task TASK [--progress 0-100]", file=sys.stderr)
         return 2
-    error = stage_error(args[1], args[3])
+    error = stage_error(args[1], args[3], args[5] if len(args) == 6 else None)
     if error:
         print("agent-hud: " + error, file=sys.stderr)
         return 2
