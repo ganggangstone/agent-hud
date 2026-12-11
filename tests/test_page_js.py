@@ -953,8 +953,8 @@ assert.strictEqual(uAg.find(e => e.tag === 'i')[0].className, 'wtb-sd u');
 assert(uAg.textContent.includes('No news · 17 min') && uAg.title === T.en.wtb_unknown_tip, uAg.textContent);
 assert(!c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:e')[0].textContent.includes('No news'));
 wtbView = 'diagram'; c = draw();
-assert(c.find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · folded ▸').length === 1);
-assert(T.en.wtb_ended(2, 0, true) === 'Ended sessions 2 · shown ▾');
+assert(c.find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · unseen 1 · folded ▸').length === 1);
+assert(T.en.wtb_ended(2, 0, 0, true) === 'Ended sessions 2 · shown ▾');
 wtbEndedOpen = true; c = draw();
 const tail = g => g.find(e => e.tag === 'rect' && e.class === 'bar unk');
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:u')[0]).length, 1);
@@ -966,15 +966,47 @@ const unseenTag = c => c.find(e => e.className === 'wtb-unseen').map(e => e.text
 c = draw();
 assert.deepStrictEqual(['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e'].map(k => dotOf(c, k)), ['wtb-sd a', 'wtb-sd n new', 'wtb-sd w', 'wtb-sd u', 'wtb-sd i new']);
 assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
+// 도식도 같은 판정: 점에 표식, 머리 줄에 「Unseen N」, 종료가 접혀 있으면 접기 줄에 그 안의 안 본 수
+wtbView = 'diagram'; c = draw();
+const svgDot = (c, k) => c.find(e => e.tag === 'g' && e['data-session'] === k)[0].find(e => e.tag === 'circle')[0].class;
+assert.strictEqual(svgDot(c, 'codex:b'), 'dot n new');
+assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
+wtbEndedOpen = true; c = draw();
+assert.strictEqual(svgDot(c, 'codex:e'), 'dot i new');
+assert.strictEqual(c.find(e => e.tag === 'button' && e.className === 'wtb-fold')[0].textContent, 'Ended sessions 1 · no news 1 · shown ▾');
+wtbView = 'list'; wtbEndedOpen = false; c = draw();
 c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:b')[0].onclick();
 c = draw();
 assert.strictEqual(dotOf(c, 'codex:b'), 'wtb-sd n');
 assert.deepStrictEqual(unseenTag(c), ['Unseen 1']);
 const kept = JSON.parse(__store['agent-hud-seen']).s;
 assert.deepStrictEqual(Object.keys(kept), ['codex:b']);   // x:old(25시간 전)는 지워졌다
+// 다른 창이 그새 쓴 기록(e를 봄, 더 이른 since)을 덮지 않고 합친다
+const since0 = wtbSeen.since;
+__store['agent-hud-seen'] = JSON.stringify({since: since0 - 100, s: {'codex:e': NOW - 10}});
+c.find(e => e.tag === 'tr' && e.dataset.session === 'claude:a')[0].onclick();
+const merged = JSON.parse(__store['agent-hud-seen']);
+assert.deepStrictEqual(Object.keys(merged.s).sort(), ['claude:a', 'codex:b', 'codex:e']);
+assert.strictEqual(merged.since, since0 - 100);
+assert.deepStrictEqual(unseenTag(draw()), []);
+// 불러올 때도 24시간 지난 기록을 지운다
+__store['agent-hud-seen'] = JSON.stringify({since: NOW, s: {'x:old': NOW - 90000, 'codex:b': NOW}});
+assert.deepStrictEqual(Object.keys(wtbLoadSeen().s), ['codex:b']);
 // 기록이 없는 브라우저는 지금을 기준으로 두어 이미 끝난 세션을 안 봄으로 띄우지 않는다
 delete __store['agent-hud-seen']; wtbSeen = wtbLoadSeen();
 assert.deepStrictEqual(unseenTag(draw()), []);
+// 15분이 안 된 unknown(단계 선언만 남은 세션)은 소식 없음이 아니다: 작업 중 순위, 접지 않음, 점선 점·꼬리·「No news」 없음
+board.sessions.push({...mk('y', 'unknown', 60, '/repo/y'), stages: [stg('plan', 300, null)]});
+assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:y', 'codex:u', 'codex:e']);
+c = draw();
+const yAg = c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:y')[0].find(e => e.className === 'wtb-ag')[0];
+assert(yAg.textContent.includes(T.en.activity_states.unknown) && !yAg.textContent.includes('No news') && !yAg.title, yAg.textContent);
+assert.notStrictEqual(dotOf(c, 'codex:y'), 'wtb-sd u');
+wtbView = 'diagram'; c = draw();
+const yRow = c.find(e => e.tag === 'g' && e['data-session'] === 'codex:y')[0];
+assert(yRow && !tail(yRow).length);
+assert.strictEqual(c.find(e => e.tag === 'button' && e.className === 'wtb-fold')[0].textContent, 'Ended sessions 1 · no news 1 · folded ▸');
+wtbView = 'list';
 """
 
 

@@ -3665,7 +3665,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .br,.wtb-dia .task{font-size:13px;font-weight:700}.wtb-dia .task.no{font-weight:500;fill:var(--dim)}
 .wtb-dia .pt{font-size:11px;fill:var(--dim)}
 .wtb-dia .tick{stroke:var(--line)}
-.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--dim);opacity:.6}.wtb-dia .dot.n{fill:var(--panel);stroke:var(--dim)}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}
+.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--dim);opacity:.6}.wtb-dia .dot.n{fill:var(--panel);stroke:var(--dim)}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}.wtb-dia .dot.new{stroke:var(--accent);stroke-width:2;stroke-dasharray:none;opacity:1}
 .wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
 .wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
 .wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
@@ -3829,7 +3829,7 @@ const T = {
     wtb_invoked: s => `${s} invoked`,
     wtb_read: s => `${s} read`,
     wtb_idle: (n, open) => `${n} worktree${n === 1 ? '' : 's'} without sessions ${open ? '▾' : 'folded ▸'}`,
-    wtb_ended: (n, m, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
+    wtb_ended: (n, m, k, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''}${k ? ` · unseen ${k}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
     wtb_st_unknown: m => `No news · ${m} min`,
     wtb_unknown_tip: 'No news for over 15 min — ended, or a long task is running',
     wtb_unseen: 'Unseen', wtb_unseen_tip: 'Newly finished · not seen yet',
@@ -4082,7 +4082,7 @@ const T = {
     wtb_invoked: s => `${s} 호출`,
     wtb_read: s => `${s} 읽음`,
     wtb_idle: (n, open) => `세션이 없는 워크트리 ${n}개${open ? ' ▾' : '는 접혀 있음 ▸'}`,
-    wtb_ended: (n, m, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
+    wtb_ended: (n, m, k, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''}${k ? ` · 안 봄 ${k}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     wtb_st_unknown: m => `소식 없음 · ${m}분`,
     wtb_unknown_tip: '15분 넘게 소식 없음 — 끝났거나 오래 걸리는 작업 중',
     wtb_unseen: '안 봄', wtb_unseen_tip: '새로 끝남 · 아직 안 봄',
@@ -5527,8 +5527,11 @@ const WTB_CHIPS = ['all', 'working', 'approval', 'none'];
 const WTB_LAST = 4;   // 단계가 이보다 많으면 앞쪽을 +N으로 접는다
 const SVGNS = 'http://www.w3.org/2000/svg';
 const wtbKey = s => s.provider + ':' + s.session;
-// 세션 종료와 15분 넘게 소식이 없는 세션(unknown)은 「종료된 세션」으로 함께 접되, 점 모양·상태 글자·도식 꼬리로 구별한다.
-const wtbEnded = s => s.state === 'session_ended' || s.state === 'unknown';
+// 「소식 없음」: 서버가 unknown으로 주고 마지막 관측이 15분 넘게 지난 세션. 이벤트가 상한으로 밀려나 단계 선언만 남은 세션은
+// at이 최근이어도 unknown으로 오므로 시각까지 본다. 점·글자·툴팁·접기·정렬·도식 꼬리가 모두 이 판정 하나를 쓴다.
+const wtbQuiet = s => s.state === 'unknown' && Date.now() / 1000 - s.at > 15 * 60;
+// 세션 종료와 소식 없음은 「종료된 세션」으로 함께 접되, 점 모양·상태 글자·도식 꼬리로 구별한다.
+const wtbEnded = s => s.state === 'session_ended' || wtbQuiet(s);
 const wtbSubOpen = new Set();   // 끝난 하위 에이전트를 펼친 세션(wtbKey)
 // 하위 에이전트는 도는 것(도식에서는 보이는 범위 from에 걸친 것도)만 줄로 보이고 나머지는 세션마다 한 줄로 접는다.
 function wtbSubRows(s, now, from = Infinity){
@@ -5541,30 +5544,45 @@ const wtbSubToggle = s => { const k = wtbKey(s); if(!wtbSubOpen.delete(k)) wtbSu
 // 기록이 없는 세션은 이 브라우저가 처음 연 시각(since)을 본 시각으로 써서 처음부터 온통 안 봄이 되지 않게 한다.
 // 내장 브라우저에서 저장소가 막히면 이 창 안에서만 기억한다.
 const WTB_SEEN = 'agent-hud-seen';
-function wtbLoadSeen(){
-  let v = null;
-  try { v = JSON.parse(localStorage.getItem(WTB_SEEN)); } catch {}
-  if(typeof v?.since === 'number' && v.s && typeof v.s === 'object') return v;
-  v = {since: Date.now() / 1000, s: {}};
-  try { localStorage.setItem(WTB_SEEN, JSON.stringify(v)); } catch {}
+function wtbReadSeen(){
+  try { const v = JSON.parse(localStorage.getItem(WTB_SEEN)); if(typeof v?.since === 'number' && v.s && typeof v.s === 'object') return v; } catch {}
+  return null;
+}
+const wtbWriteSeen = v => { try { localStorage.setItem(WTB_SEEN, JSON.stringify(v)); } catch {} };
+// 24시간 지난 본 시각은 다시 화면에 나올 세션의 것이 아니므로 지운다(숫자가 아닌 값도 함께).
+function wtbPruneSeen(v){
+  const old = Date.now() / 1000 - 86400;
+  for(const k in v.s) if(!(v.s[k] >= old)) delete v.s[k];
   return v;
+}
+function wtbLoadSeen(){
+  const v = wtbReadSeen();
+  if(v) return wtbPruneSeen(v);
+  const fresh = {since: Date.now() / 1000, s: {}};
+  wtbWriteSeen(fresh);
+  return fresh;
 }
 let wtbSeen = wtbLoadSeen();
 const wtbUnseen = s => ['turn_ended', 'model_finished', 'session_ended'].includes(s.state) && s.at > (wtbSeen.s[wtbKey(s)] ?? wtbSeen.since);
-// 줄을 고르면 그 세션의 마지막 관측 시각까지 본 것으로 적고, 24시간 지난 기록은 이때 지운다.
+// 줄을 고르면 그 세션의 마지막 관측 시각까지 본 것으로 적는다. 다른 창이 그새 쓴 기록을 덮지 않게
+// 쓰기 직전에 저장소를 다시 읽어 세션마다 더 늦은 본 시각, since는 더 이른 값으로 합친다.
 function wtbSee(s){
-  const old = Date.now() / 1000 - 86400;
-  wtbSeen.s[wtbKey(s)] = s.at;
-  for(const k in wtbSeen.s) if(wtbSeen.s[k] < old) delete wtbSeen.s[k];
-  try { localStorage.setItem(WTB_SEEN, JSON.stringify(wtbSeen)); } catch {}
+  const disk = wtbReadSeen(), key = wtbKey(s);
+  if(disk){
+    wtbSeen.since = Math.min(wtbSeen.since, disk.since);
+    for(const k in disk.s) wtbSeen.s[k] = Math.max(wtbSeen.s[k] ?? 0, disk.s[k]);
+  }
+  wtbSeen.s[key] = Math.max(wtbSeen.s[key] ?? 0, s.at);
+  wtbWriteSeen(wtbPruneSeen(wtbSeen));
 }
-const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : s.state === 'unknown' ? 'u'
+const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : wtbQuiet(s) ? 'u'
   : !(s.stages || []).length && !wtbEnded(s) ? 'n' : 'i';
 const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
 function wtbStateWord(s){
   if(s.state === 'approval_requested') return t().wtb_st_approval;
   if(ACTIVITY_WORKING.includes(s.state)) return [t().ov_st_work, s.tool_kind && t().activity_tool_kinds[s.tool_kind]].filter(Boolean).join(' · ');
-  if(s.state === 'unknown') return t().wtb_st_unknown(wtbMin(Date.now() / 1000 - s.at));
+  if(wtbQuiet(s)) return t().wtb_st_unknown(wtbMin(Date.now() / 1000 - s.at));
+  if(s.state === 'unknown') return t().activity_states.unknown;   // 15분이 안 된 unknown(단계 선언만 남은 세션)
   return wtbEnded(s) ? t().wtb_st_ended : t().ov_st_idle;
 }
 const wtbHM = ts => new Date(ts * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
@@ -5574,9 +5592,10 @@ function wtbPath(path){
   return parts.length > 4 ? parts[0] + '/…/' + parts.slice(-2).join('/') : parts.join('/');
 }
 // 급한 순서: 승인 대기 → 작업 중 → 대기 → 소식 없음 → 종료. 값은 서버(hud_activity/model.py _observe)가 주는 state 전부다.
-const WTB_RANK = {approval_requested: 0, working: 1, tool_started: 1, tool_requested: 1, model_started: 1, session_started: 1,
-  turn_ended: 2, model_finished: 2, unknown: 3, session_ended: 4};
-const wtbRank = s => WTB_RANK[s.state] ?? 3;
+// 15분이 안 된 unknown은 작업 중과 같은 순위다.
+const WTB_RANK = {approval_requested: 0, working: 1, tool_started: 1, tool_requested: 1, model_started: 1, session_started: 1, unknown: 1,
+  turn_ended: 2, model_finished: 2, session_ended: 4};
+const wtbRank = s => wtbQuiet(s) ? 3 : WTB_RANK[s.state] ?? 3;
 // 세션을 워크트리별로 묶는다. 급한 상태가 먼저, 같은 순위는 최근 순이고 워크트리 순서도 그 첫(가장 급한) 세션을 따른다.
 function wtbLanes(p, sessions){
   const lanes = new Map();
@@ -5602,10 +5621,10 @@ function wtbBars(stages, start, end, live, from, idle){
 // 세션 막대. 승인을 기다리는 동안은 마지막 관측부터 지금까지 빗금(wait)으로 잇는다.
 function wtbSessionBars(s, from, now){
   const waiting = s.state === 'approval_requested', live = !wtbEnded(s);
-  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, s.state === 'unknown' ? t().wtb_chip_none : wtbStateWord(s));
+  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, wtbQuiet(s) ? t().wtb_chip_none : wtbStateWord(s));
   if(live && waiting && now >= from) bars.push({kind: 'wait', label: t().wtb_st_approval, start: s.at, end: now, clipped: s.at < from});
   // 소식 없음은 마지막 관측부터 지금까지 점선 꼬리를 그어 「끝남」(막대가 그냥 멈춤)과 구별한다.
-  if(s.state === 'unknown' && now >= from) bars.push({kind: 'unk', label: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});
+  if(wtbQuiet(s) && now >= from) bars.push({kind: 'unk', label: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});
   return bars;
 }
 function wtbSubBars(sub, s, from, now){
@@ -5655,6 +5674,15 @@ function wtbTrail(stages, live, now){
   });
   return el;
 }
+// 「안 봄 N」은 거르는 칩이 아니라 개수만 붙인다. N이 0이면 붙이지 않는다.
+function wtbUnseenTag(parent, sessions){
+  const unseen = sessions.filter(wtbUnseen).length;
+  if(!unseen) return;
+  const tag = parent.appendChild(gcEl('span', 'wtb-unseen')); tag.title = t().wtb_unseen_tip;
+  tag.appendChild(gcEl('i', 'wtb-sd i new'));
+  tag.appendChild(document.createTextNode(t().wtb_unseen + ' '));
+  tag.appendChild(gcEl('b', '', String(unseen)));
+}
 function wtbList(c, p, sessions, now, redraw){
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_title));
@@ -5666,14 +5694,7 @@ function wtbList(c, p, sessions, now, redraw){
     chip.onclick = () => { wtbFilter = k; redraw(); };
     chips.appendChild(chip);
   }
-  // 안 봄 개수는 거르는 칩이 아니라 개수만 붙인다.
-  const unseen = sessions.filter(wtbUnseen).length;
-  if(unseen){
-    const tag = chips.appendChild(gcEl('span', 'wtb-unseen')); tag.title = t().wtb_unseen_tip;
-    tag.appendChild(gcEl('i', 'wtb-sd i new'));
-    tag.appendChild(document.createTextNode(t().wtb_unseen + ' '));
-    tag.appendChild(gcEl('b', '', String(unseen)));
-  }
+  wtbUnseenTag(chips, sessions);
   head.appendChild(chips);
   c.appendChild(head);
   const lanes = wtbLanes(p, sessions.filter(wtbMatch[wtbFilter]));
@@ -5701,7 +5722,7 @@ function wtbList(c, p, sessions, now, redraw){
       agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s) + (wtbUnseen(s) ? ' new' : '')));
       agent.appendChild(gcEl('b', '', p.providers[s.provider] || s.provider));
       agent.appendChild(gcEl('span', '', wtbStateWord(s) + (s.branch && s.branch !== lane.branch ? ' · ' + s.branch : '')));
-      if(s.state === 'unknown') agent.title = t().wtb_unknown_tip;
+      if(wtbQuiet(s)) agent.title = t().wtb_unknown_tip;
       if(wtbUnseen(s)) agent.title = t().wtb_unseen_tip;
       who.appendChild(agent); tr.appendChild(who);
       const stage = gcEl('td', '');
@@ -5773,9 +5794,12 @@ function wtbFit(text, px, size){
 function wtbDiagram(c, p, sessions, now, redraw){
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_diagram_title));
-  const ended = sessions.filter(wtbEnded), quiet = ended.filter(s => s.state === 'unknown').length;
+  wtbUnseenTag(head, sessions);
+  const ended = sessions.filter(wtbEnded), quiet = ended.filter(wtbQuiet).length;
   if(ended.length){
-    const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, wtbEndedOpen));
+    // 접혀 있으면 그 안의 안 본 세션 수를 붙여 단서를 남긴다.
+    const unseen = wtbEndedOpen ? 0 : ended.filter(wtbUnseen).length;
+    const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, unseen, wtbEndedOpen));
     fold.type = 'button'; fold.ariaExpanded = String(wtbEndedOpen);
     fold.onclick = () => { wtbEndedOpen = !wtbEndedOpen; redraw(); };
     head.appendChild(fold);
@@ -5824,8 +5848,8 @@ function wtbDiagram(c, p, sessions, now, redraw){
       const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
       g.onclick = () => { wtbSelected = wtbKey(s); wtbSee(s); redraw(); };
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
-      const dot = svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s)});
-      if(s.state === 'unknown') svgEl(dot, 'title', {}, t().wtb_unknown_tip);
+      const unseen = wtbUnseen(s), dot = svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s) + (unseen ? ' new' : '')});
+      if(wtbQuiet(s) || unseen) svgEl(dot, 'title', {}, t()[unseen ? 'wtb_unseen_tip' : 'wtb_unknown_tip']);
       const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
