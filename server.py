@@ -3824,13 +3824,13 @@ const T = {
     wtb_st_approval: 'Awaiting approval', wtb_st_ended: 'Ended', wtb_reads: 'Read in each stage',
     wtb_empty: 'No sessions observed in this project in the last 24 hours',
     wtb_ranges: {600: '10 min', 3600: '1 hour', 10800: '3 hours', 21600: '6 hours', 86400: '24 hours'},
-    wtb_for: m => `${m} min`,
-    wtb_dur: m => `${m} min`,
+    wtb_len: m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`,
+    wtb_for: d => d,
     wtb_invoked: s => `${s} invoked`,
     wtb_read: s => `${s} read`,
     wtb_idle: (n, open) => `${n} worktree${n === 1 ? '' : 's'} without sessions ${open ? '▾' : 'folded ▸'}`,
     wtb_ended: (n, m, k, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''}${k ? ` · unseen ${k}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
-    wtb_st_unknown: m => `No news · ${m} min`,
+    wtb_st_unknown: d => `No news · ${d}`,
     wtb_unknown_tip: 'No news for over 15 min — ended, or a long task is running',
     wtb_unseen: 'Unseen', wtb_unseen_tip: 'Newly finished · not seen yet',
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
@@ -4077,13 +4077,13 @@ const T = {
     wtb_st_approval: '승인 대기', wtb_st_ended: '종료', wtb_reads: '단계별로 읽은 것',
     wtb_empty: '최근 24시간 동안 이 프로젝트에서 관측된 세션이 없습니다',
     wtb_ranges: {600: '10분', 3600: '1시간', 10800: '3시간', 21600: '6시간', 86400: '24시간'},
-    wtb_for: m => `${m}분째`,
-    wtb_dur: m => `${m}분`,
+    wtb_len: m => m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간`,
+    wtb_for: d => `${d}째`,
     wtb_invoked: s => `${s} 호출`,
     wtb_read: s => `${s} 읽음`,
     wtb_idle: (n, open) => `세션이 없는 워크트리 ${n}개${open ? ' ▾' : '는 접혀 있음 ▸'}`,
     wtb_ended: (n, m, k, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''}${k ? ` · 안 봄 ${k}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
-    wtb_st_unknown: m => `소식 없음 · ${m}분`,
+    wtb_st_unknown: d => `소식 없음 · ${d}`,
     wtb_unknown_tip: '15분 넘게 소식 없음 — 끝났거나 오래 걸리는 작업 중',
     wtb_unseen: '안 봄', wtb_unseen_tip: '새로 끝남 · 아직 안 봄',
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
@@ -5581,12 +5581,13 @@ const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s 
 function wtbStateWord(s){
   if(s.state === 'approval_requested') return t().wtb_st_approval;
   if(ACTIVITY_WORKING.includes(s.state)) return [t().ov_st_work, s.tool_kind && t().activity_tool_kinds[s.tool_kind]].filter(Boolean).join(' · ');
-  if(wtbQuiet(s)) return t().wtb_st_unknown(wtbMin(Date.now() / 1000 - s.at));
+  if(wtbQuiet(s)) return t().wtb_st_unknown(wtbLen(Date.now() / 1000 - s.at));
   if(s.state === 'unknown') return t().activity_states.unknown;   // 15분이 안 된 unknown(단계 선언만 남은 세션)
   return wtbEnded(s) ? t().wtb_st_ended : t().ov_st_idle;
 }
 const wtbHM = ts => new Date(ts * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
-const wtbMin = sec => Math.max(0, Math.round(sec / 60));
+// 경과·길이 글자(단계 칩 옆 「N분째」, 소식 없음, 막대 툴팁, 아래 기록)는 모두 이것 하나로 쓴다. 60분 이상은 시간 단위(내림)다.
+const wtbLen = sec => t().wtb_len(Math.max(0, Math.round(sec / 60)));
 function wtbPath(path){
   const parts = path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~').split('/');
   return parts.length > 4 ? parts[0] + '/…/' + parts.slice(-2).join('/') : parts.join('/');
@@ -5670,7 +5671,7 @@ function wtbTrail(stages, live, now){
     const current = live && st.end == null;
     const chip = el.appendChild(gcEl('span', 'wtb-tr ' + (current ? 'cur' : 'done'), st.stage));
     if(st.task) chip.title = st.task;
-    if(current) el.appendChild(gcEl('span', 'wtb-note', t().wtb_for(wtbMin(now - st.start))));
+    if(current) el.appendChild(gcEl('span', 'wtb-note', t().wtb_for(wtbLen(now - st.start))));
   });
   return el;
 }
@@ -5824,7 +5825,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
     const left = x(b.start), width = Math.max(3, x(b.end) - left);
     const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
     const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
-    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${t().wtb_dur(wtbMin(b.end - b.start))}`);
+    svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${wtbLen(b.end - b.start)}`);
     const arrow = b.clipped ? 10 : 0;
     if(b.clipped) svgEl(g, 'path', {d: `M${left + 3} ${top + height / 2}l6 -4v8z`, class: 'clip ' + b.kind});
     const w = b.label ? wtbWidth(b.label, small ? 11 : 12) : 0, cls = 'lbl ' + b.kind + (small ? ' sm' : '');
@@ -5887,7 +5888,7 @@ function wtbStrip(s, p){
   for(const bucket of wtbBuckets(s)){
     const row = gcEl('div', 'wtb-lr' + (bucket.current ? ' cur' : ''));
     const when = gcEl('div', 'wtb-when', `${wtbHM(bucket.start)}–${bucket.end == null ? t().wtb_now : wtbHM(bucket.end)}`);
-    when.appendChild(gcEl('span', '', t().wtb_dur(wtbMin((bucket.end ?? now) - bucket.start))));
+    when.appendChild(gcEl('span', '', wtbLen((bucket.end ?? now) - bucket.start)));
     row.appendChild(when);
     const body = gcEl('div', 'wtb-lb'), head = gcEl('div', 'wtb-lh');
     head.appendChild(gcEl('span', 'wtb-tr' + (bucket.current ? ' cur' : bucket.pre ? '' : ' done'), bucket.stage));

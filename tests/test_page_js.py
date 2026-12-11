@@ -1007,6 +1007,12 @@ const yRow = c.find(e => e.tag === 'g' && e['data-session'] === 'codex:y')[0];
 assert(yRow && !tail(yRow).length);
 assert.strictEqual(c.find(e => e.tag === 'button' && e.className === 'wtb-fold')[0].textContent, 'Ended sessions 1 · no news 1 · folded ▸');
 wtbView = 'list';
+// 60분 이상 길이는 시간 단위: 소식 없음과 단계 칩 옆 경과가 같은 규칙을 쓴다
+assert.strictEqual(wtbStateWord(mk('h', 'unknown', 6 * 3600 + 900, '/repo')), 'No news · 6 h');
+lang = 'ko';
+assert.strictEqual(wtbStateWord(mk('h', 'unknown', 6 * 3600 + 900, '/repo')), '소식 없음 · 6시간');
+assert.strictEqual(wtbTrail([stg('plan', 5400, null)], true, NOW).textContent, 'plan1시간째');
+lang = 'en';
 """
 
 
