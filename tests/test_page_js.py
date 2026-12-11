@@ -1028,6 +1028,17 @@ const planBar = root.find(e => e.tag === 'g' && e['data-session'] === 'claude:a'
 planBar.onclick({stopPropagation(){}});
 assert.strictEqual(scrolled.className, 'wtb-lr flash');
 assert(scrolled.textContent.includes('planPlan login'), scrolled.textContent);
+// 6h·24h: 모든 줄이 쉬는 구간을 48px 지그재그 띠로 접고 가운데에 길이를 쓴다. 막대도 같은 배율이라 띠 바로 뒤에서 시작한다.
+// 단추로 펴면 기기에 기억하고, 10m·1h는 접지 않는다.
+wtbRange = 86400; root = draw();
+const gapText = r => r.find(e => e.tag === 'g' && e.class === 'gap').map(g => g.find(e => e.tag === 'text')[0].textContent);
+assert.deepStrictEqual(gapText(root), ['22 h']);
+assert.strictEqual(root.find(e => e.tag === 'g' && e['data-session'] === 'claude:a')[0].find(e => e.tag === 'rect' && e.class === 'bar none')[0].x, 330 + 48);
+root.find(e => e.tag === 'button' && e.textContent === T.en.wtb_gaps(false))[0].onclick();
+assert.strictEqual(__store['agent-hud-wt-gaps'], 'open');
+assert.deepStrictEqual(gapText(draw()), []);
+wtbGapsOpen = false; wtbRange = 3600;
+assert.deepStrictEqual(gapText(draw()), []);
 wtbView = 'list';
 """
 

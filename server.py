@@ -3621,7 +3621,7 @@ span.clickable:hover{color:var(--accent)}
 .wtb-page{grid-column:1/-1;min-width:0}
 .wtb-head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:0 0 12px}
 .wtb-head .skt-chips,.wtb-head .wtb-fold{margin-left:auto}
-.wtb-head .wtb-fold+.skt-seg{margin-left:0}
+.wtb-head .wtb-fold+.skt-seg,.wtb-head .wtb-fold+.wtb-fold{margin-left:0}
 .wtb-head .skt-seg{margin-left:auto}
 .wtb-fold{border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--dim);cursor:pointer}
 .wtb-fold:hover{color:var(--text)}
@@ -3685,6 +3685,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-lr.flash{animation:wtb-flash 1.6s ease-out;z-index:2}
 @keyframes wtb-flash{from{box-shadow:0 0 0 3px var(--accent)}to{box-shadow:0 0 0 3px transparent}}
 .wtb-dia .bar{cursor:pointer}
+.wtb-dia .gap{pointer-events:none}.wtb-dia .gap rect{fill:var(--bg);opacity:.92}.wtb-dia .gap path{fill:none;stroke:var(--dim);stroke-opacity:.6}.wtb-dia .gap text{font-weight:600}
 .wtb-when{font-size:12px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:2px}.wtb-when span{color:var(--dim);font-size:11px}
 .wtb-lb{display:flex;flex-direction:column;gap:6px;min-width:0}
 .wtb-lh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wtb-lh b{font-size:13px;overflow-wrap:anywhere}
@@ -3837,6 +3838,7 @@ const T = {
     wtb_unknown_tip: 'No news for over 15 min — ended, or a long task is running',
     wtb_unseen: 'Unseen', wtb_unseen_tip: 'Newly finished · not seen yet',
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
+    wtb_gaps: open => open ? 'Fold idle time' : 'Show idle time',
     instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
@@ -4090,6 +4092,7 @@ const T = {
     wtb_unknown_tip: '15분 넘게 소식 없음 — 끝났거나 오래 걸리는 작업 중',
     wtb_unseen: '안 봄', wtb_unseen_tip: '새로 끝남 · 아직 안 봄',
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
+    wtb_gaps: open => open ? '쉬는 시간 접기' : '쉬는 시간 펴기',
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
@@ -5524,6 +5527,10 @@ function renderActivity(container, panel){
 // 두 보기는 같은 세션 목록과 선택한 세션, 아래 「단계별로 읽은 것」 띠를 함께 쓴다.
 // 범위·필터·펼침·선택은 이 창에서만 유지한다(보기 선택만 wtbView로 기억).
 let wtbRange = 3600, wtbFilter = 'all', wtbSelected = '', wtbEndedOpen = false, wtbIdleOpen = false;
+// 6h·24h 도식의 쉬는 구간 접기는 기기별로 기억한다(기본은 접기).
+const WTB_GAPS = 'agent-hud-wt-gaps';
+let wtbGapsOpen = false;
+try { wtbGapsOpen = localStorage.getItem(WTB_GAPS) === 'open'; } catch {}
 const WTB_RANGES = [600, 3600, 10800, 21600, 86400];
 const WTB_TICKS = {600: 120, 3600: 600, 10800: 1800, 21600: 3600, 86400: 14400};
 const WTB_CHIPS = ['all', 'working', 'approval', 'none'];
@@ -5817,19 +5824,56 @@ function wtbFit(text, px, size){
   while(chars.length && wtbWidth(chars.join('') + '…', size) > px) chars.pop();
   return chars.join('') + '…';
 }
+// 6h·24h 범위에서 모든 줄이 쉬는 구간을 접는다(Temporal 방식). spans는 그리는 막대들의 [시작, 끝]이다(소식 없음 점선 꼬리는 빼고 넘긴다).
+// 쉬는 구간이 활성 시간 합의 10% 이상이고 그대로 그리면 48px보다 넓을 때만 접는다. 띠가 그림 폭의 절반을 넘지 않게 긴 구간부터 고른다.
+const WTB_GAP_PX = 48;
+function wtbGaps(spans, from, now, px){
+  const merged = [];
+  for(const [a, b] of spans.map(([a, b]) => [Math.max(a, from), Math.min(b, now)]).filter(([a, b]) => b > a).sort((u, v) => u[0] - v[0])){
+    const last = merged.at(-1);
+    if(last && a <= last[1]) last[1] = Math.max(last[1], b); else merged.push([a, b]);
+  }
+  const active = merged.reduce((n, [a, b]) => n + b - a, 0), gaps = [];
+  let prev = from;
+  for(const [a, b] of [...merged, [now, now]]){ if(a > prev) gaps.push([prev, a]); prev = Math.max(prev, b); }
+  return gaps.filter(([a, b]) => active && b - a >= active * .1 && (b - a) / (now - from) * px > WTB_GAP_PX)
+    .sort((u, v) => (v[1] - v[0]) - (u[1] - u[0])).slice(0, Math.floor(px / 2 / WTB_GAP_PX)).sort((u, v) => u[0] - v[0]);
+}
+// 시각 → x. 접은 구간은 48px 띠, 나머지 폭은 펼친 시간에 비례해 나눈다. 막대·하위 에이전트 줄·꼬리·눈금이 모두 이것 하나를 쓴다.
+function wtbScale(from, now, X0, X1, gaps){
+  const folded = gaps.reduce((n, [a, b]) => n + b - a, 0), k = (X1 - X0 - WTB_GAP_PX * gaps.length) / (now - from - folded);
+  return ts => {
+    ts = Math.min(Math.max(ts, from), now);
+    let px = X0, t0 = from;
+    for(const [a, b] of gaps){
+      if(ts < a) break;
+      px += (a - t0) * k;
+      if(ts < b) return px + (ts - a) / (b - a) * WTB_GAP_PX;
+      px += WTB_GAP_PX; t0 = b;
+    }
+    return px + (ts - t0) * k;
+  };
+}
 function wtbDiagram(c, p, sessions, now, redraw){
+  const ended = sessions.filter(wtbEnded), lanes = wtbLanes(p, wtbOpenOnly(sessions));
+  // 그리는 폭을 본문 폭에 맞춰 글자가 줄지 않게 한다(좁으면 900에서 가로로 넘긴다).
+  const W = Math.max(900, document.getElementById?.('app')?.clientWidth || 1232), X0 = 330, X1 = W - 22, from = now - wtbRange;
+  const spans = wtbRange < 21600 ? [] : lanes.flatMap(lane => lane.sessions.flatMap(s => [
+    ...wtbSessionBars(s, from, now), ...wtbSubRows(s, now, from).subs.flatMap(sub => wtbSubBars(sub, s, from, now))]))
+    .filter(b => b.kind !== 'unk').map(b => [b.start, b.end]);
+  const gaps = wtbGaps(spans, from, now, X1 - X0), x = wtbScale(from, now, X0, X1, wtbGapsOpen ? [] : gaps);
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_diagram_title));
   wtbUnseenTag(head, sessions);
-  const ended = sessions.filter(wtbEnded);
   if(ended.length) head.appendChild(wtbEndedFold(ended, redraw));
+  if(gaps.length){
+    const fold = head.appendChild(gcEl('button', 'wtb-fold', t().wtb_gaps(wtbGapsOpen)));
+    fold.type = 'button'; fold.ariaPressed = String(!wtbGapsOpen);
+    fold.onclick = () => { wtbGapsOpen = !wtbGapsOpen; try { localStorage.setItem(WTB_GAPS, wtbGapsOpen ? 'open' : 'fold'); } catch {} redraw(); };
+  }
   head.appendChild(segControl(WTB_RANGES.map(key => ({key, label: t().wtb_ranges[key], cls: 'm'})), wtbRange, key => { wtbRange = key; redraw(); }));
   c.appendChild(head);
-  const lanes = wtbLanes(p, wtbOpenOnly(sessions));
   if(!lanes.length){ if(!ended.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty)); return; }
-  // 그리는 폭을 본문 폭에 맞춰 글자가 줄지 않게 한다(좁으면 900에서 가로로 넘긴다).
-  const W = Math.max(900, document.getElementById?.('app')?.clientWidth || 1232), X0 = 330, X1 = W - 22, from = now - wtbRange;
-  const x = ts => X0 + (Math.min(Math.max(ts, from), now) - from) / wtbRange * (X1 - X0);
   const wrap = gcEl('div', 'wtb-dia');
   const svg = svgEl(wrap, 'svg', {role: 'img', 'aria-label': t().wtb_axis});
   const pattern = svgEl(svgEl(svg, 'defs', {}), 'pattern', {id: 'wtb-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'});
@@ -5891,10 +5935,22 @@ function wtbDiagram(c, p, sessions, now, redraw){
       y += h + 4;
     }
   }
-  const tz = new Date().getTimezoneOffset() * 60, step = WTB_TICKS[wtbRange];
+  // 눈금은 접은 구간 안과 앞 눈금 글자에 너무 붙는 자리는 건너뛴다.
+  const tz = new Date().getTimezoneOffset() * 60, step = WTB_TICKS[wtbRange], shut = wtbGapsOpen ? [] : gaps;
+  let last = -Infinity;
   for(let ts = Math.ceil((from - tz) / step) * step + tz; ts < now - step / 4; ts += step){
+    if(shut.some(([a, b]) => ts >= a && ts <= b) || x(ts) - last < 40) continue;
+    last = x(ts);
     svgEl(ticks, 'line', {x1: x(ts), y1: 26, x2: x(ts), y2: y, class: 'tick'});
     svgEl(ticks, 'text', {x: x(ts), y: 16, class: 'pt', 'text-anchor': 'middle'}, wtbHM(ts));
+  }
+  // 접은 구간: 모든 줄 위에 48px 지그재그 띠를 덮고 가운데에 쉰 길이를 쓴다.
+  const zig = (px, y0, y1) => { let d = `M${px} ${y0}`; for(let i = 0, yy = y0; yy < y1; i++) d += `L${px + (i % 2 ? -3 : 3)} ${yy = Math.min(yy + 6, y1)}`; return d; };
+  for(const [a, b] of shut){
+    const l = x(a), band = svgEl(svg, 'g', {class: 'gap'});
+    svgEl(band, 'rect', {x: l, y: 26, width: WTB_GAP_PX, height: y - 26});
+    svgEl(band, 'path', {d: zig(l + 6, 26, y) + zig(l + WTB_GAP_PX - 6, 26, y).replace('M', ' M')});
+    svgEl(band, 'text', {x: l + WTB_GAP_PX / 2, y: (26 + y) / 2 + 4, class: 'pt', 'text-anchor': 'middle'}, wtbLen(b - a));
   }
   svgEl(svg, 'line', {x1: X1, y1: 26, x2: X1, y2: y, class: 'now'});
   svgEl(svg, 'text', {x: X1 - 4, y: y + 14, class: 'pt nowt'}, t().wtb_now);
@@ -6709,7 +6765,7 @@ function paintBody(d){
   const activityState = activeTab === 'Activity'
     ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
     : activeTab === 'Worktrees'
-    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, [...wtbSubOpen], wtbSeen, Math.floor(Date.now() / 60000)]) : '';
+    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], wtbSeen, Math.floor(Date.now() / 60000)]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;
