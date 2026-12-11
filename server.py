@@ -3639,7 +3639,9 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
 .wtb-ag b{font-weight:600}
 .wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
-.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait)}.wtb-sd.i{background:var(--dim);opacity:.6}.wtb-sd.n{border:1px solid var(--dim)}.wtb-sd.u{border:1px dashed var(--dim)}
+.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait)}.wtb-sd.i{background:var(--dim);opacity:.6}.wtb-sd.n{border:1px solid var(--dim)}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;box-shadow:0 0 0 1.5px var(--panel),0 0 0 3px var(--accent)}
+.wtb-unseen{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);padding:0 4px}
+.wtb-unseen b{font-variant-numeric:tabular-nums}
 .wtb-trail{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .wtb-tr{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);color:var(--dim);background:var(--panel)}
 .wtb-tr.done{border-color:var(--on);color:var(--on);background:var(--on-tint)}
@@ -3830,6 +3832,7 @@ const T = {
     wtb_ended: (n, m, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
     wtb_st_unknown: m => `No news · ${m} min`,
     wtb_unknown_tip: 'No news for over 15 min — ended, or a long task is running',
+    wtb_unseen: 'Unseen', wtb_unseen_tip: 'Newly finished · not seen yet',
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     instruction_sync_copy: 'Copy request for your agent',
 
@@ -4082,6 +4085,7 @@ const T = {
     wtb_ended: (n, m, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     wtb_st_unknown: m => `소식 없음 · ${m}분`,
     wtb_unknown_tip: '15분 넘게 소식 없음 — 끝났거나 오래 걸리는 작업 중',
+    wtb_unseen: '안 봄', wtb_unseen_tip: '새로 끝남 · 아직 안 봄',
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
@@ -5533,6 +5537,27 @@ function wtbSubRows(s, now, from = Infinity){
   return {subs: folded && open ? subs : subs.filter(show), folded, open};
 }
 const wtbSubToggle = s => { const k = wtbKey(s); if(!wtbSubOpen.delete(k)) wtbSubOpen.add(k); };
+// 「끝났지만 아직 안 봄」: 이 브라우저 localStorage에 세션별 본 시각(s)을 둔다. 서버는 모른다.
+// 기록이 없는 세션은 이 브라우저가 처음 연 시각(since)을 본 시각으로 써서 처음부터 온통 안 봄이 되지 않게 한다.
+// 내장 브라우저에서 저장소가 막히면 이 창 안에서만 기억한다.
+const WTB_SEEN = 'agent-hud-seen';
+function wtbLoadSeen(){
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(WTB_SEEN)); } catch {}
+  if(typeof v?.since === 'number' && v.s && typeof v.s === 'object') return v;
+  v = {since: Date.now() / 1000, s: {}};
+  try { localStorage.setItem(WTB_SEEN, JSON.stringify(v)); } catch {}
+  return v;
+}
+let wtbSeen = wtbLoadSeen();
+const wtbUnseen = s => ['turn_ended', 'model_finished', 'session_ended'].includes(s.state) && s.at > (wtbSeen.s[wtbKey(s)] ?? wtbSeen.since);
+// 줄을 고르면 그 세션의 마지막 관측 시각까지 본 것으로 적고, 24시간 지난 기록은 이때 지운다.
+function wtbSee(s){
+  const old = Date.now() / 1000 - 86400;
+  wtbSeen.s[wtbKey(s)] = s.at;
+  for(const k in wtbSeen.s) if(wtbSeen.s[k] < old) delete wtbSeen.s[k];
+  try { localStorage.setItem(WTB_SEEN, JSON.stringify(wtbSeen)); } catch {}
+}
 const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : s.state === 'unknown' ? 'u'
   : !(s.stages || []).length && !wtbEnded(s) ? 'n' : 'i';
 const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
@@ -5641,6 +5666,14 @@ function wtbList(c, p, sessions, now, redraw){
     chip.onclick = () => { wtbFilter = k; redraw(); };
     chips.appendChild(chip);
   }
+  // 안 봄 개수는 거르는 칩이 아니라 개수만 붙인다.
+  const unseen = sessions.filter(wtbUnseen).length;
+  if(unseen){
+    const tag = chips.appendChild(gcEl('span', 'wtb-unseen')); tag.title = t().wtb_unseen_tip;
+    tag.appendChild(gcEl('i', 'wtb-sd i new'));
+    tag.appendChild(document.createTextNode(t().wtb_unseen + ' '));
+    tag.appendChild(gcEl('b', '', String(unseen)));
+  }
   head.appendChild(chips);
   c.appendChild(head);
   const lanes = wtbLanes(p, sessions.filter(wtbMatch[wtbFilter]));
@@ -5653,7 +5686,7 @@ function wtbList(c, p, sessions, now, redraw){
     for(const lane of lanes) lane.sessions.forEach((s, i) => {
       const tr = gcEl('tr', [wtbKey(s) === wtbSelected ? 'sel' : '', wtbEnded(s) ? 'end' : ''].join(' ').trim());
       tr.dataset.session = wtbKey(s);
-      tr.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
+      tr.onclick = () => { wtbSelected = wtbKey(s); wtbSee(s); redraw(); };
       if(!i){
         const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => { const r = wtbSubRows(x, now); return n + 1 + r.subs.length + (r.folded ? 1 : 0); }, 0);
         // '/' 뒤에서 줄을 바꿀 수 있게 <wbr>을 넣는다. 보이지 않는 문자는 복사한 글에 섞이므로 쓰지 않는다.
@@ -5665,10 +5698,11 @@ function wtbList(c, p, sessions, now, redraw){
       const who = gcEl('td', '');
       who.appendChild(gcEl('div', 'wtb-task' + (s.task ? '' : ' no'), s.task || t().wtb_no_task));
       const agent = gcEl('div', 'wtb-ag');
-      agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s)));
+      agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s) + (wtbUnseen(s) ? ' new' : '')));
       agent.appendChild(gcEl('b', '', p.providers[s.provider] || s.provider));
       agent.appendChild(gcEl('span', '', wtbStateWord(s) + (s.branch && s.branch !== lane.branch ? ' · ' + s.branch : '')));
       if(s.state === 'unknown') agent.title = t().wtb_unknown_tip;
+      if(wtbUnseen(s)) agent.title = t().wtb_unseen_tip;
       who.appendChild(agent); tr.appendChild(who);
       const stage = gcEl('td', '');
       stage.appendChild((s.stages || []).length ? wtbTrail(s.stages, !wtbEnded(s), now) : gcEl('span', 'wtb-nosig', t().wtb_chip_none));
@@ -5788,7 +5822,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
     for(const s of lane.sessions){
       const {subs, folded, open} = wtbSubRows(s, now, from), h = 34 + 24 * (subs.length + (folded ? 1 : 0));
       const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
-      g.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
+      g.onclick = () => { wtbSelected = wtbKey(s); wtbSee(s); redraw(); };
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
       const dot = svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s)});
       if(s.state === 'unknown') svgEl(dot, 'title', {}, t().wtb_unknown_tip);
@@ -6629,7 +6663,7 @@ function paintBody(d){
   const activityState = activeTab === 'Activity'
     ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
     : activeTab === 'Worktrees'
-    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)]) : '';
+    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, [...wtbSubOpen], wtbSeen, Math.floor(Date.now() / 60000)]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;

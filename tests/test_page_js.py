@@ -960,6 +960,21 @@ const tail = g => g.find(e => e.tag === 'rect' && e.class === 'bar unk');
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:u')[0]).length, 1);
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:e')[0]).length, 0);
 lang = 'ko'; draw(); lang = 'en'; wtbView = 'list'; wtbEndedOpen = false;
+// 안 봄: 저장소의 기준(2분 전) 뒤에 끝난 b(대기)·e(종료)만 표식. 고르면 본 시각을 적어 표식이 사라지고 24시간 지난 기록은 지운다.
+const dotOf = (c, k) => c.find(e => e.tag === 'tr' && e.dataset.session === k)[0].find(e => e.tag === 'i')[0].className;
+const unseenTag = c => c.find(e => e.className === 'wtb-unseen').map(e => e.textContent);
+c = draw();
+assert.deepStrictEqual(['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e'].map(k => dotOf(c, k)), ['wtb-sd a', 'wtb-sd n new', 'wtb-sd w', 'wtb-sd u', 'wtb-sd i new']);
+assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
+c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:b')[0].onclick();
+c = draw();
+assert.strictEqual(dotOf(c, 'codex:b'), 'wtb-sd n');
+assert.deepStrictEqual(unseenTag(c), ['Unseen 1']);
+const kept = JSON.parse(__store['agent-hud-seen']).s;
+assert.deepStrictEqual(Object.keys(kept), ['codex:b']);   // x:old(25시간 전)는 지워졌다
+// 기록이 없는 브라우저는 지금을 기준으로 두어 이미 끝난 세션을 안 봄으로 띄우지 않는다
+delete __store['agent-hud-seen']; wtbSeen = wtbLoadSeen();
+assert.deepStrictEqual(unseenTag(draw()), []);
 """
 
 
@@ -974,11 +989,16 @@ def check_worktree_board(js):
     script = head + table + r"""
 let lang = 'en'; const t = () => T[lang];
 let wtbView = 'list', polling = true, lastState = null;
+const __store = {'agent-hud-seen': JSON.stringify({since: Date.now() / 1000 - 120, s: {'x:old': Date.now() / 1000 - 90000}})};
+const localStorage = {getItem: k => __store[k] ?? null, setItem: (k, v) => { __store[k] = String(v); }};
 const paintBody = () => {}, baseName = p => p.split('/').pop();
 document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute = (k, v) => { e[k] = v; }; return e; };
 """ + fns + BOARD_CHECKS
     r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert r.returncode == 0, f"워크트리 탭 실행 검사 실패:\n{r.stderr}"
+    # 본 시각이 렌더 캐시 키에 없으면 줄을 골라도 다음 갱신까지 안 봄 표식이 남는다.
+    key = js[js.index("JSON.stringify([lang, panel, wtbView"):]
+    assert "wtbSeen" in key[:key.index("\n")], "워크트리 탭 렌더 캐시 키에 wtbSeen이 없다"
 
 
 def check_tab_click(js):
