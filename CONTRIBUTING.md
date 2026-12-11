@@ -111,21 +111,9 @@ that has never failed is a check nobody has verified.
 
 ### Strings
 
-The UI ships two dictionaries, `en` and `ko`, in `hud_activity/page/i18n.js`. After editing either, run:
-
-```bash
-python3 - <<'PY'
-import glob, re; s="".join(open(f,encoding='utf-8').read() for f in sorted(glob.glob('hud_activity/page/*.js')))
-used=set(re.findall(r"t\(\)\.([a-z_0-9]+)",s))
-def keys(n):
-    b=s[s.index(f"  {n}: {{"):]; b=b[:b.index("\n  },")]
-    return set(re.findall(r"(?:^|,)\s*([a-z_0-9]+):",b,re.M))-{n}
-en,ko=keys("en"),keys("ko"); skip={"title_groups","title_skills","title_instructions",
- "agents","mcp","commands","hooks","lsp","monitors","bin","settings"}
-print("en/ko:", "match" if en==ko else sorted(en^ko))
-print("missing:", sorted(used-en-skip) or "none", "| unused:", sorted(en-used-skip) or "none")
-PY
-```
+The UI ships two dictionaries, `en` and `ko`, in `hud_activity/page/i18n.js`. After editing either, run
+`python3 tests/test_i18n_keys.py`. It checks that `en` and `ko` have the same keys, that every `t().key` the page
+calls exists, and that each key is a function in both languages or a string in both.
 
 Several strings share a line. Delete a key by name, not by line, or you will
 take its neighbour with it.
