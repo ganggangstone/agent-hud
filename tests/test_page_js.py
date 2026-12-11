@@ -926,6 +926,17 @@ assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl done sm
 // 지금에서 끝나는 짧은 막대는 오른쪽에 자리가 없어 왼쪽에 쓴다
 Object.assign(live.subagent_list[0], {start: NOW - 30, end: null, stages: [stg('scan', 30)]});
 assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl cur sm out left' && e.textContent === 'scan').length, 1);
+// 범위 밖에서 끝난 하위 에이전트는 세션마다 한 줄로 접고, 누르면 펼친다(도는 것은 그대로 줄로 보인다)
+live.subagent_list.push({child: 'o', type: 'Explore', task: 'Old', start: NOW - 72000, end: NOW - 70000, stages: []});
+c = draw();
+assert(!c.find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ Old')));
+assert.strictEqual(c.find(e => e.tag === 'text' && e.textContent === T.en.wtb_sub_ended(1, false)).length, 1);
+wtbView = 'list'; c = draw();
+assert.deepStrictEqual(c.find(e => e.tag === 'tr' && e.className.startsWith('wtb-subrow')).map(r => r.textContent.slice(0, 7)), ['↳ Find ', T.en.wtb_sub_ended(1, false).slice(0, 7)]);
+assert.strictEqual(c.find(e => e.tag === 'td' && e.className === 'wtb-wt')[0].rowSpan, 3);
+c.find(e => e.tag === 'button' && e.textContent === T.en.wtb_sub_ended(1, false))[0].onclick({stopPropagation(){}});
+assert.strictEqual(draw().find(e => e.tag === 'tr' && e.className.startsWith('wtb-subrow')).length, 3);
+wtbSubOpen.clear(); live.subagent_list.pop(); wtbView = 'diagram';
 lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
 """
 

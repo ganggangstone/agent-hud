@@ -3650,6 +3650,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-subrow .wtb-task{font-size:12px;font-weight:600;color:var(--text);padding-left:14px}
 .wtb-subrow .wtb-ag{padding-left:28px;font-size:11px}
 .wtb-subrow .wtb-tr{font-size:11px;padding:1px 8px}
+.wtb-subrow .wtb-fold{padding-left:14px}
 .wtb-page>.wtb-fold{margin-top:10px}
 .wtb-idle{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px}
 .wtb-idle>div{display:flex;gap:10px;align-items:baseline}
@@ -3826,6 +3827,7 @@ const T = {
     wtb_read: s => `${s} read`,
     wtb_idle: (n, open) => `${n} worktree${n === 1 ? '' : 's'} without sessions ${open ? '▾' : 'folded ▸'}`,
     wtb_ended: (n, open) => `Ended sessions ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
+    wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
@@ -4075,6 +4077,7 @@ const T = {
     wtb_read: s => `${s} 읽음`,
     wtb_idle: (n, open) => `세션이 없는 워크트리 ${n}개${open ? ' ▾' : '는 접혀 있음 ▸'}`,
     wtb_ended: (n, open) => `종료된 세션 ${n} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
+    wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
@@ -5517,6 +5520,14 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const wtbKey = s => s.provider + ':' + s.session;
 // 세션 종료 또는 15분 넘게 소식이 없는 세션(상태 미확인)은 끝난 것으로 본다.
 const wtbEnded = s => s.state === 'session_ended' || s.state === 'unknown';
+const wtbSubOpen = new Set();   // 끝난 하위 에이전트를 펼친 세션(wtbKey)
+// 하위 에이전트는 도는 것(도식에서는 보이는 범위 from에 걸친 것도)만 줄로 보이고 나머지는 세션마다 한 줄로 접는다.
+function wtbSubRows(s, now, from = Infinity){
+  const subs = s.subagent_list || [], show = sub => sub.end == null && !wtbEnded(s) || (sub.end ?? now) >= from;
+  const folded = subs.filter(sub => !show(sub)).length, open = wtbSubOpen.has(wtbKey(s));
+  return {subs: folded && open ? subs : subs.filter(show), folded, open};
+}
+const wtbSubToggle = s => { const k = wtbKey(s); if(!wtbSubOpen.delete(k)) wtbSubOpen.add(k); };
 const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w'
   : !(s.stages || []).length && !wtbEnded(s) ? 'n' : 'i';
 const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
@@ -5633,7 +5644,7 @@ function wtbList(c, p, sessions, now, redraw){
       tr.dataset.session = wtbKey(s);
       tr.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
       if(!i){
-        const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => n + 1 + (x.subagent_list || []).length, 0);
+        const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => { const r = wtbSubRows(x, now); return n + 1 + r.subs.length + (r.folded ? 1 : 0); }, 0);
         // '/' 뒤에서 줄을 바꿀 수 있게 <wbr>을 넣는다. 보이지 않는 문자는 복사한 글에 섞이므로 쓰지 않는다.
         const br = td.appendChild(gcEl('div', 'wtb-br'));
         lane.branch.split('/').forEach((part, i, all) => { const last = i === all.length - 1; br.appendChild(document.createTextNode(last ? part : part + '/')); if(!last) br.appendChild(document.createElement('wbr')); });
@@ -5652,7 +5663,8 @@ function wtbList(c, p, sessions, now, redraw){
       tr.appendChild(stage);
       tbody.appendChild(tr);
       // 하위 에이전트는 세션 아래 줄로 들여 쓴다. 누르면 그 세션을 고른다.
-      for(const sub of s.subagent_list || []){
+      const subRows = wtbSubRows(s, now);
+      for(const sub of subRows.subs){
         const live = sub.end == null && !wtbEnded(s), stages = sub.stages || [];
         const row = gcEl('tr', ['wtb-subrow', wtbKey(s) === wtbSelected ? 'sel' : '', live ? '' : 'end'].join(' ').trim());
         row.onclick = tr.onclick;
@@ -5667,6 +5679,14 @@ function wtbList(c, p, sessions, now, redraw){
         trail.appendChild(stages.length ? wtbTrail(stages, live, now) : gcEl('span', 'wtb-nosig', t().wtb_chip_none));
         row.appendChild(trail);
         tbody.appendChild(row);
+      }
+      if(subRows.folded){
+        const row = gcEl('tr', ['wtb-subrow', wtbKey(s) === wtbSelected ? 'sel' : ''].join(' ').trim()), td = gcEl('td', '');
+        row.onclick = tr.onclick; td.colSpan = 2;
+        const fold = td.appendChild(gcEl('button', 'wtb-fold', t().wtb_sub_ended(subRows.folded, subRows.open)));
+        fold.type = 'button'; fold.ariaExpanded = String(subRows.open);
+        fold.onclick = e => { e.stopPropagation(); wtbSubToggle(s); redraw(); };
+        row.appendChild(td); tbody.appendChild(row);
       }
     });
     c.appendChild(wrap);
@@ -5754,7 +5774,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
     svgEl(svgEl(svg, 'text', {x: 24, y: y + 15, class: 'br'}, wtbFit(lane.branch, X0 - 36, 13)), 'title', {}, lane.path);
     y += 26;
     for(const s of lane.sessions){
-      const subs = s.subagent_list || [], h = 34 + 24 * subs.length;
+      const {subs, folded, open} = wtbSubRows(s, now, from), h = 34 + 24 * (subs.length + (folded ? 1 : 0));
       const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
       g.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
@@ -5772,6 +5792,10 @@ function wtbDiagram(c, p, sessions, now, redraw){
         let edge = X0;
         bars.forEach((b, j) => { edge = bar(g, b, top, 18, true, room(bars, j), edge); });
       });
+      if(folded){
+        const fold = svgEl(g, 'text', {x: 58, y: y + 37 + 24 * subs.length + 13, class: 'pt', cursor: 'pointer'}, t().wtb_sub_ended(folded, open));
+        fold.onclick = e => { e.stopPropagation(); wtbSubToggle(s); redraw(); };
+      }
       y += h + 4;
     }
   }
@@ -6592,7 +6616,7 @@ function paintBody(d){
   const activityState = activeTab === 'Activity'
     ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
     : activeTab === 'Worktrees'
-    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, Math.floor(Date.now() / 60000)]) : '';
+    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;
