@@ -166,7 +166,12 @@ def _observe(state, event):
         state["recent"].insert(0, entry)
         del state["recent"][8:]
         return current != "session_ended" and same_turn
-    if current == "session_ended" and kind != "session_started":
+    if current == "session_ended" and kind == "working" and not (
+            event.turn and (event.turn == state["turn"] or event.turn in state["prev_turns"])):
+        # A new prompt after the end is a resume under the same id; its start mark may be gone.
+        state.update(state="unknown", turn="", subagents=set(), tools={}, prev_turns=set(), approval="")
+        current = "unknown"
+    elif current == "session_ended" and kind != "session_started":
         return False
     if kind == "session_started":
         if current not in ("unknown", "session_ended"):

@@ -8,8 +8,8 @@ import time
 from .model import OBSERVATIONS, Event, Place, Stage, replay_key
 
 RETENTION_SECONDS = 24 * 60 * 60
-MAX_EVENTS = 2000  # events only; subagent start/end, session end, read instructions/skills, stage declarations and places are kept for the whole retention period
-UNCAPPED_KINDS = ("child_started", "child_finished", "session_ended", *OBSERVATIONS)
+MAX_EVENTS = 2000  # events only; subagent start/end, session start/end, read instructions/skills, stage declarations and places are kept for the whole retention period
+UNCAPPED_KINDS = ("child_started", "child_finished", "session_started", "session_ended", *OBSERVATIONS)
 
 
 def _create_stages(db):

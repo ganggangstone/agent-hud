@@ -306,6 +306,20 @@ class Activity(unittest.TestCase):
         sub, = project_events(events, self.now + 10)[0]["subagent_list"]
         self.assertEqual(sub["end"], self.now + 5)
 
+    def test_resumed_session_reopens_without_start_mark(self):
+        store = Store(self.home)
+        store.set_enabled(self.roots[0], "codex", True)
+        with patch("hud_activity.store.MAX_EVENTS", 3):
+            store.append([self.event("session_started", -20),
+                          *[self.event("working", -10 + idx, turn=str(idx)) for idx in range(5)]])
+        self.assertIn("session_started", [e.kind for e in store.read(self.roots[0], self.now)[1]])
+        events = [self.event("child_started", 1, child="a"), self.event("session_ended", 2),
+                  self.event("working", 3, turn="resumed"),
+                  self.event("tool_started", 4, turn="resumed", child="t", subject="read")]
+        state = project_events(events, self.now + 5, [self.stage("plan", 0)])[0]
+        self.assertEqual((state["state"], state["tools"], state["stages"][-1]["end"], state["subagent_list"][0]["end"]),
+                         ("tool_started", 1, None, self.now + 2))
+
     def test_ingest_requests_stage_only_for_enabled_session_start(self):
         (self.home / "projects.json").write_text(json.dumps({self.roots[0]: self.now}))
         Store(self.home).set_enabled(self.roots[0], "claude", True)
