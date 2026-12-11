@@ -18,8 +18,7 @@ def anchor(heading):
 
 
 def check_prompt():
-    src = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
-    prompts = re.findall(r"update_prompt: \(latest, repo\) => `([^`]*)`", src)
+    prompts = re.findall(r"update_prompt: \(latest, repo\) => `([^`]*)`", hud.PAGE)
     assert len(prompts) == 2, f"en/ko 업데이트 문장을 못 찾았다: {len(prompts)}개"
     readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     sections = {anchor(h): body for h, body in re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", readme, re.M | re.S)}

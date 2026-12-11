@@ -1,0 +1,102 @@
+let stateRequest = 0;
+let lastStateResponse = 0;
+let lastState = null, lastStateUrl = '';
+// 탭을 누르면 서버 응답을 기다리지 않고 마지막으로 받은 상태로 본문을 바로 그린다.
+function paintBody(d){
+  const sp = d.panels.find(p => p.tokens) || {};
+  const app = document.getElementById('app');
+  // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
+  // 새것으로 바뀌어, 펼쳐 둔 "플러그인 또는 스킬 추가" 목록이 몇 초 만에 닫힌다.
+  const busy = document.activeElement;
+  const panel = d.panels.find(panel => panel.title === activeTab);
+  const project = panel?.project_dir || '';
+  const overviewGroups = activeTab === 'Activity'
+    ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
+  const activityState = activeTab === 'Activity'
+    ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
+    : activeTab === 'Worktrees'
+    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)]) : '';
+  if(activityState && app.dataset.activity === activityState
+      && app.dataset.tab === activeTab && app.dataset.project === project) return;
+  app.dataset.activity = activityState;
+  if(app.dataset.tab === activeTab && app.dataset.project === project
+      && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
+  // 본문을 비우는 순간 문서 높이가 줄어 화면이 맨 위로 튄다. 같은 탭·프로젝트를 다시 그릴 때만
+  // 페이지와 안쪽 가로 스크롤(도식·표) 위치를 기억해 두었다가 되돌린다. 탭·프로젝트가 바뀌면 맨 위에서 시작한다.
+  const page = document.scrollingElement, scrollers = ['.wtb-dia', '.skt-wrap'];
+  const inner = () => scrollers.map(s => [...(app.querySelectorAll?.(s) || [])]);
+  const kept = app.dataset.tab === activeTab && app.dataset.project === project && page
+    ? {x: page.scrollLeft, y: page.scrollTop, inner: inner().map(els => els.map(e => e.scrollLeft))} : null;
+  app.dataset.tab = activeTab;
+  app.dataset.project = project;
+  currentProjectDir = project;
+  app.innerHTML='';
+  for(const p of d.panels){
+    if(p.title !== activeTab) continue;
+    const c = document.createElement('div'); c.className='card wide';
+    drawPanel(c, p, d, sp, overviewGroups);
+    app.appendChild(c);
+  }
+  if(kept){
+    inner().forEach((els, i) => els.forEach((e, j) => { if(kept.inner[i][j] != null) e.scrollLeft = kept.inner[i][j]; }));
+    page.scrollLeft = kept.x; page.scrollTop = kept.y;
+  }
+  const pr = d.proc || {};
+  document.getElementById('tsText').textContent = t().updated + new Date(d.ts*1000).toLocaleTimeString() +
+    (pr.mb ? ` · ${t().usage(pr.mb, pr.cpu)}` : '');
+}
+// 첫 /api/state 응답이 오기 전까지만 보이는 자리표시. paintBody·renderSidebarList가 비우므로 이후엔 다시 나오지 않는다.
+function showLoading(){
+  const mk = () => Object.assign(document.createElement('div'), {className: 'dim', textContent: t().loading});
+  document.getElementById('app').appendChild(mk());
+  document.getElementById('sidebar').querySelector('.sb-list')?.appendChild(mk());
+}
+async function tick(){
+  if(!polling) return;
+  const request = ++stateRequest;
+  const url = stateUrl();
+  const r = await fetch(url); const d = await r.json();
+  if(url !== stateUrl() || request < lastStateResponse) return;
+  lastStateResponse = request;
+  const upd = d.panels.find(p => p.panel === 'update');
+  renderUpdate(upd); renderOldService(upd);
+  const sp = d.panels.find(p => p.tokens) || {};
+  lastTokens = sp.tokens || null; lastLoad = sp.load || null;
+  lastInstructions = d.panels.find(p => p.title === 'Instructions & agents (read-only)') || null;
+  renderHeadline();
+  if(upd) renderFeedback(upd);
+  renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
+  renderTopBar();
+  lastState = d; lastStateUrl = url;
+  paintBody(d);
+  wtbToastApprovals(d);
+}
+
+// 갱신 주기는 사용자가 정한다. 3초는 켜두고 보는 화면에는 과할 수 있고,
+// 파일을 계속 읽는 일이라 조용히 두고 싶을 때도 있다.
+const PERIODS = [1, 3, 10, 30, 60, 0];
+let period = +(localStorage.getItem('agent-hud-period') ?? 3);
+let timer = null;
+function applyPeriod(){
+  if(timer) clearInterval(timer);
+  timer = period > 0 ? setInterval(tick, period * 1000) : null;
+}
+function renderPeriod(){
+  const sel = document.getElementById('period');
+  sel.innerHTML = '';
+  for(const p of PERIODS){
+    const o = document.createElement('option');
+    o.value = p; o.textContent = p ? t().every_n(p) : t().paused;
+    if(p === period) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.title = t().period_tip;
+}
+document.getElementById('period').onchange = e => {
+  period = +e.target.value;
+  localStorage.setItem('agent-hud-period', period);
+  applyPeriod();
+  if(period > 0) tick();
+};
+renderPeriod();
+showLoading(); tick(); applyPeriod();

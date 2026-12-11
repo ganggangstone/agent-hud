@@ -1,0 +1,511 @@
+let lastTokens = null, lastLoad = null;
+// 사이드바 아래 카드: 에이전트마다 세션 시작 때 읽히는 토큰, 맨 아래 줄은 첫 에이전트의 지침·스킬 수.
+// 읽는 것이 하나도 없는 에이전트는 줄을 빼고, 토큰을 못 셌으면 그 칸만 비운다. 모든 탭에서 보인다.
+function renderHeadline(){
+  const el = document.getElementById('sbSummary');
+  const ld = lastLoad;
+  el.hidden = !ld;
+  if(!ld){ el.textContent = ''; return; }
+  const rows = Object.entries(ld).filter(([, v]) => v.instructions + v.skills > 0);
+  const title = `<div class="r t"><span><i></i>${t().headline_title}</span></div>`;
+  if(!rows.length){ el.innerHTML = title + `<div class="f">${t().headline_none}</div>`; return; }
+  const first = rows[0][1];
+  el.innerHTML = title + rows.map(([a, v]) =>
+    `<div class="r"><span>${shortAgent(a)}${v.truncated ? ' <span class="f">' + t().hl_truncated + '</span>' : ''}</span><b class="${v.tokens === null ? 'dim' : ''}">${v.tokens === null ? t().hl_tok_na : t().hl_tok(v.tokens)}</b></div>`).join('')
+    + `<div class="r f"><span>${t().hl_instr(first.instructions)} · ${t().hl_skills(first.skills)}</span><a id="sbSumMore">${t().sb_sum_more}</a></div>`;
+  document.getElementById('sbSumMore').onclick = () => { selectTab('Instructions & agents (read-only)'); rerender(); };
+}
+// 본문 위 막대: 현재 프로젝트와 적용 그룹, 지침 동기화 요청 복사. 복사 단추는 입력이 바뀔 때만 다시 만든다(복사됨 표시 유지).
+let lastInstructions = null, topCopyKey = null;
+function renderTopBar(){
+  const p = lastPanels;
+  const crumb = document.getElementById('crumb');
+  const cur = p && p.project_dir;
+  const group = (cur && p.project_groups && p.project_groups[cur]) || '—';
+  crumb.innerHTML = t().crumb_project + (cur ? ` / <b></b> · ${t().crumb_group} <b></b>` : '');
+  if(cur){ const [n, g] = crumb.querySelectorAll('b'); n.textContent = baseName(cur); g.textContent = group; }
+  crumb.title = crumb.textContent;
+  const key = [lang, selectedProject, lastInstructions && lastInstructions.project_dir, lastInstructions && lastInstructions.sync_project].join('|');
+  if(key === topCopyKey) return;
+  topCopyKey = key;
+  const slot = document.getElementById('topCopy');
+  slot.replaceChildren();
+  if(lastInstructions) renderInstructionSync(slot, lastInstructions);
+}
+
+let theme = localStorage.getItem('agent-hud-theme') || 'dark';
+function renderTheme(){
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('themeLight').classList.toggle('active', theme === 'light');
+  document.getElementById('themeDark').classList.toggle('active', theme === 'dark');
+}
+function setTheme(th){
+  theme = th;
+  localStorage.setItem('agent-hud-theme', theme);
+  renderTheme();
+}
+document.getElementById('themeLight').onclick = () => setTheme('light');
+document.getElementById('themeDark').onclick = () => setTheme('dark');
+renderTheme();
+// Chrome/Edge만 이 이벤트를 준다 -- Safari는 "Dock에 추가"를 코드로 띄우는 API 자체가 없다.
+// 버튼은 항상 보이고, 자동화가 되면(prompt 저장돼 있으면) 바로 설치 대화상자를 띄우고,
+// 안 되면 드롭다운으로 수동 안내를 보여준다.
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; closeInstallPop(); });
+function closeInstallPop(){ document.getElementById('installPop').classList.remove('open'); }
+document.getElementById('installBtn').onclick = async (e) => {
+  e.stopPropagation();
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    return;
+  }
+  const pop = document.getElementById('installPop');
+  pop.innerHTML = t().install_manual;
+  pop.classList.toggle('open');
+};
+document.addEventListener('click', (e) => { if(!e.target.closest('#installWrap')) closeInstallPop(); });
+const shortAgent = a => a.replace(' CLI','');
+// 스킬 한 줄의 토큰 뱃지. 숫자가 없는데 측정이 켜져 있으면 이름·설명을 못 읽은 스킬이다.
+function tokTag(s, tk){
+  if(!tk || tk.state !== 'ok') return null;
+  const tag = document.createElement('span'); tag.className = 'tag'; tag.style.marginLeft = '8px';
+  if(typeof s.tokens === 'number'){ tag.textContent = t().tok_skill(s.tokens); }
+  else { tag.textContent = t().tok_skill_na; tag.title = t().tok_skill_na_tip; }
+  return tag;
+}
+// 참고용 토큰 수 요약. 못 셌을 때는 0이나 어림값 대신 "측정 안 함"과 setup 명령을 보여준다.
+function renderTokens(c, tk, agents){
+  if(!tk) return;
+  const box = document.createElement('div'); box.className = 'loadline';
+  box.title = [t().tok_tip, tk.encoding].filter(Boolean).join(' · ');
+  const line = document.createElement('div'); box.appendChild(line);
+  if(tk.state === 'ok'){
+    // 전부 센 값만 "합계"라 부른다. 일부만 셌으면 센 것의 합이라고 밝히고, 하나도 못 셌으면 숫자를 내지 않는다.
+    line.textContent = tk.measured === tk.skills ? t().tok_head(tk.encoding, tk.total, tk.skills)
+      : tk.measured === 0 ? t().tok_head_none(tk.skills)
+      : t().tok_head_part(tk.encoding, tk.total, tk.measured, tk.skills);
+  } else {
+    box.className += ' loadline-off';
+    line.textContent = t().skills_count(tk.skills) + ' · ' + (t().tok_hint[tk.state] || t().tok_hint.error);
+    const cmd = document.createElement('code'); cmd.textContent = tk.setup; cmd.style.userSelect = 'all';
+    box.appendChild(cmd);
+  }
+  c.appendChild(box);
+}
+const fmtTime = ts => new Date(ts*1000).toLocaleDateString(undefined,{month:'2-digit',day:'2-digit'}) + ' ' + new Date(ts*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills', Worktrees: 'title_worktrees' };
+const TABS = ['Activity', 'Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups', 'Worktrees'];
+// ?tab= 이 있으면 그걸 쓴다. 특정 탭을 링크로 걸거나 캡처할 때 필요하다.
+let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
+if(activeTab === 'Overview') activeTab = 'Activity';
+// 탭 이름이 바뀌면 저장된 값이 어느 패널과도 안 맞아 빈 화면이 된다.
+if(!TABS.includes(activeTab)) activeTab = TABS[0];
+function selectTab(tab){
+  activeTab = tab;
+  localStorage.setItem('agent-hud-tab', tab);
+  renderTabs();
+  // 탭 본문은 서버 응답을 기다리지 않고 마지막 상태로 먼저 그린다. 이 함수를 거치는 모든 호출이 같다.
+  if(lastState && lastStateUrl === stateUrl()) paintBody(lastState);
+}
+function renderTabs(){
+  const bar = document.getElementById('tabs');
+  bar.innerHTML = '';
+  for(const tabKey of TABS){
+    const el = document.createElement('span');
+    el.className = 'tab-opt' + (activeTab === tabKey ? ' active' : '');
+    el.textContent = t()[TITLE_MAP[tabKey]];
+    el.onclick = () => { selectTab(tabKey); renderHeadline(); rerender(); };
+    bar.appendChild(el);
+  }
+  // 워크트리 탭에서만 탭 옆에 [목록 | 도식]을 둔다. 고른 보기는 기기별로 기억한다.
+  const slot = document.getElementById('viewSeg');
+  slot.replaceChildren();
+  if(activeTab === 'Worktrees') slot.appendChild(segControl(['list', 'diagram'].map(key => ({key, label: t()['wtb_' + key], cls: 'm'})), wtbView, key => {
+    wtbView = key;
+    try{ localStorage.setItem('agent-hud-wt-view', key); } catch(e){}
+    renderTabs();
+    if(lastState) paintBody(lastState);
+  }));
+}
+let wtbView = 'list';
+try{ if(localStorage.getItem('agent-hud-wt-view') === 'diagram') wtbView = 'diagram'; } catch(e){}
+renderTabs();
+let polling = true;
+// tick()은 polling=false면 즉시 반환한다(파일 내용을 펼쳐두면 그렇게 된다).
+// 사용자가 직접 일으킨 재렌더는 그 가드를 넘어가야 한다 -- 재렌더가 열린 박스를
+// 어차피 지우므로 여기서 polling도 같이 되살린다.
+function rerender(){ polling = true; return tick(); }
+let selectedProject = localStorage.getItem('agent-hud-project') || '';
+let currentProjectDir = '';
+const contentCache = {};
+const worktreeDrafts = {};
+const worktreeRowOpen = {};
+let worktreeOpen = false;
+const setupSharingOpen = new Set();
+let savedSetup = null;
+let setupTarget = null;
+// 사이드바 상태: 지금 프로젝트 선택(agent-hud-project)과 같은 자리(localStorage)에 둔다.
+// 서버 쪽 파일을 늘리지 않아도 되고, 기기별로 다른 즐겨찾기를 갖는 게 오히려 자연스럽다.
+function readJSON(key, fallback){ try{ return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch(e){ return fallback; } }
+let favorites = readJSON('agent-hud-favorites', []);
+let recents = readJSON('agent-hud-recents', {});
+function saveFavorites(){ localStorage.setItem('agent-hud-favorites', JSON.stringify(favorites)); }
+function toggleFavorite(path){
+  favorites = favorites.includes(path) ? favorites.filter(p => p !== path) : [...favorites, path];
+  saveFavorites(); renderSidebar(lastPanels);
+}
+async function postJSON(path, body){
+  const response = await fetch(path, {method: 'POST', body: JSON.stringify(body)});
+  return response.json();
+}
+async function forgetProject(path){
+  if(!confirm(t().forget_confirm(path))) return;
+  try{ await postJSON('/api/unregister', {path}); }
+  catch(e){ alert(t().error + e); return; }
+  favorites = favorites.filter(p => p !== path); saveFavorites();
+  delete recents[path]; localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
+  if(selectedProject === path){
+    selectedProject = ''; localStorage.removeItem('agent-hud-project');
+    clearPreviousOverview();
+  }
+  await tick();
+}
+function clearPreviousOverview(){
+  lastStateResponse = ++stateRequest;
+  wtbDropToasts();
+  if(activeTab === 'Activity'){
+    const app = document.getElementById('app');
+    app.replaceChildren();
+    delete app.dataset.project;
+    currentProjectDir = '';
+  }
+}
+function chooseProject(path){
+  if(selectedProject !== path) clearPreviousOverview();
+  selectedProject = path; localStorage.setItem('agent-hud-project', path);
+  recents[path] = Date.now();
+  // 화면엔 최근 5개만 보이므로(renderSidebarList) 저장도 5개로 자른다 -- 안 그러면
+  // 연 적 있는 프로젝트 전부가 지워지지 않고 계속 쌓인다.
+  recents = Object.fromEntries(Object.entries(recents).sort((a, b) => b[1] - a[1]).slice(0, 5));
+  localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
+  rerender();
+}
+function baseName(p){ return (p||'').split('/').filter(Boolean).pop() || p; }
+function parentName(p){ const parts = (p||'').split('/').filter(Boolean); return parts.length > 1 ? parts[parts.length - 2] : ''; }
+let sidebarQuery = '';
+let lastPanels = null;
+// 프로젝트 선택기. 사이드바 하나가 모든 탭을 대표한다 -- 예전엔 탭마다 드롭다운을 복제해 갖고 있었다.
+// 검색창(input)은 HTML에 한 번만 있고 다시 만들지 않는다. 한글 입력 중에 그 노드가 사라지면 조합이 깨진다.
+// 목록(.sb-list)만 다시 그린다.
+document.getElementById('sbSearchInput').oninput = e => { sidebarQuery = e.target.value; renderSidebarList(); };
+function renderSidebar(p){
+  lastPanels = p;
+  renderSidebarList();
+}
+function renderSidebarList(){
+  const p = lastPanels;
+  const listWrap = document.getElementById('sidebar').querySelector('.sb-list');
+  listWrap.innerHTML = '';
+  const list = (p && p.known_projects) || [];
+  const q = sidebarQuery.trim().toLowerCase();
+  const matches = pr => !q || pr.toLowerCase().includes(q);
+  // 이름이 같은 폴더가 둘 이상이면(예: 여러 워크스페이스의 build/) 상위 폴더명을 옆에 붙인다.
+  const nameCounts = {};
+  for(const pr of list) nameCounts[baseName(pr)] = (nameCounts[baseName(pr)] || 0) + 1;
+
+  function group(labelKey, paths){
+    const shown = paths.filter(matches);
+    if(!shown.length) return;
+    const g = document.createElement('div'); g.className = 'sb-group';
+    const label = document.createElement('div'); label.className = 'sb-label'; label.textContent = t()[labelKey];
+    if(labelKey === 'sidebar_all'){
+      const n = document.createElement('span'); n.className = 'sb-count'; n.textContent = ' ' + list.length;
+      label.appendChild(n);
+    }
+    g.appendChild(label);
+    for(const path of shown){
+      const it = document.createElement('div');
+      it.className = 'sb-item' + (path === p.project_dir ? ' active' : '') + (favorites.includes(path) ? ' pinned' : '');
+      it.title = path;
+      const dot = document.createElement('span'); dot.className = 'sb-dot' + (path === p.project_dir ? '' : ' idle');
+      const name = document.createElement('span'); name.className = 'sb-name'; name.textContent = baseName(path);
+      it.appendChild(dot); it.appendChild(name);
+      if(nameCounts[baseName(path)] > 1){
+        const parent = document.createElement('span'); parent.className = 'sb-parent'; parent.textContent = parentName(path);
+        it.appendChild(parent);
+      }
+      const groupName = p.project_groups && p.project_groups[path];
+      if(groupName){
+        const grp = document.createElement('span'); grp.className = 'sb-grp'; grp.textContent = groupName;
+        it.appendChild(grp);
+      }
+      const pin = document.createElement('button'); pin.className = 'sb-pin';
+      pin.title = favorites.includes(path) ? t().unpin_tip : t().pin_tip;
+      pin.innerHTML = favorites.includes(path)
+        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 6.6L21 9.3l-5 4.6L17.3 21 12 17.6 6.7 21 8 13.9l-5-4.6 6.4-.7L12 2z"/></svg>'
+        : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.6 6.6L21 9.3l-5 4.6L17.3 21 12 17.6 6.7 21 8 13.9l-5-4.6 6.4-.7L12 2z"/></svg>';
+      pin.onclick = (e) => { e.stopPropagation(); toggleFavorite(path); };
+      it.appendChild(pin);
+      const rm = document.createElement('button'); rm.className = 'sb-pin sb-rm';
+      rm.title = t().forget_tip; rm.textContent = '×';
+      rm.onclick = (e) => { e.stopPropagation(); forgetProject(path); };
+      it.appendChild(rm);
+      it.onclick = () => chooseProject(path);
+      g.appendChild(it);
+    }
+    listWrap.appendChild(g);
+  }
+
+  const pinned = list.filter(pr => favorites.includes(pr));
+  const recent = list.filter(pr => !favorites.includes(pr) && recents[pr])
+    .sort((a, b) => (recents[b]||0) - (recents[a]||0)).slice(0, 5);
+  const rest = list.filter(pr => !favorites.includes(pr) && !recent.includes(pr));
+
+  group('sidebar_favorites', pinned);
+  group('sidebar_recent', recent);
+  group('sidebar_all', rest);
+
+  if(!list.length){
+    const empty = document.createElement('div'); empty.className = 'sb-empty'; empty.textContent = t().no_project_yet;
+    listWrap.appendChild(empty);
+  } else if(q && !pinned.some(matches) && !recent.some(matches) && !rest.some(matches)){
+    const empty = document.createElement('div'); empty.className = 'sb-empty'; empty.textContent = t().sidebar_no_match;
+    listWrap.appendChild(empty);
+  }
+
+  const add = document.createElement('div'); add.className = 'sb-add'; add.textContent = t().add_project;
+  add.title = t().add_project_tip;
+  add.onclick = async () => {
+    polling = false;
+    let path = '';
+    try{
+      const p = await postJSON('/api/pick-folder');
+      path = p.ok ? p.path : (prompt(t().add_project_prompt) || '').trim();
+    } catch(e){ path = (prompt(t().add_project_prompt) || '').trim(); }
+    if(!path){ polling = true; return; }
+    try{
+      const d = await postJSON('/api/register', {path});
+      if(!d.ok){ alert(t().add_project_failed + (d.error || t().error)); }
+      else chooseProject(path);
+    } catch(e){ alert(t().add_project_failed + e); }
+    polling = true;
+    await tick();
+  };
+  listWrap.appendChild(add);
+}
+// ?open=<플러그인> 으로 펼친 채 열 수 있다 (?tab= 과 같은 이유)
+const helpOpen = {};
+const skillsOpen = Object.fromEntries((new URLSearchParams(location.search).get('open')||'')
+  .split(',').filter(Boolean).map(k => [k, true]));
+function stateUrl(){
+  return '/api/state' + (selectedProject ? ('?project=' + encodeURIComponent(selectedProject)) : '');
+}
+async function showContent(path, box, caretEl){
+  const open = box.classList.contains('open');
+  if(open){ box.classList.remove('open'); polling = true; if(caretEl) caretEl.textContent = '▸ '; return; }
+  polling = false;
+  if(caretEl) caretEl.textContent = '▾ ';
+  if(!contentCache[path]){
+    box.classList.add('open'); box.textContent = t().loading;
+    const r = await fetch('/api/content?path=' + encodeURIComponent(path));
+    const d = await r.json();
+    contentCache[path] = d.ok ? d.text : (t().error + d.error);
+  }
+  box.textContent = contentCache[path];
+  box.classList.add('open');
+}
+async function toggle(name, enable, dotEl){
+  polling = false; dotEl.classList.add('busy');
+  try{
+    const d = await postJSON('/api/toggle', {name, enable, project: currentProjectDir});
+    if(!d.ok) alert(t().toggle_failed + (d.error || t().error));
+  } catch(e){ alert(t().toggle_failed + e); }
+  polling = true;
+  await tick();
+}
+// off가 먼저다. 머리말이 수동 전용이어도 off면 목록과 / 메뉴 어디에도 나오지 않는다(공식 문서).
+function fixedSkillHelp(row, skill){
+  if(skill.fixed !== 'codex-global') return null;
+  const button = document.createElement('button');
+  button.className = 'skt-fixed';
+  button.textContent = t().fixed_codex_label;
+  button.title = t().fixed_codex_tip;
+  const box = document.createElement('div'); box.className = 'note help-box';
+  box.appendChild(document.createTextNode(t().fixed_codex_tip + ' '));
+  const link = document.createElement('a'); link.href = '?tab=Groups'; link.textContent = t().title_groups;
+  link.onclick = event => {
+    event.preventDefault();
+    selectTab('Groups');
+    rerender();
+  };
+  box.appendChild(link);
+  const key = 'fixed:' + skill.id;
+  const display = () => {
+    box.style.display = helpOpen[key] ? '' : 'none';
+    button.ariaExpanded = String(!!helpOpen[key]);
+  };
+  button.onclick = event => { event.stopPropagation(); helpOpen[key] = !helpOpen[key]; display(); };
+  display();
+  row.appendChild(button);
+  return box;
+}
+function skillSwitch(s){
+  const st = s.override === 'off' ? 'off' : s.manual_only || s.override === 'user-invocable-only' ? 'manual' : s.override === 'name-only' ? 'name_only' : s.enabled ? 'on' : 'off';
+  return { st, next: { on: 'user-invocable-only', name_only: 'user-invocable-only', manual: 'off', off: 'on' }[st] };
+}
+
+async function toggleSkill(name, value, el){
+  polling = false; el.classList.add('busy');
+  try{
+    const d = await postJSON('/api/skilltoggle', {name, value, project: currentProjectDir});
+    if(!d.ok) alert(t().skill_toggle_failed + (d.error || t().error));
+  } catch(e){ alert(t().skill_toggle_failed + e); }
+  polling = true;
+  await tick();
+}
+function appendInstructionEditor(container, name, body){
+  const row = document.createElement('div'); row.className = 'sub';
+  const label = document.createElement('label');
+  label.textContent = t().group_instruction_label(name);
+  const field = document.createElement('textarea');
+  field.value = body || '';
+  field.rows = 8;
+  field.style.cssText = 'display:block;width:100%;margin:6px 0;background:var(--bg);color:inherit';
+  label.appendChild(field);
+  const save = document.createElement('button'); save.className = 'btn'; save.textContent = t().group_save_instructions;
+  const cancel = document.createElement('button'); cancel.className = 'btn'; cancel.textContent = t().group_cancel_instructions;
+  cancel.onclick = () => row.remove();
+  save.onclick = async () => {
+    save.disabled = true;
+    await editGroup('instructions', name, field.value, undefined, undefined, row);
+    save.disabled = false;
+  };
+  row.append(label, save, cancel);
+  container.appendChild(row);
+  field.focus();
+}
+async function editGroup(action, group, member, kind, source, editor){
+  polling = false;
+  try{
+    const d = await postJSON('/api/group', {action, group, member, kind: kind || 'plugin', source, project: currentProjectDir});
+    if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
+    else if(editor) editor.remove();
+    else if(action === 'snapshot') selectTab('Groups');
+  } catch(e){ alert(t().group_update_failed + e); }
+  polling = true;
+  await tick();
+}
+async function connectClaude(keep){
+  polling = false;
+  try{
+    const d = await postJSON('/api/claudeconnect', {keep, project: currentProjectDir});
+    if(!d.ok) alert(t().link_failed + (d.error || t().error));
+  } catch(e){ alert(t().link_failed + e); }
+  polling = true;
+  await tick();
+}
+async function setLinkDirs(dirs){
+  polling = false;
+  try{
+    const d = await postJSON('/api/linkdirs', {dirs, project: currentProjectDir});
+    if(!d.ok) alert(t().link_failed + (d.error || t().error));
+  } catch(e){ alert(t().link_failed + e); }
+  polling = true;
+  await tick();
+}
+async function linkSkill(names, on, el, source){
+  polling = false; el.classList.add('busy');
+  try{
+    const d = await postJSON('/api/linkskill', {names: [].concat(names), on, project: currentProjectDir, source});
+    if(!d.ok) alert(t().link_failed + (d.error || t().error));
+  } catch(e){ alert(t().link_failed + e); }
+  polling = true;
+  await tick();
+}
+async function assignSet(name, btn, scope){
+  polling = false; btn.classList.add('busy'); btn.textContent = t().switching;
+  const project = currentProjectDir;
+  try{
+    const d = await postJSON('/api/activate', {group: name, project, scope});
+    if(scope === 'repo'){
+      const rows = Object.entries(d.results || {});
+      const failed = rows.filter(([, result]) => !result.ok);
+      if(d.ok) alert(t().group_repo_done(rows.length));
+      else alert([d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error);
+    } else if(!d.ok) alert(t().assign_failed + (d.error || t().error));
+  } catch(e){ alert(t().assign_failed + e); }
+  polling = true;
+  await tick();
+}
+// 피드백은 GitHub Issues로 받는다. 코딩 에이전트를 쓰는 사람이 대상이라 GitHub 계정이
+// 걸림돌이 될 가능성이 낮고, 별도 수신 서버를 두는 것보다 이슈 폼 하나가 낫다. 버전은 링크가 미리 채워 보낸다.
+function renderFeedback(upd){
+  const a = document.getElementById('fbLink');
+  a.textContent = t().feedback_open;
+  a.href = `https://github.com/${upd.repo}/issues/new?template=feedback.yml&version=${encodeURIComponent(upd.version)}`;
+}
+// 업데이트 알림. Homebrew 설치본은 버튼 하나로 끝낸다(brew가 파일을 바꾸고 서버가 새 코드로 다시 뜬다).
+// git 설치본은 코드를 고쳐 쓰고 있을 수 있어 에이전트에게 맡길 문장을 복사해 준다.
+// 배너는 tick마다 다시 그려지므로 버튼 상태는 updState에 둔다.
+let updState = '';  // '' | 'running' | 'copied' | 'failed'
+let updError = '';
+const OLD_SERVICE_STOP = 'launchctl bootout gui/$(id -u)/com.agent-hud; rm -f ~/Library/LaunchAgents/com.agent-hud.plist';
+function renderOldService(upd){
+  const el = document.getElementById('oldServiceBanner');
+  if(!(upd && upd.old_service)){ el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.textContent = '';
+  el.appendChild(document.createTextNode(t().old_service_warning + ' '));
+  const code = document.createElement('code'); code.textContent = OLD_SERVICE_STOP; el.appendChild(code);
+}
+
+function renderUpdate(upd){
+  const el = document.getElementById('updateBanner');
+  if(!(upd && upd.has_update)){ el.style.display = 'none'; return; }
+  el.innerHTML = t().update_available(upd.version, upd.latest, upd.repo) + ' ';
+  const prompt = t().update_prompt(upd.latest, upd.repo);
+  const copyBtn = () => {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = t().update_copy;
+    b.onclick = async () => {
+      try{ await navigator.clipboard.writeText(prompt); updState = updState === 'failed' ? 'failed' : 'copied'; }
+      catch(e){ window.prompt('', prompt); }
+      renderUpdate(upd);
+    };
+    return b;
+  };
+  if(updState !== 'running'){
+    if(upd.brew && updState !== 'failed'){
+      const b = document.createElement('button'); b.className = 'btn'; b.textContent = t().update_now;
+      b.onclick = () => runUpdate(upd);
+      el.append(b);
+    } else {
+      el.append(copyBtn());
+    }
+  }
+  const msg = updState === 'running' ? t().update_running
+    : updState === 'copied' ? t().update_copied
+    : updState === 'failed' ? t().update_failed(updError) : '';
+  if(msg){ const m = document.createElement('div'); m.style.marginTop = '6px'; m.textContent = msg; el.append(m); }
+  if(updState === 'failed'){ const q = document.createElement('code'); q.textContent = prompt; el.append(q); }
+  el.style.display = '';
+}
+async function runUpdate(upd){
+  updState = 'running'; renderUpdate(upd);
+  try{
+    const d = await postJSON('/api/update', {});
+    if(d.ok){
+      // 서버가 새 코드로 다시 뜨는 동안에는 응답이 없다. 다시 응답하면 새로고침한다.
+      await new Promise(r => setTimeout(r, 2000));
+      for(let i = 0; i < 60; i++){
+        try{ if((await fetch('/manifest.json')).ok) break; } catch(e){}
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      location.reload(); return;
+    }
+    updState = 'failed'; updError = d.error || 'unknown error';
+  } catch(e){ updState = 'failed'; updError = String(e); }
+  renderUpdate(upd);
+}
