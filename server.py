@@ -3639,12 +3639,10 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
 .wtb-ag b{font-weight:600}
 .wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
-.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait);border-radius:0;width:9px;height:8px;clip-path:polygon(50% 0,100% 100%,0 100%)}.wtb-sd.i{border:1.5px solid var(--dim)}.wtb-sd.e{border-radius:1px;background:var(--dim);opacity:.6}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;position:relative}.wtb-sd.new::after{content:'';position:absolute;left:50%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--accent)}
+.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait);border-radius:0;width:9px;height:8px;clip-path:polygon(50% 0,100% 100%,0 100%)}.wtb-sd.i{border:1.5px solid var(--dim)}.wtb-sd.e{border-radius:1px;background:var(--dim);opacity:.6}.wtb-sd.u{border:1px dashed var(--dim)}
 .wtb-toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px))}
 .wtb-toast{font:inherit;font-size:13px;font-weight:600;text-align:left;border:1px solid var(--wait);border-left-width:4px;background:var(--panel);color:var(--text);border-radius:8px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;overflow-wrap:anywhere}
 .wtb-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim);margin:-4px 0 8px}.wtb-legend span{display:inline-flex;align-items:center;gap:5px}
-.wtb-unseen{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);padding:0 4px}
-.wtb-unseen b{font-variant-numeric:tabular-nums}
 .wtb-trail{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .wtb-tr{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);color:var(--dim);background:var(--panel)}
 .wtb-tr.done{border-color:var(--on);color:var(--on);background:var(--on-tint)}
@@ -3668,7 +3666,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .br,.wtb-dia .task{font-size:13px;font-weight:700}.wtb-dia .task.no{font-weight:500;fill:var(--dim)}
 .wtb-dia .pt{font-size:11px;fill:var(--dim)}
 .wtb-dia .tick{stroke:var(--line)}
-.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--panel);stroke:var(--dim);stroke-width:1.5}.wtb-dia .dot.e{fill:var(--dim);opacity:.6}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}.wtb-dia .dot.new{opacity:1}.wtb-dia .ring{fill:none;stroke:var(--accent);stroke-width:1.5}
+.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--panel);stroke:var(--dim);stroke-width:1.5}.wtb-dia .dot.e{fill:var(--dim);opacity:.6}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}
 .wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
 .wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
 .wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
@@ -3836,10 +3834,9 @@ const T = {
     wtb_invoked: s => `${s} invoked`,
     wtb_read: s => `${s} read`,
     wtb_idle: (n, open) => `${n} worktree${n === 1 ? '' : 's'} without sessions ${open ? '▾' : 'folded ▸'}`,
-    wtb_ended: (n, m, k, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''}${k ? ` · unseen ${k}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
+    wtb_ended: (n, m, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
     wtb_st_unknown: d => `No news · ${d}`,
     wtb_unknown_tip: 'No news for over 15 min — ended, or a long task is running',
-    wtb_unseen: 'Unseen', wtb_unseen_tip: 'Newly finished · not seen yet',
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     wtb_gaps: open => open ? 'Fold idle time' : 'Show idle time',
     wtb_quiet: 'No news',
@@ -4093,10 +4090,9 @@ const T = {
     wtb_invoked: s => `${s} 호출`,
     wtb_read: s => `${s} 읽음`,
     wtb_idle: (n, open) => `세션이 없는 워크트리 ${n}개${open ? ' ▾' : '는 접혀 있음 ▸'}`,
-    wtb_ended: (n, m, k, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''}${k ? ` · 안 봄 ${k}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
+    wtb_ended: (n, m, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     wtb_st_unknown: d => `소식 없음 · ${d}`,
     wtb_unknown_tip: '15분 넘게 소식 없음 — 끝났거나 오래 걸리는 작업 중',
-    wtb_unseen: '안 봄', wtb_unseen_tip: '새로 끝남 · 아직 안 봄',
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     wtb_gaps: open => open ? '쉬는 시간 접기' : '쉬는 시간 펴기',
     wtb_quiet: '소식 없음',
@@ -5560,55 +5556,18 @@ function wtbSubRows(s, now, from = Infinity){
   return {subs: folded && open ? subs : subs.filter(show), folded, open};
 }
 const wtbSubToggle = s => { const k = wtbKey(s); if(!wtbSubOpen.delete(k)) wtbSubOpen.add(k); };
-// 「끝났지만 아직 안 봄」: 이 브라우저 localStorage에 세션별 본 시각(s)을 둔다. 서버는 모른다.
-// 기록이 없는 세션은 이 브라우저가 처음 연 시각(since)을 본 시각으로 써서 처음부터 온통 안 봄이 되지 않게 한다.
-// 내장 브라우저에서 저장소가 막히면 이 창 안에서만 기억한다.
-const WTB_SEEN = 'agent-hud-seen';
-function wtbReadSeen(){
-  try { const v = JSON.parse(localStorage.getItem(WTB_SEEN)); if(typeof v?.since === 'number' && v.s && typeof v.s === 'object') return v; } catch {}
-  return null;
-}
-const wtbWriteSeen = v => { try { localStorage.setItem(WTB_SEEN, JSON.stringify(v)); } catch {} };
-// 24시간 지난 본 시각은 다시 화면에 나올 세션의 것이 아니므로 지운다(숫자가 아닌 값도 함께).
-function wtbPruneSeen(v){
-  const old = Date.now() / 1000 - 86400;
-  for(const k in v.s) if(!(v.s[k] >= old)) delete v.s[k];
-  return v;
-}
-function wtbLoadSeen(){
-  const v = wtbReadSeen();
-  if(v) return wtbPruneSeen(v);
-  const fresh = {since: Date.now() / 1000, s: {}};
-  wtbWriteSeen(fresh);
-  return fresh;
-}
-let wtbSeen = wtbLoadSeen();
-const wtbUnseen = s => ['turn_ended', 'model_finished', 'session_ended'].includes(s.state) && s.at > (wtbSeen.s[wtbKey(s)] ?? wtbSeen.since);
-// 줄을 고르면 그 세션의 마지막 관측 시각까지 본 것으로 적는다. 다른 창이 그새 쓴 기록을 덮지 않게
-// 쓰기 직전에 저장소를 다시 읽어 세션마다 더 늦은 본 시각, since는 더 이른 값으로 합친다.
-function wtbSee(s){
-  const disk = wtbReadSeen(), key = wtbKey(s);
-  if(disk){
-    wtbSeen.since = Math.min(wtbSeen.since, disk.since);
-    for(const k in disk.s) wtbSeen.s[k] = Math.max(wtbSeen.s[k] ?? 0, disk.s[k]);
-  }
-  wtbSeen.s[key] = Math.max(wtbSeen.s[key] ?? 0, s.at);
-  wtbWriteSeen(wtbPruneSeen(wtbSeen));
-}
-// 상태점은 색과 함께 모양으로도 가른다: 승인 대기 ▲(a) · 작업 중 ●(w) · 대기 ○(i) · 소식 없음 점선 ○(u) · 종료 ■(e). 안 봄은 고리(new)를 더한다.
+// 상태점은 색과 함께 모양으로도 가른다: 승인 대기 ▲(a) · 작업 중 ●(w) · 대기 ○(i) · 소식 없음 점선 ○(u) · 종료 ■(e).
 // 목록(wtb-sd)·도식(wtbSvgDot)·범례(wtbLegend)가 이 값 하나를 쓴다.
 const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : wtbQuiet(s) ? 'u' : wtbEnded(s) ? 'e' : 'i';
-// 안 봄은 어떤 모양이든 바깥에 원형 고리를 더 그린다(목록·범례의 고리와 같다).
 function wtbSvgDot(parent, cx, cy, code){
   const cls = 'dot ' + code;
-  if(code.includes('new')) svgEl(parent, 'circle', {cx, cy, r: 7.5, class: 'ring'});
-  return code[0] === 'a' ? svgEl(parent, 'path', {d: `M${cx} ${cy - 5}l5 9h-10z`, class: cls})
-    : code[0] === 'e' ? svgEl(parent, 'rect', {x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 1, class: cls})
+  return code === 'a' ? svgEl(parent, 'path', {d: `M${cx} ${cy - 5}l5 9h-10z`, class: cls})
+    : code === 'e' ? svgEl(parent, 'rect', {x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 1, class: cls})
     : svgEl(parent, 'circle', {cx, cy, r: 4.5, class: cls});
 }
 function wtbLegend(){
   const el = gcEl('div', 'wtb-legend');
-  for(const [code, label] of [['a', t().wtb_st_approval], ['w', t().ov_st_work], ['i', t().ov_st_idle], ['u', t().wtb_quiet], ['e', t().wtb_st_ended], ['i new', t().wtb_unseen]]){
+  for(const [code, label] of [['a', t().wtb_st_approval], ['w', t().ov_st_work], ['i', t().ov_st_idle], ['u', t().wtb_quiet], ['e', t().wtb_st_ended]]){
     const item = el.appendChild(gcEl('span', ''));
     item.appendChild(gcEl('i', 'wtb-sd ' + code));
     item.appendChild(document.createTextNode(label));
@@ -5699,11 +5658,11 @@ function renderWorktreeBoard(c, p){
   const selected = sessions.find(s => wtbKey(s) === wtbSelected);
   if(selected) c.appendChild(wtbStrip(selected, p));
 }
-// 세션을 고른다(본 것으로 적는다). at(단계 막대의 시작 시각)을 주면 다시 그린 뒤 아래 기록에서 그 시각이 든 단계 줄로
+// 세션을 고른다. at(단계 막대의 시작 시각)을 주면 다시 그린 뒤 아래 기록에서 그 시각이 든 단계 줄로
 // 스크롤하고 잠깐 강조한다. 막대 시작은 단계 시작과 같고, 빗금·점선 꼬리는 그 시각이 든 단계로 간다.
 // 맞는 줄이 없으면(읽은 것이 없어 기록에 「선언 전」 줄이 없는 세션의 선언 전 막대) 고르기만 한다.
 function wtbPick(s, redraw, at){
-  wtbSelected = wtbKey(s); wtbSee(s); redraw();
+  wtbSelected = wtbKey(s); redraw();
   if(at == null) return;
   const rows = [...document.querySelectorAll('.wtb-lr')], row = rows.findLast(r => +r.dataset.at <= at);
   if(!row) return;
@@ -5782,20 +5741,11 @@ function wtbTrail(stages, live, now){
   });
   return el;
 }
-// 「안 봄 N」은 거르는 칩이 아니라 개수만 붙인다. N이 0이면 붙이지 않는다.
-function wtbUnseenTag(parent, sessions){
-  const unseen = sessions.filter(wtbUnseen).length;
-  if(!unseen) return;
-  const tag = parent.appendChild(gcEl('span', 'wtb-unseen')); tag.title = t().wtb_unseen_tip;
-  tag.appendChild(gcEl('i', 'wtb-sd i new'));
-  tag.appendChild(document.createTextNode(t().wtb_unseen + ' '));
-  tag.appendChild(gcEl('b', '', String(unseen)));
-}
-// 종료된 세션 접기 줄. 목록과 도식이 같은 wtbEndedOpen을 써서 함께 접히고 펴진다. 접혀 있으면 그 안의 안 본 세션 수를 붙여 단서를 남긴다.
+// 종료된 세션 접기 줄. 목록과 도식이 같은 wtbEndedOpen을 써서 함께 접히고 펴진다.
 // 세션이 모두 종료인 워크트리 묶음은 접혀 있는 동안 통째로 숨기고 이 줄의 개수로만 센다(도식과 같다).
 function wtbEndedFold(ended, redraw){
-  const quiet = ended.filter(wtbQuiet).length, unseen = wtbEndedOpen ? 0 : ended.filter(wtbUnseen).length;
-  const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, unseen, wtbEndedOpen));
+  const quiet = ended.filter(wtbQuiet).length;
+  const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, wtbEndedOpen));
   fold.type = 'button'; fold.ariaExpanded = String(wtbEndedOpen);
   fold.onclick = () => { wtbEndedOpen = !wtbEndedOpen; redraw(); };
   return fold;
@@ -5813,7 +5763,6 @@ function wtbList(c, p, sessions, now, redraw){
     if(k === 'approval') chip.title = t().wtb_key_tip;
     chips.appendChild(chip);
   }
-  wtbUnseenTag(chips, sessions);
   head.appendChild(chips);
   c.appendChild(head);
   c.appendChild(wtbLegend());
@@ -5840,11 +5789,10 @@ function wtbList(c, p, sessions, now, redraw){
       const who = gcEl('td', '');
       who.appendChild(gcEl('div', 'wtb-task' + (s.task ? '' : ' no'), s.task || t().wtb_no_task));
       const agent = gcEl('div', 'wtb-ag');
-      agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s) + (wtbUnseen(s) ? ' new' : '')));
+      agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s)));
       agent.appendChild(gcEl('b', '', p.providers[s.provider] || s.provider));
       agent.appendChild(gcEl('span', '', wtbStateWord(s) + (s.branch && s.branch !== lane.branch ? ' · ' + s.branch : '')));
       if(wtbQuiet(s)) agent.title = t().wtb_unknown_tip;
-      if(wtbUnseen(s)) agent.title = t().wtb_unseen_tip;
       who.appendChild(agent); tr.appendChild(who);
       const stage = gcEl('td', '');
       stage.appendChild((s.stages || []).length ? wtbTrail(s.stages, !wtbEnded(s), now) : gcEl('span', 'wtb-nosig', t().wtb_chip_none));
@@ -5953,7 +5901,6 @@ function wtbDiagram(c, p, sessions, now, redraw){
   const gaps = wtbGaps(spans, from, now, X1 - X0), x = wtbScale(from, now, X0, X1, wtbGapsOpen ? [] : gaps);
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_diagram_title));
-  wtbUnseenTag(head, sessions);
   if(ended.length) head.appendChild(wtbEndedFold(ended, redraw));
   if(gaps.length){
     const fold = head.appendChild(gcEl('button', 'wtb-fold', t().wtb_gaps(wtbGapsOpen)));
@@ -6003,9 +5950,8 @@ function wtbDiagram(c, p, sessions, now, redraw){
       const pick = at => wtbPick(s, redraw, at);
       g.onclick = () => pick();
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
-      const unseen = wtbUnseen(s), dot = wtbSvgDot(g, 30, y + 13, wtbDot(s) + (unseen ? ' new' : ''));
-      if(wtbQuiet(s) || unseen || s.state === 'approval_requested')
-        svgEl(dot, 'title', {}, unseen ? t().wtb_unseen_tip : wtbQuiet(s) ? t().wtb_unknown_tip : wtbStateWord(s));
+      const dot = wtbSvgDot(g, 30, y + 13, wtbDot(s));
+      if(wtbQuiet(s) || s.state === 'approval_requested') svgEl(dot, 'title', {}, wtbQuiet(s) ? t().wtb_unknown_tip : wtbStateWord(s));
       const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
@@ -6857,7 +6803,7 @@ function paintBody(d){
   const activityState = activeTab === 'Activity'
     ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
     : activeTab === 'Worktrees'
-    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], wtbSeen, Math.floor(Date.now() / 60000)]) : '';
+    ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)]) : '';
   if(activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
   app.dataset.activity = activityState;

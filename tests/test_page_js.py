@@ -944,7 +944,7 @@ board.sessions.push(mk('w', 'approval_requested', 2000, '/repo'), mk('u', 'unkno
 const order = () => draw().find(e => (e.tag === 'tr' && e.dataset.session) || (e.tag === 'g' && e['data-session'])).map(e => e.dataset.session || e['data-session']);
 // 목록도 종료된 세션(소식 없음 포함)을 도식과 같은 줄·글자로 접는다. 다 끝난 워크트리 묶음은 접힌 동안 숨는다.
 assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a']);
-const listFold = draw().find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · unseen 1 · folded ▸');
+const listFold = draw().find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · folded ▸');
 assert.strictEqual(listFold.length, 1);
 listFold[0].onclick();   // 같은 wtbEndedOpen이라 목록에서 펴면 도식도 펴져 있다
 assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e']);
@@ -958,58 +958,26 @@ assert.strictEqual(uAg.find(e => e.tag === 'i')[0].className, 'wtb-sd u');
 assert(uAg.textContent.includes('No news · 17 min') && uAg.title === T.en.wtb_unknown_tip, uAg.textContent);
 assert(!c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:e')[0].textContent.includes('No news'));
 wtbView = 'diagram'; wtbEndedOpen = false; c = draw();
-assert(c.find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · unseen 1 · folded ▸').length === 1);
-assert(T.en.wtb_ended(2, 0, 0, true) === 'Ended sessions 2 · shown ▾');
+assert(c.find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · folded ▸').length === 1);
+assert(T.en.wtb_ended(2, 0, true) === 'Ended sessions 2 · shown ▾');
 wtbEndedOpen = true; c = draw();
 const tail = g => g.find(e => e.tag === 'rect' && e.class === 'bar unk');
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:u')[0]).length, 1);
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:e')[0]).length, 0);
 lang = 'ko'; draw(); lang = 'en'; wtbView = 'list';
-// 안 봄: 저장소의 기준(2분 전) 뒤에 끝난 b(대기)·e(종료)만 표식. 고르면 본 시각을 적어 표식이 사라지고 24시간 지난 기록은 지운다.
+// 상태점 모양: 목록과 도식이 같은 값으로 승인 대기는 삼각형, 종료는 사각형, 나머지는 원으로 그리고, 두 보기 모두 범례 한 줄을 둔다
 const dotOf = (c, k) => c.find(e => e.tag === 'tr' && e.dataset.session === k)[0].find(e => e.tag === 'i')[0].className;
-const unseenTag = c => c.find(e => e.className === 'wtb-unseen').map(e => e.textContent);
 c = draw();
-assert.deepStrictEqual(['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e'].map(k => dotOf(c, k)), ['wtb-sd a', 'wtb-sd i new', 'wtb-sd w', 'wtb-sd u', 'wtb-sd e new']);
-assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
-// 도식도 같은 판정: 점에 표식, 머리 줄에 「Unseen N」, 종료가 접혀 있으면 접기 줄에 그 안의 안 본 수
+assert.deepStrictEqual(['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e'].map(k => dotOf(c, k)), ['wtb-sd a', 'wtb-sd i', 'wtb-sd w', 'wtb-sd u', 'wtb-sd e']);
+assert.strictEqual(c.find(e => e.className === 'wtb-legend').length, 1);
 wtbView = 'diagram'; c = draw();
 const svgDotEl = (c, k) => c.find(e => e.tag === 'g' && e['data-session'] === k)[0].find(e => /^dot /.test(e.class))[0];
-const svgDot = (c, k) => svgDotEl(c, k).class;
-assert.strictEqual(svgDot(c, 'codex:b'), 'dot i new');
-assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
-wtbEndedOpen = true; c = draw();
-assert.strictEqual(svgDot(c, 'codex:e'), 'dot e new');
-// 안 봄은 도식에서도 도형 바깥 원형 고리로 그리고(사각형 테두리가 아니라), 목록에도 같은 범례를 둔다
-assert.strictEqual(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:e')[0].find(e => e.tag === 'circle' && e.class === 'ring').length, 1);
-assert.strictEqual(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:w')[0].find(e => e.class === 'ring').length, 0);
-wtbView = 'list'; assert.strictEqual(draw().find(e => e.className === 'wtb-legend').length, 1); wtbView = 'diagram';
-// 상태점 모양: 도식도 목록과 같은 값으로 승인 대기는 삼각형, 종료는 사각형, 나머지는 원으로 그리고, 범례 한 줄을 둔다
-assert.deepStrictEqual(['codex:w', 'claude:a', 'codex:b', 'codex:u', 'codex:e'].map(k => [svgDotEl(c, k).tag, svgDot(c, k)]),
-  [['path', 'dot a'], ['circle', 'dot w'], ['circle', 'dot i new'], ['circle', 'dot u'], ['rect', 'dot e new']]);
+assert.deepStrictEqual(['codex:w', 'claude:a', 'codex:b', 'codex:u', 'codex:e'].map(k => [svgDotEl(c, k).tag, svgDotEl(c, k).class]),
+  [['path', 'dot a'], ['circle', 'dot w'], ['circle', 'dot i'], ['circle', 'dot u'], ['rect', 'dot e']]);
 assert.deepStrictEqual(c.find(e => e.className === 'wtb-legend')[0].children.map(e => [e.children[0].className, e.textContent]),
-  [['wtb-sd a', 'Awaiting approval'], ['wtb-sd w', 'Working'], ['wtb-sd i', 'Idle'], ['wtb-sd u', 'No news'], ['wtb-sd e', 'Ended'], ['wtb-sd i new', 'Unseen']]);
+  [['wtb-sd a', 'Awaiting approval'], ['wtb-sd w', 'Working'], ['wtb-sd i', 'Idle'], ['wtb-sd u', 'No news'], ['wtb-sd e', 'Ended']]);
 assert.strictEqual(c.find(e => e.tag === 'button' && e.className === 'wtb-fold')[0].textContent, 'Ended sessions 1 · no news 1 · shown ▾');
-wtbView = 'list'; wtbEndedOpen = false; c = draw();
-c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:b')[0].onclick();
-c = draw();
-assert.strictEqual(dotOf(c, 'codex:b'), 'wtb-sd i');
-assert.deepStrictEqual(unseenTag(c), ['Unseen 1']);
-const kept = JSON.parse(__store['agent-hud-seen']).s;
-assert.deepStrictEqual(Object.keys(kept), ['codex:b']);   // x:old(25시간 전)는 지워졌다
-// 다른 창이 그새 쓴 기록(e를 봄, 더 이른 since)을 덮지 않고 합친다
-const since0 = wtbSeen.since;
-__store['agent-hud-seen'] = JSON.stringify({since: since0 - 100, s: {'codex:e': NOW - 10}});
-c.find(e => e.tag === 'tr' && e.dataset.session === 'claude:a')[0].onclick();
-const merged = JSON.parse(__store['agent-hud-seen']);
-assert.deepStrictEqual(Object.keys(merged.s).sort(), ['claude:a', 'codex:b', 'codex:e']);
-assert.strictEqual(merged.since, since0 - 100);
-assert.deepStrictEqual(unseenTag(draw()), []);
-// 불러올 때도 24시간 지난 기록을 지운다
-__store['agent-hud-seen'] = JSON.stringify({since: NOW, s: {'x:old': NOW - 90000, 'codex:b': NOW}});
-assert.deepStrictEqual(Object.keys(wtbLoadSeen().s), ['codex:b']);
-// 기록이 없는 브라우저는 지금을 기준으로 두어 이미 끝난 세션을 안 봄으로 띄우지 않는다
-delete __store['agent-hud-seen']; wtbSeen = wtbLoadSeen();
-assert.deepStrictEqual(unseenTag(draw()), []);
+wtbView = 'list'; wtbEndedOpen = false;
 // 15분이 안 된 unknown(단계 선언만 남은 세션)은 소식 없음이 아니다: 작업 중 순위, 접지 않음, 점선 점·꼬리·「No news」 없음
 board.sessions.push({...mk('y', 'unknown', 60, '/repo/y'), stages: [stg('plan', 300, null)]});
 wtbEndedOpen = true;
@@ -1155,16 +1123,13 @@ def check_worktree_board(js):
     script = head + table + r"""
 let lang = 'en'; const t = () => T[lang];
 let wtbView = 'list', polling = true, lastState = null;
-const __store = {'agent-hud-seen': JSON.stringify({since: Date.now() / 1000 - 120, s: {'x:old': Date.now() / 1000 - 90000}})};
+const __store = {};
 const localStorage = {getItem: k => __store[k] ?? null, setItem: (k, v) => { __store[k] = String(v); }};
 const paintBody = () => {}, baseName = p => p.split('/').pop();
 document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute = (k, v) => { e[k] = v; }; return e; };
 """ + fns + BOARD_CHECKS
     r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert r.returncode == 0, f"워크트리 탭 실행 검사 실패:\n{r.stderr}"
-    # 본 시각이 렌더 캐시 키에 없으면 줄을 골라도 다음 갱신까지 안 봄 표식이 남는다.
-    key = js[js.index("JSON.stringify([lang, panel, wtbView"):]
-    assert "wtbSeen" in key[:key.index("\n")], "워크트리 탭 렌더 캐시 키에 wtbSeen이 없다"
     # 프로젝트를 바꾸는 두 길(chooseProject·forgetProject)이 모두 거치는 곳에서 이전 프로젝트의 토스트를 지운다.
     clear = js[js.index("function clearPreviousOverview"):js.index("function chooseProject")]
     assert "wtbDropToasts()" in clear, "프로젝트를 바꿀 때 승인 대기 토스트를 지우지 않는다"
