@@ -3682,6 +3682,9 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-lr{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 14px;border:1px solid var(--border);background:var(--panel);padding:10px 12px;margin-top:-1px;position:relative}
 .wtb-lr:first-child{border-radius:8px 8px 0 0;margin-top:0}.wtb-lr:last-child{border-radius:0 0 8px 8px}.wtb-lr:only-child{border-radius:8px}
 .wtb-lr.cur{border-color:var(--accent);background:var(--accent-tint);z-index:1}
+.wtb-lr.flash{animation:wtb-flash 1.6s ease-out;z-index:2}
+@keyframes wtb-flash{from{box-shadow:0 0 0 3px var(--accent)}to{box-shadow:0 0 0 3px transparent}}
+.wtb-dia .bar{cursor:pointer}
 .wtb-when{font-size:12px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:2px}.wtb-when span{color:var(--dim);font-size:11px}
 .wtb-lb{display:flex;flex-direction:column;gap:6px;min-width:0}
 .wtb-lh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wtb-lh b{font-size:13px;overflow-wrap:anywhere}
@@ -5659,6 +5662,16 @@ function renderWorktreeBoard(c, p){
   const selected = sessions.find(s => wtbKey(s) === wtbSelected);
   if(selected) c.appendChild(wtbStrip(selected, p));
 }
+// 세션을 고른다(본 것으로 적는다). at(단계 막대의 시작 시각)을 주면 다시 그린 뒤 아래 기록에서 그 시각이 든 단계 줄로
+// 스크롤하고 잠깐 강조한다. 막대 시작은 단계 시작과 같고, 빗금·점선 꼬리는 그 시각이 든 단계로 간다.
+function wtbPick(s, redraw, at){
+  wtbSelected = wtbKey(s); wtbSee(s); redraw();
+  if(at == null) return;
+  const rows = [...document.querySelectorAll('.wtb-lr')], row = rows.findLast(r => +r.dataset.at <= at) || rows[0];
+  if(!row) return;
+  row.className = row.className.replace(/ flash/g, ''); void row.offsetWidth; row.className += ' flash';
+  row.scrollIntoView({block: 'center', behavior: 'smooth'});
+}
 function wtbTrail(stages, live, now){
   const el = gcEl('div', 'wtb-trail'), hidden = stages.length - WTB_LAST;
   if(hidden > 0){
@@ -5719,7 +5732,7 @@ function wtbList(c, p, sessions, now, redraw){
     for(const lane of lanes) lane.sessions.forEach((s, i) => {
       const tr = gcEl('tr', [wtbKey(s) === wtbSelected ? 'sel' : '', wtbEnded(s) ? 'end' : ''].join(' ').trim());
       tr.dataset.session = wtbKey(s);
-      tr.onclick = () => { wtbSelected = wtbKey(s); wtbSee(s); redraw(); };
+      tr.onclick = () => wtbPick(s, redraw);
       if(!i){
         const td = gcEl('td', 'wtb-wt'); td.rowSpan = lane.sessions.reduce((n, x) => { const r = wtbSubRows(x, now); return n + 1 + r.subs.length + (r.folded ? 1 : 0); }, 0);
         // '/' 뒤에서 줄을 바꿀 수 있게 <wbr>을 넣는다. 보이지 않는 문자는 복사한 글에 섞이므로 쓰지 않는다.
@@ -5826,9 +5839,10 @@ function wtbDiagram(c, p, sessions, now, redraw){
   svgEl(svg, 'text', {x: 24, y: 16, class: 'hd'}, t().wtb_axis);
   // 막대 안에 이름이 안 들어가면 오른쪽 room(같은 줄 다음 막대의 시작, 없으면 X1) 앞까지 들어갈 때 막대 오른쪽에,
   // 아니면 왼쪽 floor(앞 막대와 그 이름이 끝나는 곳, 없으면 X0) 뒤에 들어갈 때 막대 왼쪽에 쓴다. 이 막대와 이름이 끝나는 x를 돌려준다.
-  const bar = (g, b, top, height, small, room, floor) => {
+  const bar = (g, b, top, height, small, room, floor, pick) => {
     const left = x(b.start), width = Math.max(3, x(b.end) - left);
     const rect = svgEl(g, 'rect', {x: left, y: top, width, height, class: 'bar ' + b.kind});
+    rect.onclick = e => { e.stopPropagation(); pick(b.start); };
     const end = b.end >= now - 1 ? t().wtb_now : wtbHM(b.end);
     svgEl(rect, 'title', {}, `${b.task ? b.task + ' · ' : ''}${b.label || t().wtb_before} · ${wtbHM(b.start)}–${end} · ${wtbLen(b.end - b.start)}`);
     const arrow = b.clipped ? 10 : 0;
@@ -5852,7 +5866,8 @@ function wtbDiagram(c, p, sessions, now, redraw){
     for(const s of lane.sessions){
       const {subs, folded, open} = wtbSubRows(s, now, from), h = 34 + 24 * (subs.length + (folded ? 1 : 0));
       const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
-      g.onclick = () => { wtbSelected = wtbKey(s); wtbSee(s); redraw(); };
+      const pick = at => wtbPick(s, redraw, at);
+      g.onclick = () => pick();
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
       const unseen = wtbUnseen(s), dot = svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s) + (unseen ? ' new' : '')});
       if(wtbQuiet(s) || unseen) svgEl(dot, 'title', {}, t()[unseen ? 'wtb_unseen_tip' : 'wtb_unknown_tip']);
@@ -5861,13 +5876,13 @@ function wtbDiagram(c, p, sessions, now, redraw){
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);
       const room = (bars, i) => i + 1 < bars.length ? x(bars[i + 1].start) : X1;
       let edge = X0;
-      wtbSessionBars(s, from, now).forEach((b, i, bars) => { edge = bar(g, b, y + 5, 24, false, room(bars, i), edge); });
+      wtbSessionBars(s, from, now).forEach((b, i, bars) => { edge = bar(g, b, y + 5, 24, false, room(bars, i), edge, pick); });
       subs.forEach((sub, i) => {
         const top = y + 37 + 24 * i, bars = wtbSubBars(sub, s, from, now);
         svgEl(g, 'text', {x: 58, y: top + 13}, wtbFit('↳ ' + (sub.task || sub.type || t().wtb_sub), X0 - 70, 12));
         if(bars.length) svgEl(g, 'path', {d: `M${x(sub.start)} ${y + 29}V${top + 7}q0 2 6 2`, class: 'conn'});
         let edge = X0;
-        bars.forEach((b, j) => { edge = bar(g, b, top, 18, true, room(bars, j), edge); });
+        bars.forEach((b, j) => { edge = bar(g, b, top, 18, true, room(bars, j), edge, pick); });
       });
       if(folded){
         const fold = svgEl(g, 'text', {x: 58, y: y + 37 + 24 * subs.length + 13, class: 'pt', cursor: 'pointer'}, t().wtb_sub_ended(folded, open));
@@ -5892,6 +5907,7 @@ function wtbStrip(s, p){
   const log = gcEl('div', 'wtb-log');
   for(const bucket of wtbBuckets(s)){
     const row = gcEl('div', 'wtb-lr' + (bucket.current ? ' cur' : ''));
+    row.dataset.at = bucket.start;
     const when = gcEl('div', 'wtb-when', `${wtbHM(bucket.start)}–${bucket.end == null ? t().wtb_now : wtbHM(bucket.end)}`);
     when.appendChild(gcEl('span', '', wtbLen((bucket.end ?? now) - bucket.start)));
     row.appendChild(when);

@@ -1020,6 +1020,15 @@ lang = 'ko';
 assert.strictEqual(wtbStateWord(mk('h', 'unknown', 6 * 3600 + 900, '/repo')), '소식 없음 · 6시간');
 assert.strictEqual(wtbTrail([stg('plan', 5400, null)], true, NOW).textContent, 'plan1시간째');
 lang = 'en';
+// 도식의 단계 막대를 누르면 그 세션을 고르고 아래 기록의 그 단계 줄로 스크롤하며 잠깐 강조한다
+wtbView = 'diagram'; wtbSelected = 'claude:a'; let root = draw(), scrolled = null;
+document.querySelectorAll = () => root.find(e => /^wtb-lr( |$)/.test(e.className));
+El.prototype.scrollIntoView = function(){ scrolled = this; };
+const planBar = root.find(e => e.tag === 'g' && e['data-session'] === 'claude:a')[0].find(e => e.tag === 'rect' && e.class === 'bar done')[0];
+planBar.onclick({stopPropagation(){}});
+assert.strictEqual(scrolled.className, 'wtb-lr flash');
+assert(scrolled.textContent.includes('planPlan login'), scrolled.textContent);
+wtbView = 'list';
 """
 
 
