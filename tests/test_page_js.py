@@ -938,6 +938,14 @@ c.find(e => e.tag === 'button' && e.textContent === T.en.wtb_sub_ended(1, false)
 assert.strictEqual(draw().find(e => e.tag === 'tr' && e.className.startsWith('wtb-subrow')).length, 3);
 wtbSubOpen.clear(); live.subagent_list.pop(); wtbView = 'diagram';
 lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
+// 급한 순서: 승인 대기 → 작업 중 → 대기 → 소식 없음 → 종료. 워크트리 묶음은 가장 급한 세션을, 묶음 안도 같은 순서를 따른다.
+const mk = (session, state, ago, worktree) => ({...bare, provider: 'codex', session, state, at: NOW - ago, worktree});
+board.sessions.push(mk('w', 'approval_requested', 2000, '/repo'), mk('u', 'unknown', 1000, '/repo/u'), mk('e', 'session_ended', 10, '/repo/e'));
+const order = () => draw().find(e => (e.tag === 'tr' && e.dataset.session) || (e.tag === 'g' && e['data-session'])).map(e => e.dataset.session || e['data-session']);
+assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e']);
+wtbView = 'diagram'; wtbEndedOpen = true;
+assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e']);
+wtbView = 'list'; wtbEndedOpen = false;
 """
 
 

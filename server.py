@@ -5542,11 +5542,14 @@ function wtbPath(path){
   const parts = path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, '~').split('/');
   return parts.length > 4 ? parts[0] + '/…/' + parts.slice(-2).join('/') : parts.join('/');
 }
-// 세션을 워크트리별로 묶는다. 진행 중인 세션이 먼저, 그다음 최근 순이고 워크트리 순서도 그 첫 세션을 따른다.
+// 급한 순서: 승인 대기 → 작업 중 → 대기 → 소식 없음 → 종료. 값은 서버(hud_activity/model.py _observe)가 주는 state 전부다.
+const WTB_RANK = {approval_requested: 0, working: 1, tool_started: 1, tool_requested: 1, model_started: 1, session_started: 1,
+  turn_ended: 2, model_finished: 2, unknown: 3, session_ended: 4};
+const wtbRank = s => WTB_RANK[s.state] ?? 3;
+// 세션을 워크트리별로 묶는다. 급한 상태가 먼저, 같은 순위는 최근 순이고 워크트리 순서도 그 첫(가장 급한) 세션을 따른다.
 function wtbLanes(p, sessions){
   const lanes = new Map();
-  const ended = s => wtbEnded(s) ? 1 : 0;
-  for(const s of [...sessions].sort((a, b) => ended(a) - ended(b) || b.at - a.at)){
+  for(const s of [...sessions].sort((a, b) => wtbRank(a) - wtbRank(b) || b.at - a.at)){
     const path = s.worktree || p.project_dir;
     if(!lanes.has(path)){
       const row = (p.worktrees || []).find(w => w.path === path);
