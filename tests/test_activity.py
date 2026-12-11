@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from hud_activity.adapters import git_place, normalize, project_key
+from hud_activity.adapters import HOOKS, git_place, normalize, project_key
 from hud_activity.cli import hook_plan, ingest, read_board, read_panel, run as activity_run, stage as stage_cli
 from hud_activity.model import Event, Place, STALE_SECONDS, Stage, project_events
 from hud_activity.store import Store
@@ -79,6 +79,60 @@ class Activity(unittest.TestCase):
         self.assertEqual((stale["state"], stale["state_since"]), ("unknown", ask.at))
         declared, = project_events([], self.now + 8, [self.stage("plan", 7)])
         self.assertEqual(declared["state_since"], self.now + 7)
+
+    def test_state_matrix(self):
+        """상태 판정 대조표: 공급자 × 상황마다 마지막에 보일 state. None 은 그 공급자에게 없는 상황이다."""
+        roles = {
+            "claude": dict(prompt="UserPromptSubmit", pre="PreToolUse", post="PostToolUse", ask="PermissionRequest",
+                           stop="Stop", end="SessionEnd", sub="SubagentStart"),
+            "codex": dict(prompt="UserPromptSubmit", pre="PreToolUse", post="PostToolUse", ask="PermissionRequest",
+                          stop="Stop", end="SessionEnd"),
+            "agy": dict(prompt="PreInvocation", pre="PreToolUse", post="PostToolUse", stop="Stop"),
+            "pi": dict(prompt="agent_start", pre="tool_execution_start", post="tool_execution_end",
+                       stop="agent_settled", end="session_shutdown"),
+        }
+        work, late = [("prompt", "A", ""), ("pre", "A", "t1")], [("prompt", "B", "")]
+        table = {  # 상황: (훅 순서 (역할, 턴, 도구·하위 id), {공급자: 기대 state})
+            "작업 중": (work, dict(claude="tool_started", codex="tool_started", agy="tool_requested", pi="tool_started")),
+            # agy·pi: 어댑터에 승인 요청 훅이 없다(agy 는 PreToolUse 결정 훅, pi 확장 이벤트에도 없다).
+            "승인 대기": ([*work, ("ask", "A", "t1")],
+                       dict(claude="approval_requested", codex="approval_requested", agy=None, pi=None)),
+            "턴 끝": ([*work, ("post", "A", "t1"), ("stop", "A", "")],
+                     dict(claude="turn_ended", codex="turn_ended", agy="turn_ended", pi="turn_ended")),
+            # agy: 세션 종료 훅이 없다.
+            "세션 끝": ([("prompt", "A", ""), ("stop", "A", ""), ("end", "", "")],
+                      dict(claude="session_ended", codex="session_ended", agy=None, pi="session_ended")),
+            "15분 무응답": (work, dict(claude="unknown", codex="unknown", agy="unknown", pi="unknown")),
+            # codex·agy·pi: 하위 에이전트 훅이 없다. claude 는 하위 에이전트의 도구가 끝나도 띄운 Agent 도구(t1)가 남는다.
+            "하위 에이전트 중": ([*work, ("sub", "", "a1"), ("pre", "", "t2"), ("post", "", "t2")],
+                          dict(claude="tool_started", codex=None, agy=None, pi=None)),
+            # 앞 턴의 도구 끝이 다음 턴 시작 뒤에 도착한다.
+            "늦게 온 훅(도구 끝)": ([*work, *late, ("post", "A", "t1")],
+                              dict(claude="working", codex="working", agy="model_started", pi="working")),
+            # 앞 턴의 턴 끝이 다음 턴 시작 뒤에 도착한다. 턴 id 를 보내는 것은 codex 뿐이다.
+            # 버그 후보(지금 동작을 적어 둠): claude·pi 는 working, agy 는 model_started 가 맞지만 턴을 구별할 id 가 없어
+            # 늦은 턴 끝이 새 턴을 덮는다.
+            "늦게 온 훅(턴 끝)": ([*work, *late, ("stop", "A", "")],
+                             dict(claude="turn_ended", codex="working", agy="turn_ended", pi="turn_ended")),
+            # agy: 세션 종료 훅이 없어 끝난 뒤 같은 id 로 다시 여는 일이 없다.
+            "같은 id 재개": ([("prompt", "A", ""), ("stop", "A", ""), ("end", "", ""), ("prompt", "B", "")],
+                         dict(claude="working", codex="working", agy=None, pi="working")),
+        }
+        for situation, (steps, expected) in table.items():
+            for provider, want in expected.items():
+                with self.subTest(situation=situation, provider=provider):
+                    names = [roles[provider].get(role) for role, _, _ in steps]
+                    self.assertEqual(want is None, None in names)  # 해당 없음은 훅이 없을 때만
+                    if want is None:
+                        continue
+                    events = []
+                    for offset, ((role, turn, child), name) in enumerate(zip(steps, names), 1):
+                        if provider == "agy" and role in ("prompt", "stop"):
+                            child = {"prompt": "invocation", "stop": "execution"}[role] + turn
+                        events.append(Event(provider, self.roots[0], "s", HOOKS[provider][name], self.now + offset,
+                                            turn if provider == "codex" else "", child))
+                    now = self.now + len(steps) + (STALE_SECONDS + 1 if situation == "15분 무응답" else 1)
+                    self.assertEqual(project_events(events, now)[0]["state"], want)
 
     def test_provider_fixtures(self):
         skill = self.project / ".claude" / "skills" / "outline"
