@@ -942,24 +942,29 @@ lang = 'ko'; draw(); wtbView = 'list'; draw(); lang = 'en';
 const mk = (session, state, ago, worktree) => ({...bare, provider: 'codex', session, state, at: NOW - ago, worktree});
 board.sessions.push(mk('w', 'approval_requested', 2000, '/repo'), mk('u', 'unknown', 1000, '/repo/u'), mk('e', 'session_ended', 10, '/repo/e'));
 const order = () => draw().find(e => (e.tag === 'tr' && e.dataset.session) || (e.tag === 'g' && e['data-session'])).map(e => e.dataset.session || e['data-session']);
+// 목록도 종료된 세션(소식 없음 포함)을 도식과 같은 줄·글자로 접는다. 다 끝난 워크트리 묶음은 접힌 동안 숨는다.
+assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a']);
+const listFold = draw().find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · unseen 1 · folded ▸');
+assert.strictEqual(listFold.length, 1);
+listFold[0].onclick();   // 같은 wtbEndedOpen이라 목록에서 펴면 도식도 펴져 있다
 assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e']);
-wtbView = 'diagram'; wtbEndedOpen = true;
+wtbView = 'diagram';
 assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e']);
-wtbView = 'list'; wtbEndedOpen = false;
+wtbView = 'list';
 // 소식 없음(unknown)은 종료와 따로: 점선 점, 「No news · N min」과 툴팁, 접기 줄에서 따로 세기, 도식의 점선 꼬리
 c = draw();
 const uRow = c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:u')[0], uAg = uRow.find(e => e.className === 'wtb-ag')[0];
 assert.strictEqual(uAg.find(e => e.tag === 'i')[0].className, 'wtb-sd u');
 assert(uAg.textContent.includes('No news · 17 min') && uAg.title === T.en.wtb_unknown_tip, uAg.textContent);
 assert(!c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:e')[0].textContent.includes('No news'));
-wtbView = 'diagram'; c = draw();
+wtbView = 'diagram'; wtbEndedOpen = false; c = draw();
 assert(c.find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · unseen 1 · folded ▸').length === 1);
 assert(T.en.wtb_ended(2, 0, 0, true) === 'Ended sessions 2 · shown ▾');
 wtbEndedOpen = true; c = draw();
 const tail = g => g.find(e => e.tag === 'rect' && e.class === 'bar unk');
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:u')[0]).length, 1);
 assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:e')[0]).length, 0);
-lang = 'ko'; draw(); lang = 'en'; wtbView = 'list'; wtbEndedOpen = false;
+lang = 'ko'; draw(); lang = 'en'; wtbView = 'list';
 // 안 봄: 저장소의 기준(2분 전) 뒤에 끝난 b(대기)·e(종료)만 표식. 고르면 본 시각을 적어 표식이 사라지고 24시간 지난 기록은 지운다.
 const dotOf = (c, k) => c.find(e => e.tag === 'tr' && e.dataset.session === k)[0].find(e => e.tag === 'i')[0].className;
 const unseenTag = c => c.find(e => e.className === 'wtb-unseen').map(e => e.textContent);
@@ -997,7 +1002,9 @@ delete __store['agent-hud-seen']; wtbSeen = wtbLoadSeen();
 assert.deepStrictEqual(unseenTag(draw()), []);
 // 15분이 안 된 unknown(단계 선언만 남은 세션)은 소식 없음이 아니다: 작업 중 순위, 접지 않음, 점선 점·꼬리·「No news」 없음
 board.sessions.push({...mk('y', 'unknown', 60, '/repo/y'), stages: [stg('plan', 300, null)]});
+wtbEndedOpen = true;
 assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:y', 'codex:u', 'codex:e']);
+wtbEndedOpen = false;
 c = draw();
 const yAg = c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:y')[0].find(e => e.className === 'wtb-ag')[0];
 assert(yAg.textContent.includes(T.en.activity_states.unknown) && !yAg.textContent.includes('No news') && !yAg.title, yAg.textContent);

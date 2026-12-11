@@ -3653,7 +3653,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-subrow .wtb-ag{padding-left:28px;font-size:11px}
 .wtb-subrow .wtb-tr{font-size:11px;padding:1px 8px}
 .wtb-subrow .wtb-fold{padding-left:14px}
-.wtb-page>.wtb-fold{margin-top:10px}
+.wtb-page>.wtb-fold{display:block;margin-top:10px}
 .wtb-idle{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px}
 .wtb-idle>div{display:flex;gap:10px;align-items:baseline}
 .wtb-dia{overflow-x:auto}
@@ -5684,6 +5684,16 @@ function wtbUnseenTag(parent, sessions){
   tag.appendChild(document.createTextNode(t().wtb_unseen + ' '));
   tag.appendChild(gcEl('b', '', String(unseen)));
 }
+// 종료된 세션 접기 줄. 목록과 도식이 같은 wtbEndedOpen을 써서 함께 접히고 펴진다. 접혀 있으면 그 안의 안 본 세션 수를 붙여 단서를 남긴다.
+// 세션이 모두 종료인 워크트리 묶음은 접혀 있는 동안 통째로 숨기고 이 줄의 개수로만 센다(도식과 같다).
+function wtbEndedFold(ended, redraw){
+  const quiet = ended.filter(wtbQuiet).length, unseen = wtbEndedOpen ? 0 : ended.filter(wtbUnseen).length;
+  const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, unseen, wtbEndedOpen));
+  fold.type = 'button'; fold.ariaExpanded = String(wtbEndedOpen);
+  fold.onclick = () => { wtbEndedOpen = !wtbEndedOpen; redraw(); };
+  return fold;
+}
+const wtbOpenOnly = sessions => wtbEndedOpen ? sessions : sessions.filter(s => !wtbEnded(s));
 function wtbList(c, p, sessions, now, redraw){
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_title));
@@ -5698,9 +5708,10 @@ function wtbList(c, p, sessions, now, redraw){
   wtbUnseenTag(chips, sessions);
   head.appendChild(chips);
   c.appendChild(head);
-  const lanes = wtbLanes(p, sessions.filter(wtbMatch[wtbFilter]));
-  if(!lanes.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty));
-  else {
+  const shown = sessions.filter(wtbMatch[wtbFilter]), ended = shown.filter(wtbEnded);
+  const lanes = wtbLanes(p, wtbOpenOnly(shown));
+  if(!lanes.length && !ended.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty));
+  else if(lanes.length){
     const wrap = gcEl('div', 'skt-wrap'), table = gcEl('table', 'wtb'), thead = gcEl('thead', ''), tbody = gcEl('tbody', '');
     const hr = gcEl('tr', '');
     for(const k of ['wtb_col_wt', 'wtb_col_session', 'wtb_col_stage']){ const th = gcEl('th', '', t()[k]); th.scope = 'col'; hr.appendChild(th); }
@@ -5759,6 +5770,7 @@ function wtbList(c, p, sessions, now, redraw){
     });
     c.appendChild(wrap);
   }
+  if(ended.length) c.appendChild(wtbEndedFold(ended, redraw));
   // 세션이 없는 워크트리는 개수만 보이고 누르면 펼친다.
   const busy = new Set(sessions.map(s => s.worktree || p.project_dir));
   const idle = (p.worktrees || []).filter(w => !busy.has(w.path));
@@ -5796,19 +5808,12 @@ function wtbDiagram(c, p, sessions, now, redraw){
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_diagram_title));
   wtbUnseenTag(head, sessions);
-  const ended = sessions.filter(wtbEnded), quiet = ended.filter(wtbQuiet).length;
-  if(ended.length){
-    // 접혀 있으면 그 안의 안 본 세션 수를 붙여 단서를 남긴다.
-    const unseen = wtbEndedOpen ? 0 : ended.filter(wtbUnseen).length;
-    const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, unseen, wtbEndedOpen));
-    fold.type = 'button'; fold.ariaExpanded = String(wtbEndedOpen);
-    fold.onclick = () => { wtbEndedOpen = !wtbEndedOpen; redraw(); };
-    head.appendChild(fold);
-  }
+  const ended = sessions.filter(wtbEnded);
+  if(ended.length) head.appendChild(wtbEndedFold(ended, redraw));
   head.appendChild(segControl(WTB_RANGES.map(key => ({key, label: t().wtb_ranges[key], cls: 'm'})), wtbRange, key => { wtbRange = key; redraw(); }));
   c.appendChild(head);
-  const lanes = wtbLanes(p, wtbEndedOpen ? sessions : sessions.filter(s => !wtbEnded(s)));
-  if(!lanes.length){ c.appendChild(gcEl('div', 'empty', t().wtb_empty)); return; }
+  const lanes = wtbLanes(p, wtbOpenOnly(sessions));
+  if(!lanes.length){ if(!ended.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty)); return; }
   // 그리는 폭을 본문 폭에 맞춰 글자가 줄지 않게 한다(좁으면 900에서 가로로 넘긴다).
   const W = Math.max(900, document.getElementById?.('app')?.clientWidth || 1232), X0 = 330, X1 = W - 22, from = now - wtbRange;
   const x = ts => X0 + (Math.min(Math.max(ts, from), now) - from) / wtbRange * (X1 - X0);
