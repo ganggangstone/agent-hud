@@ -969,20 +969,26 @@ lang = 'ko'; draw(); lang = 'en'; wtbView = 'list';
 const dotOf = (c, k) => c.find(e => e.tag === 'tr' && e.dataset.session === k)[0].find(e => e.tag === 'i')[0].className;
 const unseenTag = c => c.find(e => e.className === 'wtb-unseen').map(e => e.textContent);
 c = draw();
-assert.deepStrictEqual(['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e'].map(k => dotOf(c, k)), ['wtb-sd a', 'wtb-sd n new', 'wtb-sd w', 'wtb-sd u', 'wtb-sd i new']);
+assert.deepStrictEqual(['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e'].map(k => dotOf(c, k)), ['wtb-sd a', 'wtb-sd i new', 'wtb-sd w', 'wtb-sd u', 'wtb-sd e new']);
 assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
 // 도식도 같은 판정: 점에 표식, 머리 줄에 「Unseen N」, 종료가 접혀 있으면 접기 줄에 그 안의 안 본 수
 wtbView = 'diagram'; c = draw();
-const svgDot = (c, k) => c.find(e => e.tag === 'g' && e['data-session'] === k)[0].find(e => e.tag === 'circle')[0].class;
-assert.strictEqual(svgDot(c, 'codex:b'), 'dot n new');
+const svgDotEl = (c, k) => c.find(e => e.tag === 'g' && e['data-session'] === k)[0].find(e => /^dot /.test(e.class))[0];
+const svgDot = (c, k) => svgDotEl(c, k).class;
+assert.strictEqual(svgDot(c, 'codex:b'), 'dot i new');
 assert.deepStrictEqual(unseenTag(c), ['Unseen 2']);
 wtbEndedOpen = true; c = draw();
-assert.strictEqual(svgDot(c, 'codex:e'), 'dot i new');
+assert.strictEqual(svgDot(c, 'codex:e'), 'dot e new');
+// 상태점 모양: 도식도 목록과 같은 값으로 승인 대기는 삼각형, 종료는 사각형, 나머지는 원으로 그리고, 범례 한 줄을 둔다
+assert.deepStrictEqual(['codex:w', 'claude:a', 'codex:b', 'codex:u', 'codex:e'].map(k => [svgDotEl(c, k).tag, svgDot(c, k)]),
+  [['path', 'dot a'], ['circle', 'dot w'], ['circle', 'dot i new'], ['circle', 'dot u'], ['rect', 'dot e new']]);
+assert.deepStrictEqual(c.find(e => e.className === 'wtb-legend')[0].children.map(e => [e.children[0].className, e.textContent]),
+  [['wtb-sd a', 'Awaiting approval'], ['wtb-sd w', 'Working'], ['wtb-sd i', 'Idle'], ['wtb-sd u', 'No news'], ['wtb-sd e', 'Ended'], ['wtb-sd i new', 'Unseen']]);
 assert.strictEqual(c.find(e => e.tag === 'button' && e.className === 'wtb-fold')[0].textContent, 'Ended sessions 1 · no news 1 · shown ▾');
 wtbView = 'list'; wtbEndedOpen = false; c = draw();
 c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:b')[0].onclick();
 c = draw();
-assert.strictEqual(dotOf(c, 'codex:b'), 'wtb-sd n');
+assert.strictEqual(dotOf(c, 'codex:b'), 'wtb-sd i');
 assert.deepStrictEqual(unseenTag(c), ['Unseen 1']);
 const kept = JSON.parse(__store['agent-hud-seen']).s;
 assert.deepStrictEqual(Object.keys(kept), ['codex:b']);   // x:old(25시간 전)는 지워졌다

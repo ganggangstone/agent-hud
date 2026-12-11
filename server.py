@@ -3639,7 +3639,8 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
 .wtb-ag b{font-weight:600}
 .wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
-.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait)}.wtb-sd.i{background:var(--dim);opacity:.6}.wtb-sd.n{border:1px solid var(--dim)}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;box-shadow:0 0 0 1.5px var(--panel),0 0 0 3px var(--accent)}
+.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait);border-radius:0;width:9px;height:8px;clip-path:polygon(50% 0,100% 100%,0 100%)}.wtb-sd.i{border:1.5px solid var(--dim)}.wtb-sd.e{border-radius:1px;background:var(--dim);opacity:.6}.wtb-sd.u{border:1px dashed var(--dim)}.wtb-sd.new{opacity:1;box-shadow:0 0 0 1.5px var(--panel),0 0 0 3px var(--accent)}
+.wtb-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim);margin:-4px 0 8px}.wtb-legend span{display:inline-flex;align-items:center;gap:5px}
 .wtb-unseen{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);padding:0 4px}
 .wtb-unseen b{font-variant-numeric:tabular-nums}
 .wtb-trail{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -3665,7 +3666,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .br,.wtb-dia .task{font-size:13px;font-weight:700}.wtb-dia .task.no{font-weight:500;fill:var(--dim)}
 .wtb-dia .pt{font-size:11px;fill:var(--dim)}
 .wtb-dia .tick{stroke:var(--line)}
-.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--dim);opacity:.6}.wtb-dia .dot.n{fill:var(--panel);stroke:var(--dim)}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}.wtb-dia .dot.new{stroke:var(--accent);stroke-width:2;stroke-dasharray:none;opacity:1}
+.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--panel);stroke:var(--dim);stroke-width:1.5}.wtb-dia .dot.e{fill:var(--dim);opacity:.6}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}.wtb-dia .dot.new{stroke:var(--accent);stroke-width:2;stroke-dasharray:none;opacity:1}
 .wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
 .wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
 .wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
@@ -3839,6 +3840,7 @@ const T = {
     wtb_unseen: 'Unseen', wtb_unseen_tip: 'Newly finished · not seen yet',
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     wtb_gaps: open => open ? 'Fold idle time' : 'Show idle time',
+    wtb_quiet: 'No news',
     instruction_sync_copy: 'Copy request for your agent',
 
     instruction_sync_copied: 'Copied',
@@ -4093,6 +4095,7 @@ const T = {
     wtb_unseen: '안 봄', wtb_unseen_tip: '새로 끝남 · 아직 안 봄',
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     wtb_gaps: open => open ? '쉬는 시간 접기' : '쉬는 시간 펴기',
+    wtb_quiet: '소식 없음',
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
     instruction_sync_copied: '복사됨',
@@ -5585,8 +5588,24 @@ function wtbSee(s){
   wtbSeen.s[key] = Math.max(wtbSeen.s[key] ?? 0, s.at);
   wtbWriteSeen(wtbPruneSeen(wtbSeen));
 }
-const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : wtbQuiet(s) ? 'u'
-  : !(s.stages || []).length && !wtbEnded(s) ? 'n' : 'i';
+// 상태점은 색과 함께 모양으로도 가른다: 승인 대기 ▲(a) · 작업 중 ●(w) · 대기 ○(i) · 소식 없음 점선 ○(u) · 종료 ■(e). 안 봄은 고리(new)를 더한다.
+// 목록(wtb-sd)·도식(wtbSvgDot)·범례(wtbLegend)가 이 값 하나를 쓴다.
+const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : wtbQuiet(s) ? 'u' : wtbEnded(s) ? 'e' : 'i';
+function wtbSvgDot(parent, cx, cy, code){
+  const cls = 'dot ' + code;
+  return code[0] === 'a' ? svgEl(parent, 'path', {d: `M${cx} ${cy - 5}l5 9h-10z`, class: cls})
+    : code[0] === 'e' ? svgEl(parent, 'rect', {x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 1, class: cls})
+    : svgEl(parent, 'circle', {cx, cy, r: 4.5, class: cls});
+}
+function wtbLegend(){
+  const el = gcEl('div', 'wtb-legend');
+  for(const [code, label] of [['a', t().wtb_st_approval], ['w', t().ov_st_work], ['i', t().ov_st_idle], ['u', t().wtb_quiet], ['e', t().wtb_st_ended], ['i new', t().wtb_unseen]]){
+    const item = el.appendChild(gcEl('span', ''));
+    item.appendChild(gcEl('i', 'wtb-sd ' + code));
+    item.appendChild(document.createTextNode(label));
+  }
+  return el;
+}
 const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
 function wtbStateWord(s){
   if(s.state === 'approval_requested') return t().wtb_st_approval;
@@ -5770,7 +5789,7 @@ function wtbList(c, p, sessions, now, redraw){
         const name = gcEl('td', '');
         name.appendChild(gcEl('div', 'wtb-task', '↳ ' + (sub.task || sub.type || t().wtb_sub)));
         const line = gcEl('div', 'wtb-ag');
-        line.appendChild(gcEl('i', 'wtb-sd ' + (live ? 'w' : 'i')));
+        line.appendChild(gcEl('i', 'wtb-sd ' + (live ? 'w' : 'e')));
         if(sub.task && sub.type) line.appendChild(gcEl('b', '', sub.type));
         line.appendChild(gcEl('span', '', live ? t().ov_st_work : t().wtb_done));
         name.appendChild(line); row.appendChild(name);
@@ -5874,6 +5893,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
   head.appendChild(segControl(WTB_RANGES.map(key => ({key, label: t().wtb_ranges[key], cls: 'm'})), wtbRange, key => { wtbRange = key; redraw(); }));
   c.appendChild(head);
   if(!lanes.length){ if(!ended.length) c.appendChild(gcEl('div', 'empty', t().wtb_empty)); return; }
+  c.appendChild(wtbLegend());
   const wrap = gcEl('div', 'wtb-dia');
   const svg = svgEl(wrap, 'svg', {role: 'img', 'aria-label': t().wtb_axis});
   const pattern = svgEl(svgEl(svg, 'defs', {}), 'pattern', {id: 'wtb-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'});
@@ -5913,7 +5933,7 @@ function wtbDiagram(c, p, sessions, now, redraw){
       const pick = at => wtbPick(s, redraw, at);
       g.onclick = () => pick();
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
-      const unseen = wtbUnseen(s), dot = svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s) + (unseen ? ' new' : '')});
+      const unseen = wtbUnseen(s), dot = wtbSvgDot(g, 30, y + 13, wtbDot(s) + (unseen ? ' new' : ''));
       if(wtbQuiet(s) || unseen) svgEl(dot, 'title', {}, t()[unseen ? 'wtb_unseen_tip' : 'wtb_unknown_tip']);
       const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
