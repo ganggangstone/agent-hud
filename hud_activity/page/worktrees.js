@@ -437,7 +437,9 @@ function wtbDiagram(c, p, sessions, now, redraw){
       const room = (bars, i) => i + 1 < bars.length ? x(bars[i + 1].start) : X1;
       // 접힌 끝난 하위 에이전트는 부모 줄 위 반투명 상자로 단계 막대보다 먼저(뒤에) 그린다. 누르면 펼친다.
       for(const box of wtbSubBoxes(s, from, now)){
-        const left = x(box.start), r = svgEl(g, 'rect', {x: left, y: y + 2, width: Math.max(4, x(box.end) - left), height: 30, class: 'subbox'});
+        // 최소 폭 4px 가 오른쪽 경계(X1)를 넘으면 시작점을 왼쪽으로 옮겨 상자를 [X0, X1] 안에 둔다.
+        const width = Math.max(4, x(box.end) - x(box.start)), left = Math.min(x(box.start), X1 - width);
+        const r = svgEl(g, 'rect', {x: left, y: y + 2, width, height: 30, class: 'subbox'});
         svgEl(r, 'title', {}, `↳ ${box.sub.task || box.sub.type || t().wtb_sub} · ${wtbHM(box.start)}–${wtbHM(box.end)} · ${wtbLen(box.end - box.start)}`);
         r.onclick = e => { e.stopPropagation(); wtbSubToggle(s); redraw(); };
       }

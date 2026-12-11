@@ -942,6 +942,10 @@ assert(row.find(e => e.tag === 'text').some(e => e.textContent.startsWith('↳ F
 wtbSubOpen.clear();
 Object.assign(live.subagent_list[0], {end: NOW - 899});
 assert.strictEqual(aRow().find(e => e.class === 'subbox')[0].width, 4);
+// 지금 바로 앞에서 시작하고 끝난 실행도 최소 폭 상자가 오른쪽 경계(X1 = 330 + 880)를 넘지 않는다
+Object.assign(live.subagent_list[0], {start: NOW - 2, end: NOW - 1});
+box = aRow().find(e => e.class === 'subbox')[0];
+assert(box.width === 4 && box.x + box.width <= 1210, JSON.stringify([box.x, box.width]));
 // 지금에서 끝나는 짧은 막대는 오른쪽에 자리가 없어 왼쪽에 쓴다
 Object.assign(live.subagent_list[0], {start: NOW - 30, end: null, stages: [stg('scan', 30)]});
 assert.strictEqual(draw().find(e => e.tag === 'text' && e.class === 'lbl cur sm out left' && e.textContent === 'scan').length, 1);
