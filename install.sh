@@ -11,6 +11,7 @@ mkdir -p "$TOOL_DIR"
 cp "$SRC_DIR/server.py" "$TOOL_DIR/server.py"
 mkdir -p "$TOOL_DIR/hud_activity"
 cp "$SRC_DIR/hud_activity/"*.py "$SRC_DIR/hud_activity/pi.ts" "$TOOL_DIR/hud_activity/"
+cp -R "$SRC_DIR/hud_activity/page" "$TOOL_DIR/hud_activity/"
 
 # Token counting is optional: if this fails, the dashboard still works and shows "not measured".
 # It installs tiktoken into a private venv inside $TOOL_DIR (nothing global) and downloads the public

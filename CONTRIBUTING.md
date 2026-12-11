@@ -15,14 +15,16 @@ It serves on `127.0.0.1:41717` and reads local files only. If the installed
 dashboard is already running, a checkout started with `python3 server.py` just hands
 over to it and exits; run it as `AGENT_HUD_PORT=41718 python3 server.py` to try your
 changes side by side. `install.sh` copies
-`server.py` into `~/.claude/tools/agent-hud/` and registers a launchd service;
+`server.py` and `hud_activity/` into `~/.claude/tools/agent-hud/` and registers a launchd service;
 that copy is a build artifact. **Edit the checkout, never the installed copy** —
 a copy you can edit while it runs will quietly get ahead of the source.
 
-After changing `server.py`:
+After changing `server.py` or anything under `hud_activity/`:
 
 ```bash
 cp server.py ~/.claude/tools/agent-hud/server.py
+cp hud_activity/*.py hud_activity/pi.ts ~/.claude/tools/agent-hud/hud_activity/
+cp -R hud_activity/page ~/.claude/tools/agent-hud/hud_activity/
 launchctl kickstart -k gui/$(id -u)/com.agent-hud
 ```
 
@@ -56,7 +58,7 @@ The dashboard's update notice reads `releases/latest`, so a tag without a releas
 nothing for users.
 
 - **`tests/test_page_js.py`** runs `node --check` over every `<script>` block in the
-  page. The UI is one Python string, so a stray quote makes the server answer
+  page. The page files are joined into one HTML string, so a stray quote makes the server answer
   200, render the header, and draw nothing else. Nothing else catches that.
 - **`tests/test_instructions.py`** — instruction-file discovery: depth, pruning, the
   scan budget.
@@ -109,11 +111,11 @@ that has never failed is a check nobody has verified.
 
 ### Strings
 
-The UI ships two dictionaries, `en` and `ko`. After editing either, run:
+The UI ships two dictionaries, `en` and `ko`, in `hud_activity/page/i18n.js`. After editing either, run:
 
 ```bash
 python3 - <<'PY'
-import re; s=open('server.py',encoding='utf-8').read()
+import glob, re; s="".join(open(f,encoding='utf-8').read() for f in sorted(glob.glob('hud_activity/page/*.js')))
 used=set(re.findall(r"t\(\)\.([a-z_0-9]+)",s))
 def keys(n):
     b=s[s.index(f"  {n}: {{"):]; b=b[:b.index("\n  },")]
@@ -168,7 +170,18 @@ commit is allowed.
 ## Adding a panel
 
 Write `collect_x(ctx) -> dict` and add it to `PANELS`. The dict is handed to
-the browser as JSON and rendered by the branch that matches its shape.
+the browser as JSON and rendered by the branch in `drawPanel` (end of
+`hud_activity/page/groups.js`) that matches its shape.
+
+The page lives in `hud_activity/page/`. `page.html` is the skeleton; at startup
+`server.py` replaces each `<!-- include: name -->` line with that file, in the
+order listed, and serves the result as one document. Styles are in `style.css`,
+strings in `i18n.js`, shared code in `core.js` (before the tabs) and `main.js`
+(state fetch, `paintBody`, `tick`; after them), and each tab has its own file:
+`activity.js`, `worktrees.js`, `skills.js`, `groups.js`, `instructions.js`.
+`worktree-skills.js` and `setup.js` hold panels the skills, groups and activity
+tabs share. All files share one script scope, so a top-level `let`/`const` must
+come before code that runs at load time and uses it.
 
 ## Conventions the screen follows
 
