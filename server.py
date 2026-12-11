@@ -3639,7 +3639,7 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-ag{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:2px;flex-wrap:wrap}
 .wtb-ag b{font-weight:600}
 .wtb-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
-.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait)}.wtb-sd.i{background:var(--dim);opacity:.6}.wtb-sd.n{border:1px solid var(--dim)}
+.wtb-sd.w{background:var(--on)}.wtb-sd.a{background:var(--wait)}.wtb-sd.i{background:var(--dim);opacity:.6}.wtb-sd.n{border:1px solid var(--dim)}.wtb-sd.u{border:1px dashed var(--dim)}
 .wtb-trail{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .wtb-tr{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);color:var(--dim);background:var(--panel)}
 .wtb-tr.done{border-color:var(--on);color:var(--on);background:var(--on-tint)}
@@ -3663,11 +3663,12 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .wtb-dia .br,.wtb-dia .task{font-size:13px;font-weight:700}.wtb-dia .task.no{font-weight:500;fill:var(--dim)}
 .wtb-dia .pt{font-size:11px;fill:var(--dim)}
 .wtb-dia .tick{stroke:var(--line)}
-.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--dim);opacity:.6}.wtb-dia .dot.n{fill:var(--panel);stroke:var(--dim)}
+.wtb-dia .dot.w{fill:var(--on)}.wtb-dia .dot.a{fill:var(--wait)}.wtb-dia .dot.i{fill:var(--dim);opacity:.6}.wtb-dia .dot.n{fill:var(--panel);stroke:var(--dim)}.wtb-dia .dot.u{fill:var(--panel);stroke:var(--dim);stroke-dasharray:2 2}
 .wtb-dia .bar.done{fill:var(--on-tint);stroke:var(--on)}.wtb-dia .lbl.done,.wtb-dia .clip.done{fill:var(--on)}
 .wtb-dia .bar.cur{fill:var(--accent);stroke:var(--accent)}.wtb-dia .lbl.cur,.wtb-dia .clip.cur{fill:var(--panel)}
 .wtb-dia .bar.wait{fill:url(#wtb-hatch);stroke:var(--wait)}.wtb-dia .lbl.wait,.wtb-dia .clip.wait{fill:var(--wait)}
 .wtb-dia .bar.none{fill:transparent;stroke:var(--dim);stroke-opacity:.6;stroke-dasharray:4 3}.wtb-dia .lbl.none,.wtb-dia .clip.none{fill:var(--dim)}
+.wtb-dia .bar.unk{fill:transparent;stroke:var(--dim);stroke-opacity:.5;stroke-dasharray:1 3}.wtb-dia .lbl.unk,.wtb-dia .clip.unk{fill:var(--dim)}
 .wtb-dia .h1{fill:var(--wait-tint)}.wtb-dia .h2{fill:var(--wait);opacity:.4}
 .wtb-dia .lbl{font-weight:600;text-anchor:middle;pointer-events:none}.wtb-dia .lbl.sm{font-size:11px}
 .wtb-dia .lbl.out{fill:var(--text);text-anchor:start}.wtb-dia .lbl.out.left{text-anchor:end}
@@ -3826,7 +3827,9 @@ const T = {
     wtb_invoked: s => `${s} invoked`,
     wtb_read: s => `${s} read`,
     wtb_idle: (n, open) => `${n} worktree${n === 1 ? '' : 's'} without sessions ${open ? '▾' : 'folded ▸'}`,
-    wtb_ended: (n, open) => `Ended sessions ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
+    wtb_ended: (n, m, open) => `Ended sessions ${n}${m ? ` · no news ${m}` : ''} · ${open ? 'shown ▾' : 'folded ▸'}`,
+    wtb_st_unknown: m => `No news · ${m} min`,
+    wtb_unknown_tip: 'No news for over 15 min — ended, or a long task is running',
     wtb_sub_ended: (n, open) => `Ended subagents ${n} · ${open ? 'shown ▾' : 'folded ▸'}`,
     instruction_sync_copy: 'Copy request for your agent',
 
@@ -4076,7 +4079,9 @@ const T = {
     wtb_invoked: s => `${s} 호출`,
     wtb_read: s => `${s} 읽음`,
     wtb_idle: (n, open) => `세션이 없는 워크트리 ${n}개${open ? ' ▾' : '는 접혀 있음 ▸'}`,
-    wtb_ended: (n, open) => `종료된 세션 ${n} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
+    wtb_ended: (n, m, open) => `종료된 세션 ${n}${m ? ` · 소식 없음 ${m}` : ''} · ${open ? '펼침 ▾' : '접힘 ▸'}`,
+    wtb_st_unknown: m => `소식 없음 · ${m}분`,
+    wtb_unknown_tip: '15분 넘게 소식 없음 — 끝났거나 오래 걸리는 작업 중',
     wtb_sub_ended: (n, open) => `끝난 하위 에이전트 ${n}개 · ${open ? '펼침 ▾' : '접힘 ▸'}`,
     instruction_sync_copy: '에이전트에게 보낼 요청 복사',
 
@@ -5518,7 +5523,7 @@ const WTB_CHIPS = ['all', 'working', 'approval', 'none'];
 const WTB_LAST = 4;   // 단계가 이보다 많으면 앞쪽을 +N으로 접는다
 const SVGNS = 'http://www.w3.org/2000/svg';
 const wtbKey = s => s.provider + ':' + s.session;
-// 세션 종료 또는 15분 넘게 소식이 없는 세션(상태 미확인)은 끝난 것으로 본다.
+// 세션 종료와 15분 넘게 소식이 없는 세션(unknown)은 「종료된 세션」으로 함께 접되, 점 모양·상태 글자·도식 꼬리로 구별한다.
 const wtbEnded = s => s.state === 'session_ended' || s.state === 'unknown';
 const wtbSubOpen = new Set();   // 끝난 하위 에이전트를 펼친 세션(wtbKey)
 // 하위 에이전트는 도는 것(도식에서는 보이는 범위 from에 걸친 것도)만 줄로 보이고 나머지는 세션마다 한 줄로 접는다.
@@ -5528,12 +5533,13 @@ function wtbSubRows(s, now, from = Infinity){
   return {subs: folded && open ? subs : subs.filter(show), folded, open};
 }
 const wtbSubToggle = s => { const k = wtbKey(s); if(!wtbSubOpen.delete(k)) wtbSubOpen.add(k); };
-const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w'
+const wtbDot = s => s.state === 'approval_requested' ? 'a' : ACTIVITY_WORKING.includes(s.state) ? 'w' : s.state === 'unknown' ? 'u'
   : !(s.stages || []).length && !wtbEnded(s) ? 'n' : 'i';
 const wtbMatch = {all: () => true, working: s => wtbDot(s) === 'w', approval: s => wtbDot(s) === 'a', none: s => !(s.stages || []).length};
 function wtbStateWord(s){
   if(s.state === 'approval_requested') return t().wtb_st_approval;
   if(ACTIVITY_WORKING.includes(s.state)) return [t().ov_st_work, s.tool_kind && t().activity_tool_kinds[s.tool_kind]].filter(Boolean).join(' · ');
+  if(s.state === 'unknown') return t().wtb_st_unknown(wtbMin(Date.now() / 1000 - s.at));
   return wtbEnded(s) ? t().wtb_st_ended : t().ov_st_idle;
 }
 const wtbHM = ts => new Date(ts * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
@@ -5571,8 +5577,10 @@ function wtbBars(stages, start, end, live, from, idle){
 // 세션 막대. 승인을 기다리는 동안은 마지막 관측부터 지금까지 빗금(wait)으로 잇는다.
 function wtbSessionBars(s, from, now){
   const waiting = s.state === 'approval_requested', live = !wtbEnded(s);
-  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, wtbStateWord(s));
+  const bars = wtbBars(s.stages || [], s.start ?? s.at, live && !waiting ? now : s.at, live, from, s.state === 'unknown' ? t().wtb_chip_none : wtbStateWord(s));
   if(live && waiting && now >= from) bars.push({kind: 'wait', label: t().wtb_st_approval, start: s.at, end: now, clipped: s.at < from});
+  // 소식 없음은 마지막 관측부터 지금까지 점선 꼬리를 그어 「끝남」(막대가 그냥 멈춤)과 구별한다.
+  if(s.state === 'unknown' && now >= from) bars.push({kind: 'unk', label: wtbStateWord(s), start: s.at, end: now, clipped: s.at < from});
   return bars;
 }
 function wtbSubBars(sub, s, from, now){
@@ -5660,6 +5668,7 @@ function wtbList(c, p, sessions, now, redraw){
       agent.appendChild(gcEl('i', 'wtb-sd ' + wtbDot(s)));
       agent.appendChild(gcEl('b', '', p.providers[s.provider] || s.provider));
       agent.appendChild(gcEl('span', '', wtbStateWord(s) + (s.branch && s.branch !== lane.branch ? ' · ' + s.branch : '')));
+      if(s.state === 'unknown') agent.title = t().wtb_unknown_tip;
       who.appendChild(agent); tr.appendChild(who);
       const stage = gcEl('td', '');
       stage.appendChild((s.stages || []).length ? wtbTrail(s.stages, !wtbEnded(s), now) : gcEl('span', 'wtb-nosig', t().wtb_chip_none));
@@ -5730,9 +5739,9 @@ function wtbFit(text, px, size){
 function wtbDiagram(c, p, sessions, now, redraw){
   const head = gcEl('div', 'wtb-head');
   head.appendChild(gcEl('h1', '', t().wtb_diagram_title));
-  const ended = sessions.filter(wtbEnded);
+  const ended = sessions.filter(wtbEnded), quiet = ended.filter(s => s.state === 'unknown').length;
   if(ended.length){
-    const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length, wtbEndedOpen));
+    const fold = gcEl('button', 'wtb-fold', t().wtb_ended(ended.length - quiet, quiet, wtbEndedOpen));
     fold.type = 'button'; fold.ariaExpanded = String(wtbEndedOpen);
     fold.onclick = () => { wtbEndedOpen = !wtbEndedOpen; redraw(); };
     head.appendChild(fold);
@@ -5781,7 +5790,8 @@ function wtbDiagram(c, p, sessions, now, redraw){
       const g = svgEl(svg, 'g', {class: 'row', 'data-session': wtbKey(s)});
       g.onclick = () => { wtbSelected = wtbKey(s); redraw(); };
       svgEl(g, 'rect', {x: 12, y, width: W - 24, height: h, class: wtbKey(s) === wtbSelected ? 'sel' : 'hit'});
-      svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s)});
+      const dot = svgEl(g, 'circle', {cx: 30, cy: y + 13, r: 4.5, class: 'dot ' + wtbDot(s)});
+      if(s.state === 'unknown') svgEl(dot, 'title', {}, t().wtb_unknown_tip);
       const task = svgEl(g, 'text', {x: 42, y: y + 17, class: 'task' + (s.task ? '' : ' no')}, wtbFit(s.task || t().wtb_no_task, X0 - 54, 13));
       svgEl(task, 'title', {}, s.task || t().wtb_no_task);
       svgEl(g, 'text', {x: 42, y: y + 31, class: 'pt'}, p.providers[s.provider] || s.provider);

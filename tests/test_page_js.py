@@ -946,6 +946,20 @@ assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'c
 wtbView = 'diagram'; wtbEndedOpen = true;
 assert.deepStrictEqual(order(), ['codex:w', 'codex:b', 'claude:a', 'codex:u', 'codex:e']);
 wtbView = 'list'; wtbEndedOpen = false;
+// 소식 없음(unknown)은 종료와 따로: 점선 점, 「No news · N min」과 툴팁, 접기 줄에서 따로 세기, 도식의 점선 꼬리
+c = draw();
+const uRow = c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:u')[0], uAg = uRow.find(e => e.className === 'wtb-ag')[0];
+assert.strictEqual(uAg.find(e => e.tag === 'i')[0].className, 'wtb-sd u');
+assert(uAg.textContent.includes('No news · 17 min') && uAg.title === T.en.wtb_unknown_tip, uAg.textContent);
+assert(!c.find(e => e.tag === 'tr' && e.dataset.session === 'codex:e')[0].textContent.includes('No news'));
+wtbView = 'diagram'; c = draw();
+assert(c.find(e => e.tag === 'button' && e.textContent === 'Ended sessions 1 · no news 1 · folded ▸').length === 1);
+assert(T.en.wtb_ended(2, 0, true) === 'Ended sessions 2 · shown ▾');
+wtbEndedOpen = true; c = draw();
+const tail = g => g.find(e => e.tag === 'rect' && e.class === 'bar unk');
+assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:u')[0]).length, 1);
+assert.strictEqual(tail(c.find(e => e.tag === 'g' && e['data-session'] === 'codex:e')[0]).length, 0);
+lang = 'ko'; draw(); lang = 'en'; wtbView = 'list'; wtbEndedOpen = false;
 """
 
 
