@@ -363,9 +363,14 @@ recorded. As in the shell, an unquoted word that starts with `#` begins a commen
 The **Worktrees** tab shows the declarations for each session. In the list, the stage column
 shows the latest stages as chips (earlier ones fold into `+N`), with the task as the chip's
 tooltip and how long the current stage has run. The diagram draws each stage as a bar on the
-session's timeline, and the time before the first declaration as "Before declaring". The
-log below the selected session has a row per stage with its time, stage, task, what was read,
-tool calls and subagents. Progress fills the current stage's chip in the list and in the log
+session's timeline. The time before the first declaration is a dashed bar with no label
+and "Before declaring" in its tooltip; a session that has declared nothing shows its state
+on that bar instead. Running subagents get their own rows under the session. Ended subagents
+fold into one "Ended subagents N" line, in the list and in the diagram; while folded, the
+diagram shows each one's run as a translucent box over the parent session's row, and clicking
+the box or the line unfolds them. The log below the selected session has a row per stage with
+its time, stage, task, what was read, tool calls and subagents. When something was read, run
+or started before the first declaration, that stretch is a "Before declaring" row there. Progress fills the current stage's chip in the list and in the log
 up to N% and adds `N%` to its tooltip; on the diagram's current bar it appears only in the
 tooltip. Past stages show no progress.
 
