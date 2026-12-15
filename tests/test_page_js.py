@@ -683,6 +683,7 @@ const locked = draw([{...cur, members: [{name: 'm', kind: 'skill', mode: 'always
   {name: 'p', kind: 'skill', mode: 'exclude', plugin_skill: true, manual_only: true}]}]).find(e => e.className === 'skt-seg');
 assert.deepStrictEqual(locked.map(s => s.children.map(b => b.ariaPressed)), [['false', 'true', 'false'], ['false', 'false', 'true']]);
 assert(locked[0].children[0].disabled);
+assert.strictEqual(locked[1].children[2].title, T.en.member_plugin_skill_off_tip); assert(!locked[0].children[2].title);
 locked[1].children[1].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'always', 'dev', 'p', 'skill']);
 assert.strictEqual(seg.children[1].ariaPressed, 'true');
 seg.children[0].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'always', 'dev', 'draft', 'skill']);

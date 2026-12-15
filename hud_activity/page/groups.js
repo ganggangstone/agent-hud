@@ -84,7 +84,7 @@ function groupMemberRow(p, g, m){
   right.appendChild(segControl([
     {key: 'always', label: t().on, disabled: !!m.manual_only, title: m.manual_only ? t().skill_manual_md_tip : ''},
     {key: 'manual', label: t().manual, cls: 'm', disabled: noManual, title: noManual ? t().member_whole_tip : ''},
-    {key: 'exclude', label: t().off, cls: 'x'}], current,
+    {key: 'exclude', label: t().off, cls: 'x', title: m.plugin_skill ? t().member_plugin_skill_off_tip : ''}], current,
     key => editGroup(whole && key === 'manual' ? 'always' : key, g.name, m.name, m.kind)));
   const rm = gcEl('button', 'gc-x', t().remove); rm.type = 'button';
   rm.title = t().remove_tip(m.name, g.name); rm.ariaLabel = rm.title;
