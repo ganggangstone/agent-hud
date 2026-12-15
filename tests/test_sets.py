@@ -1,7 +1,7 @@
 """세트가 옛 modes.json을 그대로 읽는지, 프로젝트에 적용할 때 이 세트 스킬만 남기는지,
    그리고 어느 세트에도 없는 링크(사용자가 직접 건 것)는 건드리지 않는지 본다.
    python3 tests/test_sets.py"""
-import importlib.util, json, os, shutil, tempfile
+import importlib.util, json, os, shutil, subprocess, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("hud", os.path.join(ROOT, "server.py"))
@@ -119,5 +119,194 @@ def main():
         shutil.rmtree(tmp)
 
 
+def check_plugin_skills():
+    """플러그인 속 스킬별 설정: 적용 뒤 settings.local.json, 프로젝트 링크, git info/exclude를 본다."""
+    fresh = importlib.util.spec_from_file_location("hud_plugins", os.path.join(ROOT, "server.py"))
+    hud = importlib.util.module_from_spec(fresh)
+    fresh.loader.exec_module(hud)
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud.HOME = os.path.join(tmp, "home")
+        hud.CLAUDE_DIR = os.path.join(hud.HOME, ".claude")
+        hud.MANAGED_SETTINGS = os.path.join(tmp, "managed.json")
+        hud.MODES_FILE = os.path.join(tmp, "modes.json")
+        hud.SETS_FILE = os.path.join(tmp, "sets.json")
+        hud.PROJECTS_FILE = os.path.join(tmp, "projects.json")
+        hud.LINK_DIRS_FILE = os.path.join(tmp, "link-dirs.json")
+        hud._codex_config = lambda: {}
+        cache = os.path.join(hud.CLAUDE_DIR, "plugins", "cache")
+
+        def install(version="1"):
+            plugins = {}
+            for plugin, skills in (("p@m", ("s", "t", "dmi")), ("q@m", ("s",))):
+                root = os.path.join(cache, plugin, version)
+                for name in skills:
+                    folder = make_skill(os.path.join(root, "skills"), name)
+                    open(os.path.join(folder, "SKILL.md"), "a").write(plugin + "\n")   # 플러그인마다 다른 내용
+                    if name == "dmi":
+                        open(os.path.join(folder, "SKILL.md"), "w").write(
+                            "---\nname: dmi\ndisable-model-invocation: true\n---\n")
+                plugins[plugin] = [{"installPath": root}]
+            os.makedirs(os.path.join(root, "hooks"), exist_ok=True)
+            json.dump({"plugins": plugins}, open(os.path.join(hud.CLAUDE_DIR, "plugins", "installed_plugins.json"), "w"))
+
+        install()
+        proj = os.path.join(tmp, "repo")
+        os.makedirs(proj)
+        git = lambda *args: subprocess.run(["git", "-C", proj, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                                           check=True, stdout=subprocess.DEVNULL)
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "start")
+        other = os.path.join(tmp, "other")
+        git("worktree", "add", "-q", "--detach", other)
+        exclude = os.path.join(proj, ".git", "info", "exclude")
+        os.makedirs(os.path.dirname(exclude), exist_ok=True)
+        open(exclude, "w").write("mine\n")
+        os.makedirs(os.path.join(proj, ".claude"))
+        local = os.path.join(proj, ".claude", "settings.local.json")
+        json.dump({"enabledPlugins": {"q@m": True}}, open(local, "w"))
+
+        link = lambda name, folder=".claude", at=proj: os.path.join(at, folder, "skills", name)
+        linked = lambda at=proj: sorted(n for n in ("s", "t", "dmi") if os.path.islink(link(n, at=at)))
+        switches = lambda: json.load(open(local))
+        lines = lambda: [l for l in open(exclude).read().splitlines() if l.startswith("/")]
+        overrides = lambda: hud.skill_overrides(proj)[0]
+
+        def edit(action, member, kind="skill", group="g", **kw):
+            ok, err = hud.modify_group(action, group, member, kind, **kw)
+            assert ok, (action, member, err)
+
+        def apply(group="g", at=proj):
+            ok, err = hud.assign_set(group, at)
+            assert ok, err
+
+        def card(group="g"):
+            found = [x for x in hud.collect_groups({"project_dir": proj})["groups"] if x["name"] == group][0]
+            return {m["name"]: m for m in found["members"]}
+
+        def missing():
+            rows = hud.collect_skills({"project_dir": proj})["rows"]
+            return hud._group_disk_outcome(proj, "g", rows)
+
+        # 설정이 없으면 지금과 같다: 플러그인을 켜고 링크를 만들지 않는다
+        edit("add", "p@m", "plugin")
+        plain = hud._group_definition_hash(hud.read_sets()["g"])
+        apply()
+        assert switches()["enabledPlugins"] == {"p@m": True, "q@m": False} and not linked() and not lines()
+
+        # s 이름 칠 때만: 플러그인을 끄고 모든 스킬을 .claude/skills에만 걸며, s만 목록에서 뺀다
+        edit("manual", "s", plugin="p@m")
+        assert hud._group_definition_hash(hud.read_sets()["g"]) != plain
+        apply()
+        assert switches()["enabledPlugins"]["p@m"] is False and linked() == ["dmi", "s", "t"]
+        assert not os.path.lexists(link("s", ".agents")), "다른 에이전트 폴더에도 걸었다"
+        assert overrides() == {"s": "user-invocable-only"}
+        assert lines() == ["/.claude/skills/dmi", "/.claude/skills/s", "/.claude/skills/t"]
+        assert open(exclude).read().startswith("mine\n")
+        assert card()["p@m"]["split"] and card()["p@m"]["on"] and card()["p@m"]["parts"] == []
+        assert [(x["name"], x["mode"], x["manual_only"]) for x in card()["p@m"]["skills"]] == [
+            ("dmi", "always", True), ("s", "manual", False), ("t", "always", False)]
+        out = missing()
+        assert out["Claude Code"]["expected"] == 3 and not out["Claude Code"]["missing"], out
+        assert out["Codex"]["expected"] == 0, out
+
+        # s 제외: s는 링크가 없어 목록에도 호출에도 없다
+        edit("exclude", "s", plugin="p@m")
+        apply()
+        assert linked() == ["dmi", "t"] and switches()["enabledPlugins"]["p@m"] is False
+        assert lines() == ["/.claude/skills/dmi", "/.claude/skills/t"]
+
+        # 플러그인 제외: 스킬 설정이 남아 있어도 아무것도 없다
+        edit("exclude", "p@m", "plugin")
+        apply()
+        assert not linked() and not lines() and switches()["enabledPlugins"]["p@m"] is False
+        assert hud.read_sets()["g"]["plugin_skills"] == {"p@m": {"s": "exclude"}}
+        assert open(exclude).read() == "mine\n"
+
+        # 모두 항상으로 되돌리면 링크·exclude 줄이 없어지고 플러그인이 켜지며, 해시도 처음과 같다
+        edit("always", "p@m", "plugin")
+        apply()
+        assert linked() == ["dmi", "t"]
+        edit("always", "s", plugin="p@m")
+        assert "plugin_skills" not in hud.read_sets()["g"] and hud._group_definition_hash(hud.read_sets()["g"]) == plain
+        apply()
+        assert not linked() and not lines() and switches()["enabledPlugins"]["p@m"] is True
+
+        # 다른 워크트리도 쓰는 동안에는 그 줄이 남고, 마지막 해제에서 블록이 없어지며 설정은 적용 전 값이 된다
+        edit("manual", "s", plugin="p@m")
+        apply()
+        apply(at=other)
+        edit("add", "p@m", "plugin", group="whole")
+        apply("whole")
+        assert not linked() and linked(other) == ["dmi", "s", "t"] and len(lines()) == 3
+        assert switches()["enabledPlugins"]["p@m"] is True
+        apply()
+        apply("")
+        assert not linked() and len(lines()) == 3 and switches() == {"enabledPlugins": {"q@m": True}}, switches()
+        apply("", at=other)
+        assert not linked(other) and open(exclude).read() == "mine\n"
+
+        # 플러그인 업데이트: 디스크 상태에 빠진 것으로 뜨고 다시 적용하면 새 버전에 건다
+        apply()
+        install("2")                                     # 옛 버전 폴더는 캐시에 남아 있다
+        assert sorted(missing()["Claude Code"]["missing"]) == ["dmi", "s", "t"]
+        apply()
+        assert os.path.realpath(link("t")) == os.path.join(cache, "p@m", "2", "skills", "t")
+        assert not missing()["Claude Code"]["missing"]
+        apply("whole")                                  # 다른 그룹으로 전환
+        assert not linked() and not lines() and switches()["enabledPlugins"]["p@m"] is True
+        apply("")
+
+        # 이름이 겹치면 아무것도 바꾸기 전에 그 이름을 말하며 실패한다
+        before = (open(local).read(), open(exclude).read())
+
+        def refused():
+            ok, err = hud.assign_set("g", proj)
+            assert not ok and err.startswith("s:"), err
+            assert (open(local).read(), open(exclude).read()) == before and not os.path.islink(link("t")), err
+
+        edit("add", "q@m", "plugin")
+        edit("manual", "s", plugin="q@m")
+        refused()                                       # 두 플러그인의 같은 폴더명
+        edit("remove", "q@m", "plugin")
+        make_skill(os.path.join(hud.HOME, ".agents", "skills"), "s")
+        open(os.path.join(hud.HOME, ".agents", "skills", "s", "SKILL.md"), "a").write("mine\n")
+        edit("add", "s", source=os.path.join(hud.HOME, ".agents", "skills", "s"))
+        refused()                                       # 플러그인 스킬과 그룹의 다른 스킬
+        edit("remove", "s")
+        own = make_skill(os.path.join(proj, ".claude", "skills"), "s")
+        open(os.path.join(own, "SKILL.md"), "a").write("project\n")
+        refused()                                       # 프로젝트에 있는 다른 내용의 폴더
+        shutil.rmtree(own)
+
+        # 링크를 만들지 못하면 되돌리고, 플러그인만 꺼진 상태를 남기지 않는다
+        create = hud._create_skill_link
+        hud._create_skill_link = lambda target, rel, name, source: "blocked" if name == "t" else create(target, rel, name, source)
+        ok, err = hud.assign_set("g", proj)
+        hud._create_skill_link = create
+        assert not ok and not linked() and (open(local).read(), open(exclude).read()) == before, err
+
+        # 스킬로 따로 담은 플러그인 스킬은 그 플러그인이 통째로 켜지지 않는 그룹에서만 이름 칠 때만이 된다
+        source = os.path.join(cache, "q@m", "2", "skills", "s")
+        edit("add", "s", group="loose", source=source)
+        assert not card("loose")["s"]["plugin_skill"]
+        edit("manual", "s", group="loose")
+        apply("loose")
+        assert os.path.realpath(link("s")) == source and overrides()["s"] == "user-invocable-only"
+        assert switches()["enabledPlugins"]["q@m"] is False
+        edit("always", "s", group="loose")
+        edit("add", "q@m", "plugin", group="loose")
+        ok, err = hud.modify_group("manual", "loose", "s", "skill")
+        assert not ok and card("loose")["s"]["plugin_skill"], err
+        apply("")
+
+        # MCP도 plugin 인자로 같은 설정을 쓴다
+        assert hud._mcp_edit_task_group("whole", "exclude", member="t", plugin="p@m")["plugin_skills"] == {"p@m": {"t": "exclude"}}
+        assert "plugin_skills" not in hud._mcp_edit_task_group("whole", "always", member="t", plugin="p@m")
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     main()
+    check_plugin_skills()
