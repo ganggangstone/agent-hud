@@ -3011,10 +3011,17 @@ def _adopt_legacy_group_links(project_dir, entry, sources):
 def _check_group_skill_links(project_dir, entry, saved, sources, dirs):
     """충돌이 이미 보이는 경우 지침과 링크를 바꾸기 전에 알린다."""
     links = saved.get("links", {})
+    split_paths = {local_path(path) for plugin in entry.get("split", ())
+                   for path in plugin_skills().get(plugin, {}).values()}
     for name in _included(entry, "skills"):
         src = entry.get("sources", {}).get(name) or sources.get(name)
         if not _valid_skill_name(name) or not src or not _skill_file_readable(src):
             raise ValueError(f"{name}: skill source is missing or unreadable")
+        # 나눠 켜는 플러그인의 스킬은 링크로만 읽히는데, 같은 이름의 개인 스킬이 있으면 그쪽이 이긴다
+        personal = os.path.join(CLAUDE_DIR, "skills", name, "SKILL.md")
+        if local_path(src) in split_paths and os.path.isfile(personal) and not _same_skill_file(
+                personal, os.path.join(src, "SKILL.md")):
+            raise ValueError(f"{name}: hidden by your personal skill of the same name in ~/.claude/skills")
         for folder in [".claude/skills"] if name in entry.get("expanded", ()) else dirs:
             path = _link_path(project_dir, folder, name)
             state = _skill_path_state(project_dir, folder, name, src)

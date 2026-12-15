@@ -278,6 +278,14 @@ def check_plugin_skills():
         open(os.path.join(own, "SKILL.md"), "a").write("project\n")
         refused()                                       # 프로젝트에 있는 다른 내용의 폴더
         shutil.rmtree(own)
+        personal = make_skill(os.path.join(hud.CLAUDE_DIR, "skills"), "s")
+        refused()                                       # 같은 이름의 다른 개인 스킬이 가린다
+        assert "personal skill" in hud.assign_set("g", proj)[1]
+        shutil.copy(os.path.join(cache, "p@m", "2", "skills", "s", "SKILL.md"), personal)
+        apply()                                         # 내용이 같으면 통과한다
+        apply("")
+        before = (open(local).read(), open(exclude).read())
+        shutil.rmtree(personal)
 
         # 링크를 만들지 못하면 되돌리고, 플러그인만 꺼진 상태를 남기지 않는다
         create = hud._create_skill_link
