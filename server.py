@@ -287,15 +287,18 @@ def collect_groups(ctx):
         plugins = [m for m in entry["plugins"] if m in installed]
         pinned = entry.get("sources", {})
         skills = [sk for sk in entry["skills"] if pinned.get(sk) or sk in sources]
+        excluded, manual = entry.get("excluded", ()), entry.get("manual", ())
         groups.append({
             "name": gname,
             "assigned": gname == assigned,
             "instructions": entry.get("instructions", ""),
             "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
-            "members": [{"name": m, "kind": "plugin", "on": bool(enabled.get(m, False))} for m in plugins]
+            "members": [{"name": m, "kind": "plugin", "on": bool(enabled.get(m, False)),
+                         "mode": "exclude" if m in excluded else "always"} for m in plugins]
                      + [{"name": sk, "kind": "skill", "source": pinned.get(sk) or sources[sk],
-                         "mode": ("manual" if sk in entry.get("manual", ()) else "always")
-                                 if local_path(pinned.get(sk) or sources[sk]) not in plugin_sources else None,
+                         "mode": "exclude" if sk in excluded else "manual" if sk in manual else "always",
+                         "plugin_skill": local_path(pinned.get(sk) or sources[sk]) in plugin_sources,
+                         "manual_only": _manual_only(os.path.join(pinned.get(sk) or sources[sk], "SKILL.md")),
                          "on": all(_skill_path_state(project_dir, d, sk, pinned.get(sk) or sources[sk]) in ("linked", "original")
                                    for d in link_dirs(project_dir))} for sk in skills],
             "still_visible": _still_visible(project_dir, entry) if gname == assigned else {},
@@ -312,8 +315,8 @@ def collect_groups(ctx):
 def _outside_group(project_dir, entry):
     """스킬 폴더에서 찾은 것 중 그룹에 없는 항목."""
     sources = skill_sources(project_dir)
-    group = {sk: [entry.get("sources", {}).get(sk) or sources.get(sk)] for sk in entry["skills"]}
-    for plugin in entry["plugins"]:
+    group = {sk: [entry.get("sources", {}).get(sk) or sources.get(sk)] for sk in _included(entry, "skills")}
+    for plugin in _included(entry, "plugins"):
         for sk, path in plugin_skills().get(plugin, {}).items():
             group.setdefault(sk, []).append(path)
     # 이름만 같은 다른 파일은 그룹 것이 아니다
@@ -2157,7 +2160,7 @@ def collect_skills(ctx):
             "components": plugin_components(install_path),
             "version": entry.get("version", "?"),
             "enabled": bool(enabled.get(name, False)),
-            "modes": [m for m, v in sets.items() if name in v["plugins"]],
+            "modes": [m for m, v in sets.items() if name in _included(v, "plugins")],
             "source": mp_src.get("repo") or mp_src.get("path") or mp_name or "?",
             "skills": skills,
         })
@@ -2444,8 +2447,13 @@ def read_sets():
             out[name] = {"plugins": list(v.get("plugins", [])), "skills": list(v.get("skills", []))}
             if isinstance(v.get("sources"), dict) and v["sources"]:     # {스킬: 고른 원본 폴더}
                 out[name]["sources"] = dict(v["sources"])
+            excluded = []
+            if isinstance(v.get("excluded"), list):
+                excluded = [m for m in out[name]["plugins"] + out[name]["skills"] if m in v["excluded"]]
+                if excluded:
+                    out[name]["excluded"] = excluded
             if isinstance(v.get("manual"), list):
-                manual = [skill for skill in out[name]["skills"] if skill in v["manual"]]
+                manual = [skill for skill in out[name]["skills"] if skill in v["manual"] and skill not in excluded]
                 if manual:
                     out[name]["manual"] = manual
             if isinstance(v.get("instructions"), str) and v["instructions"].strip():
@@ -2453,6 +2461,11 @@ def read_sets():
             if v.get("project_only") is True:
                 out[name]["project_only"] = True
     return out
+
+
+def _included(entry, key):
+    """제외하지 않은 구성원. 제외분은 정의에만 남고 적용할 때는 그룹에 없는 것과 같다."""
+    return [m for m in entry.get(key, ()) if m not in entry.get("excluded", ())]
 
 
 def write_sets(sets):
@@ -2503,19 +2516,28 @@ def _modify_group(action, group, member, kind, source, *, existing_only=False):
         return False, "unknown skill"
     if source and (kind != "skill" or source not in skill_candidates().get(member, [])):
         return False, "unknown skill source"
-    if action in ("manual", "always"):
+    if action in ("manual", "always", "exclude"):
         entry = sets.get(group, {})
-        if kind != "skill" or member not in entry.get("skills", ()):
-            return False, "unknown task group skill"
+        if member not in entry.get(key, ()):
+            return False, "unknown task group member"
         if action == "manual":
+            if kind != "skill":
+                return False, "plugins cannot be by name only"
             actual = entry.get("sources", {}).get(member) or skill_sources(PROJECT_DIR).get(member)
             if local_path(actual) in _plugin_skill_paths():
                 return False, "plugin skills switch with their plugin"
             manual = entry.setdefault("manual", [])
             if member not in manual:
                 manual.append(member)
+            _remove_listed(entry, "excluded", member)
+        elif action == "exclude":
+            _remove_listed(entry, "manual", member)
+            excluded = entry.setdefault("excluded", [])
+            if member not in excluded:
+                excluded.append(member)
         else:
-            _remove_manual_skill(entry, member)
+            _remove_listed(entry, "manual", member)
+            _remove_listed(entry, "excluded", member)
         return write_sets(sets)
     if action == "add":
         entry = sets.setdefault(group, {"plugins": [], "skills": []})
@@ -2523,12 +2545,14 @@ def _modify_group(action, group, member, kind, source, *, existing_only=False):
             entry[key].append(member)
         if source:
             entry.setdefault("sources", {})[member] = source
+        _remove_listed(entry, "excluded", member)
     elif action == "remove":
         entry = sets.get(group)
         if entry and member in entry[key]:
             entry[key].remove(member)
+            _remove_listed(entry, "excluded", member)
             if kind == "skill":
-                _remove_manual_skill(entry, member)
+                _remove_listed(entry, "manual", member)
                 sources = entry.get("sources", {})
                 sources.pop(member, None)
                 if not sources:
@@ -2540,12 +2564,13 @@ def _modify_group(action, group, member, kind, source, *, existing_only=False):
     return write_sets(sets)
 
 
-def _remove_manual_skill(entry, member):
-    manual = entry.get("manual", [])
-    if member in manual:
-        manual.remove(member)
-        if not manual:
-            del entry["manual"]
+def _remove_listed(entry, key, member):
+    """manual·excluded 목록에서 뺀다. 빈 목록은 남기지 않는다."""
+    listed = entry.get(key, [])
+    if member in listed:
+        listed.remove(member)
+        if not listed:
+            del entry[key]
 
 
 def _project_snapshot_skills(project_dir, index, overrides):
@@ -2642,6 +2667,8 @@ def _group_definition_hash(entry):
     members["sources"] = {name: pins[name] for name in members["skills"] if name in pins}
     members["instructions"] = entry.get("instructions", "").rstrip()
     members["project_only"] = bool(entry.get("project_only"))
+    if entry.get("excluded"):   # 없을 때는 넣지 않는다. 이미 적용한 그룹의 해시가 바뀌면 안 된다
+        members["excluded"] = sorted(set(entry["excluded"]))
     data = json.dumps(members, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
@@ -2839,7 +2866,7 @@ def _adopt_legacy_group_links(project_dir, entry, sources):
 def _check_group_skill_links(project_dir, entry, saved, sources, dirs):
     """충돌이 이미 보이는 경우 지침과 링크를 바꾸기 전에 알린다."""
     links = saved.get("links", {})
-    for name in entry["skills"]:
+    for name in _included(entry, "skills"):
         src = entry.get("sources", {}).get(name) or sources.get(name)
         if not _valid_skill_name(name) or not src or not _skill_file_readable(src):
             raise ValueError(f"{name}: skill source is missing or unreadable")
@@ -2950,7 +2977,7 @@ def _assign_set(name, project_dir):
     pre = _local_switches(project_dir)
 
     # 1) 스킬: 이 세트 것만 남긴다. 어느 세트에도 없는 스킬 링크는 사용자가 직접 건 것이므로 둔다.
-    wanted = set(sets.get(name, {}).get("skills", [])) if name else set()
+    wanted = set(_included(entry, "skills"))
     managed = {sk for v in sets.values() for sk in v["skills"]}
     errors = []
     pins = sets.get(name, {}).get("sources", {}) if name else {}
@@ -3016,7 +3043,7 @@ def _assign_set(name, project_dir):
     if name and ".claude/skills" in dirs:
         # 설치된 플러그인 전부에 값을 적는다. 하나라도 빠뜨리면 그건 전역 값을 물려받아
         # "왜 이게 켜져 있지"가 된다.
-        members = set(sets[name]["plugins"])
+        members = set(_included(entry, "plugins"))
         ok, err = _set_plugins({pl: pl in members for pl in known_plugin_names()}, project_dir)
         if not ok:
             errors.append(err)
@@ -3180,7 +3207,8 @@ def _group_disk_outcome(project_dir, group, rows):
     entry = read_sets().get(group, {})
     sources = skill_sources(project_dir)
     pins = entry.get("sources", {})
-    expected_skills = {name: local_path(pins.get(name) or sources.get(name)) for name in entry.get("skills", [])}
+    plugins = _included(entry, "plugins")
+    expected_skills = {name: local_path(pins.get(name) or sources.get(name)) for name in _included(entry, "skills")}
     exposed = session_instructions(project_dir)
     managed = read_json(SETS_FILE + ".restore", {}).get(project_dir, {}).get("instructions", {})
     task_text = entry.get("instructions")
@@ -3207,8 +3235,8 @@ def _group_disk_outcome(project_dir, group, rows):
         missing = [name for name, source in expected_skills.items() if (name, source) not in found]
         if agent == "Claude Code":
             enabled = {row["name"] for row in rows if row["enabled"] is True}
-            missing.extend(name for name in entry.get("plugins", []) if name not in enabled)
-        expected = len(expected_skills) + (len(entry.get("plugins", [])) if agent == "Claude Code" else 0)
+            missing.extend(name for name in plugins if name not in enabled)
+        expected = len(expected_skills) + (len(plugins) if agent == "Claude Code" else 0)
         results[agent] = {
             "expected": expected, "found": expected - len(missing), "missing": missing,
             "instructions": bool(instruction_paths.intersection(exposed[agent])) if task_text else None,
@@ -3229,7 +3257,7 @@ def _group_setup_actions(project_dir, members, rows, project_skills, owned_links
         origins.setdefault(name, set()).update(choice["source"] for choice in choices)
     actions = {}
     for member in members:
-        if member["kind"] != "skill":
+        if member["kind"] != "skill" or member.get("mode") == "exclude":
             continue
         name = member["name"]
         source = local_path(member["source"])
@@ -3577,7 +3605,7 @@ def cli_groups(args=()):
     assigned = read_json(SETS_FILE, {}).get(here, "")
     for name, entry in sets.items():
         mark = " ← 이 폴더에 적용됨" if name == assigned else ""
-        print(f"{name}  플러그인 {len(entry['plugins'])} · 스킬 {len(entry['skills'])}{mark}")
+        print(f"{name}  플러그인 {len(_included(entry, 'plugins'))} · 스킬 {len(_included(entry, 'skills'))}{mark}")
     return 0
 
 
@@ -3644,7 +3672,7 @@ def _task_group_status(project, entry=None):
 
 
 def _mcp_list_task_groups():
-    return {"task_groups": [{"name": name, "plugins": len(e["plugins"]), "skills": len(e["skills"]),
+    return {"task_groups": [{"name": name, "plugins": len(_included(e, "plugins")), "skills": len(_included(e, "skills")),
                              "has_instructions": bool(e.get("instructions"))} for name, e in read_sets().items()]}
 
 
@@ -3680,7 +3708,7 @@ def _mcp_edit_task_group(name, action, member=None, kind=None, source=None, inst
             raise ValueError("Provide instructions only. Use an empty string to clear them.")
         member = instructions
     else:
-        if action not in ("add", "remove", "manual", "always"):
+        if action not in ("add", "remove", "manual", "always", "exclude"):
             raise ValueError("unknown Task Group edit action")
         if not member or instructions is not None:
             raise ValueError("Provide the exact member name for this edit.")
@@ -3740,7 +3768,7 @@ def cli_mcp():
     @mcp.tool()
     def edit_task_group(
         name: str,
-        action: Literal["instructions", "add", "remove", "manual", "always"],
+        action: Literal["instructions", "add", "remove", "manual", "always", "exclude"],
         member: str | None = None,
         kind: Literal["skill", "plugin"] | None = None,
         source: str | None = None,
@@ -3749,8 +3777,10 @@ def cli_mcp():
         """On user request, edit an existing Task Group definition.
 
         For instructions, set instructions to Markdown or an empty string to clear it.
-        For add or remove, give the exact member name and kind. Adding a skill can pin
+        For add, remove or exclude, give the exact member name and kind. Adding a skill can pin
         a known source path. Manual and always change the invocation mode of a member skill.
+        Exclude keeps the member in the definition but applies the group without it; always
+        (with kind plugin for a plugin) or manual brings it back.
         """
         return _mcp_edit_task_group(name, action, member, kind, source, instructions)
 

@@ -78,6 +78,40 @@ def main():
         ok, err = hud.modify_group("always", "dev", "dev-a", "skill"); assert ok, err
         assert "manual" not in hud.read_sets()["dev"]
         ok, err = hud.modify_group("manual", "dev", "dev-a", "skill"); assert ok, err
+        # 제외: 정의에는 남고, 적용하면 그룹에 없는 것과 같다(링크 정리, 스킬·플러그인 끔)
+        make_skill(os.path.join(hud.CLAUDE_DIR, "skills"), "own")   # Claude가 직접 읽는 스킬
+        ok, err = hud.modify_group("add", "dev", "own", "skill"); assert ok, err
+        plain = hud._group_definition_hash(hud.read_sets()["dev"])
+        without_own = hud._group_definition_hash({"plugins": [], "skills": ["dev-a"]})
+        hud.known_plugin_names = lambda: {"p@m"}
+        ok, err = hud.modify_group("add", "dev", "p@m"); assert ok, err
+        ok, err = hud.assign_set("dev", proj); assert ok, err
+        link = os.path.join(proj, ".agents", "skills", "dev-a")
+        local = os.path.join(proj, ".claude", "settings.local.json")
+        assert os.path.islink(link) and json.load(open(local))["enabledPlugins"]["p@m"] is True
+        for member, kind in (("dev-a", "skill"), ("own", "skill"), ("p@m", "plugin")):
+            ok, err = hud.modify_group("exclude", "dev", member, kind); assert ok, err
+        entry = hud.read_sets()["dev"]
+        assert sorted(entry["excluded"]) == ["dev-a", "own", "p@m"] and "manual" not in entry, entry
+        assert entry["skills"] == ["dev-a", "own"] and entry["plugins"] == ["p@m"], entry
+        assert hud._mcp_list_task_groups()["task_groups"][1]["skills"] == 0
+        ok, err = hud.assign_set("dev", proj); assert ok, err
+        assert not os.path.lexists(link), "제외한 스킬 링크가 남았다"
+        assert hud.skill_overrides(proj)[0]["own"] == "off"
+        assert json.load(open(local))["enabledPlugins"]["p@m"] is False
+        for member, kind in (("dev-a", "skill"), ("own", "skill"), ("p@m", "plugin")):
+            ok, err = hud.modify_group("always", "dev", member, kind); assert ok, err
+        assert "excluded" not in hud.read_sets()["dev"]
+        ok, err = hud.assign_set("dev", proj); assert ok, err
+        assert os.path.islink(link) and "own" not in hud.skill_overrides(proj)[0]
+        assert json.load(open(local))["enabledPlugins"]["p@m"] is True
+        ok, err = hud.assign_set("", proj); assert ok, err
+        ok, err = hud.modify_group("remove", "dev", "p@m"); assert ok, err
+        ok, err = hud.modify_group("remove", "dev", "own", "skill"); assert ok, err
+        assert hud._group_definition_hash(hud.read_sets()["dev"]) == without_own
+        # excluded 가 비면 해시는 이 기능이 생기기 전 값 그대로다(이미 적용한 그룹이 stale 로 바뀌지 않는다)
+        assert hud._group_definition_hash({"plugins": [], "skills": ["dev-a", "own"], "excluded": []}) == \
+            "8a6e46ec0cad9ae04d43f349bc3bb1c454326ff341f4ec560873d9ac80a4e6c9"
         ok, err = hud.modify_group("remove", "dev", "dev-a", "skill"); assert ok, err
         assert "dev" not in hud.read_sets()
         print("PASS")
