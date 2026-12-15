@@ -595,7 +595,7 @@ const setupSharingOpen = new Set();
 const openSkillSetup = (...a) => calls.push(['setup', a[2]]);
 const listeners = globalThis.__listeners;
 globalThis.prompt = () => null;
-const members = [{name: 'plug@x', kind: 'plugin', on: true},
+const members = [{name: 'plug@x', kind: 'plugin', on: true, mode: 'always'},
   {name: 'outline', kind: 'skill', on: true, mode: 'always', source: '/a/outline'},
   {name: 'draft', kind: 'skill', on: false, mode: 'manual', source: '/b/draft'}];
 const mkP = groups => ({title: 'Groups', project_dir: '/p', groups, all_plugins: ['plug@x', 'other@y'], all_skills: ['outline', 'draft', 'extra'],
@@ -666,15 +666,24 @@ listeners.click({target: new El('div')});
 byText(card0, T.en.set_clear).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', '', undefined]);
 byText(named(c, 'video'), T.en.set_apply).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', 'video', undefined]);
 byText(card0, T.en.group_edit_instructions).onclick(); assert.strictEqual(editor, 'dev');
-// 구성원 행: 점 + 이름 + 종류 칩, 스킬만 분절 컨트롤, 플러그인은 '항상' 글자
+// 구성원 행: 점 + 이름 + 종류 칩 + 항상/이름 칠 때만/제외 분절 컨트롤
 const rows = card0.find(e => e.className === 'gc-m');
 assert.strictEqual(rows.length, 3);
 const segs = r => r.find(e => e.className === 'skt-seg').length;
-assert.deepStrictEqual(rows.map(segs), [0, 1, 1]);
+assert.deepStrictEqual(rows.map(segs), [1, 1, 1]);
 assert.deepStrictEqual(rows[0].find(e => e.className === 'gc-k').map(e => e.textContent), [T.en.kind_plugin]);
-assert(rows[0].find(e => e.className === 'gc-src')[0].textContent === T.en.on);
+const pluginSeg = rows[0].find(e => e.className === 'skt-seg')[0];
+assert.deepStrictEqual(pluginSeg.children.map(b => !!b.disabled), [false, true, false]);
+assert.strictEqual(pluginSeg.children[1].title, T.en.member_whole_tip);
+pluginSeg.children[2].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'exclude', 'dev', 'plug@x', 'plugin']);
 const seg = rows[2].find(e => e.className === 'skt-seg')[0];
-assert.deepStrictEqual(seg.children.map(b => b.textContent), [T.en.on, T.en.manual]);
+assert.deepStrictEqual(seg.children.map(b => b.textContent), [T.en.on, T.en.manual, T.en.off]);
+// 이름 호출 전용 SKILL.md: 「항상」은 못 고르고 「이름 칠 때만」이 선택돼 보인다. 플러그인 스킬을 다시 담을 때는 always를 보낸다
+const locked = draw([{...cur, members: [{name: 'm', kind: 'skill', mode: 'always', manual_only: true},
+  {name: 'p', kind: 'skill', mode: 'exclude', plugin_skill: true, manual_only: true}]}]).find(e => e.className === 'skt-seg');
+assert.deepStrictEqual(locked.map(s => s.children.map(b => b.ariaPressed)), [['false', 'true', 'false'], ['false', 'false', 'true']]);
+assert(locked[0].children[0].disabled);
+locked[1].children[1].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'always', 'dev', 'p', 'skill']);
 assert.strictEqual(seg.children[1].ariaPressed, 'true');
 seg.children[0].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'always', 'dev', 'draft', 'skill']);
 rows[2].find(e => e.className === 'gc-x')[0].onclick(); assert.deepStrictEqual(calls.pop(), ['edit', 'remove', 'dev', 'draft', 'skill']);

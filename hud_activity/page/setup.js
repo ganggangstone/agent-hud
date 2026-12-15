@@ -254,7 +254,7 @@ function renderGroupOutcome(container, group, project){
     const b = document.createElement('button'); b.type = 'button'; b.className = 'gc-b gc-bs'; b.textContent = text;
     b.onclick = onclick; strip.appendChild(b); return b;
   };
-  const members = group.members || [];
+  const members = (group.members || []).filter(m => m.mode !== 'exclude');
   const reapply = button(t().group_reapply, () => {
     if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
     const plugins = members.filter(m => m.kind === 'plugin').map(m => m.name).join(', ') || '-';

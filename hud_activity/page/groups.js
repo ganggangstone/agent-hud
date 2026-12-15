@@ -64,7 +64,7 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
 function groupMemberRow(p, g, m){
   const row = gcEl('div', 'gc-m');
   const dot = gcEl('span', 'gc-dot ' + (m.on ? 'on' : 'off'));
-  dot.title = m.kind === 'plugin' ? t().member_plugin_tip : t().member_skill_tip;
+  dot.title = m.mode === 'exclude' ? t().off : m.kind === 'plugin' ? t().member_plugin_tip : t().member_skill_tip;
   row.append(dot, gcEl('span', 'gc-mn', m.name), gcEl('span', 'gc-k', m.kind === 'plugin' ? t().kind_plugin : t().kind_skill));
   const right = gcEl('span', 'gc-mr');
   const picked = m.kind === 'skill' && ((p.skill_choices || {})[m.name] || []).find(f => f.source === m.source);
@@ -77,10 +77,15 @@ function groupMemberRow(p, g, m){
       right.appendChild(compare);
     }
   }
-  if(m.mode){
-    right.appendChild(segControl([{key: 'always', label: t().on}, {key: 'manual', label: t().manual, cls: 'm'}], m.mode,
-      key => editGroup(key, g.name, m.name, m.kind)));
-  } else right.appendChild(gcEl('span', 'gc-src', t().on));
+  // 플러그인과 플러그인 스킬은 플러그인째 켜고 끄고, SKILL.md가 이름 호출 전용인 스킬은 「항상」이 될 수 없다.
+  const whole = m.kind === 'plugin' || m.plugin_skill;
+  const noManual = whole && !m.manual_only;
+  const current = m.mode === 'exclude' ? 'exclude' : m.manual_only ? 'manual' : whole ? 'always' : m.mode;
+  right.appendChild(segControl([
+    {key: 'always', label: t().on, disabled: !!m.manual_only, title: m.manual_only ? t().skill_manual_md_tip : ''},
+    {key: 'manual', label: t().manual, cls: 'm', disabled: noManual, title: noManual ? t().member_whole_tip : ''},
+    {key: 'exclude', label: t().off, cls: 'x'}], current,
+    key => editGroup(whole && key === 'manual' ? 'always' : key, g.name, m.name, m.kind)));
   const rm = gcEl('button', 'gc-x', t().remove); rm.type = 'button';
   rm.title = t().remove_tip(m.name, g.name); rm.ariaLabel = rm.title;
   rm.onclick = () => { if(confirm(t().remove_confirm(m.name, g.name))) editGroup('remove', g.name, m.name, m.kind); };
@@ -118,8 +123,9 @@ function groupAddSelect(p, g){
 }
 function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   const card = gcEl('section', 'gc' + (g.assigned ? ' cur' : '')); card.ariaLabel = g.name;
-  const plugins = g.members.filter(m => m.kind === 'plugin');
-  const skills = g.members.filter(m => m.kind === 'skill');
+  const applied = g.members.filter(m => m.mode !== 'exclude');
+  const plugins = applied.filter(m => m.kind === 'plugin');
+  const skills = applied.filter(m => m.kind === 'skill');
   const head = gcEl('div', 'gc-h');
   head.appendChild(gcEl('h3', '', g.name));
   const pill = groupPill(g, g.name === newGroup);

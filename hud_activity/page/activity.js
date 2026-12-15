@@ -40,8 +40,8 @@ function overviewModel(d, p, groups, sp){
     branch: wt?.rows.find(r => r.path === project)?.branch || '',
     group: groups?.assigned ? {
       name: groups.assigned, found: !!group, state: overviewGroupState(groups),
-      plugins: (group?.members || []).filter(m => m.kind === 'plugin').length,
-      skills: (group?.members || []).filter(m => m.kind === 'skill').length,
+      plugins: (group?.members || []).filter(m => m.kind === 'plugin' && m.mode !== 'exclude').length,
+      skills: (group?.members || []).filter(m => m.kind === 'skill' && m.mode !== 'exclude').length,
       command: group?.codex_command || ''} : null,
     repoCount: wt?.can_apply ? wt.rows.filter(r => r.available).length : 0,
     load: sp?.load || null,
