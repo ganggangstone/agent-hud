@@ -233,7 +233,11 @@ the file from the list.
 1. In the Groups tab, click "+ New group".
 2. Enter a name and choose the first plugin or skill. Leave the choice blank to start with instructions.
 3. Add more plugins and skills, or choose **Instructions** and save Markdown. Each member has Always, By name and Off.
-   Off keeps it in the group but applies the group without it. Plugins and plugin skills have no By name.
+   Off keeps it in the group but applies the group without it. A plugin has Always and Off; open it to set each of its
+   skills. Once any of its skills is By name or Off, applying the group switches the plugin off and links its remaining
+   skills into `.claude/skills` (listed in the repository's `info/exclude`), so you call them `/name` instead of
+   `/plugin:name`. The plugin's hooks, commands, agents and MCP servers are off too. Skills outside plugins are
+   listed under their own fold, and picking Always or By name adds them.
 4. Pick a project in the sidebar, then click "Apply" on a group in the Groups tab.
 
 ### Which agents it applies to
