@@ -124,7 +124,7 @@ args = ["/Users/your-name/.claude/tools/agent-hud/server.py", "mcp"]
 - `list_task_groups()`로 그룹 목록을 봅니다.
 - `get_task_group(name)`으로 저장된 지침, 구성원, 스킬 원본 경로를 봅니다.
 - `create_task_group(name, instructions="")`으로 새 이름의 그룹을 만듭니다. 마크다운 지침은 선택 사항입니다.
-- `edit_task_group(name, action, ...)`으로 기존 정의를 편집합니다. `action="instructions"`일 때 `instructions`에 마크다운을 넣습니다. 지우려면 빈 문자열을 넣습니다. `add`와 `remove`에는 구성원 이름인 `member`와 종류인 `kind`(`skill` 또는 `plugin`)를 넣습니다. 스킬 추가 시 알려진 원본 경로를 `source`로 지정할 수 있습니다. `manual` 또는 `always`와 스킬 이름인 `member`를 전달하면 호출 방식을 바꿉니다.
+- `edit_task_group(name, action, ...)`으로 기존 정의를 편집합니다. `action="instructions"`일 때 `instructions`에 마크다운을 넣습니다. 지우려면 빈 문자열을 넣습니다. `add`, `remove`, `exclude`에는 구성원 이름인 `member`와 종류인 `kind`(`skill` 또는 `plugin`)를 넣습니다. `exclude`는 구성원을 정의에 남겨 두되 적용할 때는 뺍니다. 스킬 추가 시 알려진 원본 경로를 `source`로 지정할 수 있습니다. `manual` 또는 `always`와 스킬 이름인 `member`를 전달하면 호출 방식을 바꾸며, 제외한 스킬은 다시 들어옵니다(제외한 플러그인은 `kind="plugin"`으로 `always`를 전달합니다).
 - `get_active_task_group(project)`로 프로젝트 배정, 지침 상태, 최근 적용 결과를 확인합니다.
 - `set_active_task_group(project, task_group)`은 사용자가 요청한 그룹을 적용합니다. 적용을 풀 때는 `task_group`에 JSON `null`을 넣습니다.
 

@@ -124,7 +124,7 @@ The script uses its own folder as the default data directory. For a different in
 - `list_task_groups()` lists configured groups.
 - `get_task_group(name)` returns the saved definition with its instructions, members and pinned skill sources.
 - `create_task_group(name, instructions="")` saves a new definition with optional Markdown. Pick a new name.
-- `edit_task_group(name, action, ...)` edits an existing definition. For `action="instructions"`, supply Markdown in `instructions` or an empty string to clear it. Use `add` or `remove` with `member` and `kind` (`skill` or `plugin`). To pin a known source while adding a skill, pass `source`. Use `manual` or `always` with the skill's `member` name to change how it is invoked.
+- `edit_task_group(name, action, ...)` edits an existing definition. For `action="instructions"`, supply Markdown in `instructions` or an empty string to clear it. Use `add`, `remove` or `exclude` with `member` and `kind` (`skill` or `plugin`). `exclude` keeps the member in the definition but applies the group without it. To pin a known source while adding a skill, pass `source`. Use `manual` or `always` with the skill's `member` name to change how it is invoked; either one also brings an excluded skill back (for an excluded plugin, use `always` with `kind="plugin"`).
 - `get_active_task_group(project)` returns the recorded assignment, instruction status and last application result.
 - `set_active_task_group(project, task_group)` applies a named group. Pass JSON `null` to unassign. Call it when the user asks to change the project.
 

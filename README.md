@@ -232,7 +232,8 @@ the file from the list.
 
 1. In the Groups tab, click "+ New group".
 2. Enter a name and choose the first plugin or skill. Leave the choice blank to start with instructions.
-3. Add more plugins and skills, or choose **Instructions** and save Markdown.
+3. Add more plugins and skills, or choose **Instructions** and save Markdown. Each member has Always, By name and Off.
+   Off keeps it in the group but applies the group without it. Plugins and plugin skills have no By name.
 4. Pick a project in the sidebar, then click "Apply" on a group in the Groups tab.
 
 ### Which agents it applies to
