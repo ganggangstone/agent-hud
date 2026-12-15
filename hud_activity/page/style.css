@@ -230,6 +230,9 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .gc-k{font-size:11px;color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:0 5px;line-height:16px;white-space:nowrap}
 .gc-mr{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .gc-src{font-size:11px;color:var(--dim);white-space:nowrap}
+.gc-fold{border:0;background:transparent;color:var(--dim);padding:0 2px;font-family:inherit;font-size:12px;cursor:pointer}
+.gc-sub{padding-left:22px}
+.gc-s{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
 .gc-x{border:0;background:transparent;color:var(--dim);font-size:15px;line-height:1;padding:2px 4px;font-family:inherit;cursor:pointer}
 .gc-x:hover{color:var(--bad)}
 .gc-add{margin-top:6px;width:100%;border:1px dashed var(--border);border-radius:6px;height:30px;color:var(--dim);font-size:12px;padding:0 10px;background:var(--panel);font-family:inherit}

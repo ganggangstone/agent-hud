@@ -254,11 +254,9 @@ function renderGroupOutcome(container, group, project){
     const b = document.createElement('button'); b.type = 'button'; b.className = 'gc-b gc-bs'; b.textContent = text;
     b.onclick = onclick; strip.appendChild(b); return b;
   };
-  const members = (group.members || []).filter(m => m.mode !== 'exclude');
   const reapply = button(t().group_reapply, () => {
     if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
-    const plugins = members.filter(m => m.kind === 'plugin').map(m => m.name).join(', ') || '-';
-    if(confirm(t().assign_confirm(group.name, project, plugins, members.filter(m => m.kind === 'skill').length, !!group.instructions)))
+    if(confirm(groupConfirm(group, project)))
       assignSet(group.name, reapply);
   });
   const matches = Object.values(outcome).every(check => !check.missing.length && check.instructions !== false);

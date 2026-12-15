@@ -387,10 +387,10 @@ function appendInstructionEditor(container, name, body){
   container.appendChild(row);
   field.focus();
 }
-async function editGroup(action, group, member, kind, source, editor){
+async function editGroup(action, group, member, kind, source, editor, plugin){
   polling = false;
   try{
-    const d = await postJSON('/api/group', {action, group, member, kind: kind || 'plugin', source, project: currentProjectDir});
+    const d = await postJSON('/api/group', {action, group, member, kind: kind || 'plugin', source, plugin, project: currentProjectDir});
     if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
     else if(editor) editor.remove();
     else if(action === 'snapshot') selectTab('Groups');

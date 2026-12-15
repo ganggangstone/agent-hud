@@ -673,9 +673,8 @@ const segs = r => r.find(e => e.className === 'skt-seg').length;
 assert.deepStrictEqual(rows.map(segs), [1, 1, 1]);
 assert.deepStrictEqual(rows[0].find(e => e.className === 'gc-k').map(e => e.textContent), [T.en.kind_plugin]);
 const pluginSeg = rows[0].find(e => e.className === 'skt-seg')[0];
-assert.deepStrictEqual(pluginSeg.children.map(b => !!b.disabled), [false, true, false]);
-assert.strictEqual(pluginSeg.children[1].title, T.en.member_whole_tip);
-pluginSeg.children[2].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'exclude', 'dev', 'plug@x', 'plugin']);
+assert.deepStrictEqual(pluginSeg.children.map(b => b.textContent), [T.en.on, T.en.off]);
+pluginSeg.children[1].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'exclude', 'dev', 'plug@x', 'plugin']);
 const seg = rows[2].find(e => e.className === 'skt-seg')[0];
 assert.deepStrictEqual(seg.children.map(b => b.textContent), [T.en.on, T.en.manual, T.en.off]);
 // 이름 호출 전용 SKILL.md: 「항상」은 못 고르고 「이름 칠 때만」이 선택돼 보인다. 플러그인 스킬을 다시 담을 때는 always를 보낸다
@@ -699,6 +698,27 @@ assert.strictEqual(add.children[0].textContent, T.en.add_member_ph);
 assert(!add.textContent.includes('plug@x') && add.textContent.includes('other@y'));
 assert(card0.textContent.includes(T.en.group_still_visible) && card0.textContent.includes(T.en.group_more(2)));
 assert(named(c, 'video').textContent.includes(T.en.group_empty_note));
+// 플러그인 속 스킬: 접힌 채 요약, 펼침은 다시 그려도 유지, 스킬마다 세 칸, 나눠 켜면 안내. 플러그인 밖 스킬은 「제외」로 나열
+const plugin = {name: 'mp@x', kind: 'plugin', mode: 'always', on: true, split: true, parts: ['hooks', 'mcp'],
+  skills: [{name: 'tdd', mode: 'manual'}, {name: 'review', mode: 'exclude'}, {name: 'locked', mode: 'always', manual_only: true}]};
+const drawSplit = () => { const c = new El('div'); renderGroupsTab(c, {...mkP([{...cur, members: [plugin]}]), loose_skills: [{name: 'free'}, {name: 'locked2', manual_only: true}]}, mkD(), sp); return c; };
+let split = drawSplit();
+const folds = c => c.find(e => e.className === 'gc-fold');
+const subs = c => c.find(e => e.className === 'gc-sub');
+assert.deepStrictEqual(subs(split).map(e => e.hidden), [true, true]);
+assert(split.textContent.includes(`${T.en.manual} 1 · ${T.en.off} 1`));
+assert(split.textContent.includes(T.en.group_split_note('mp') + ' ' + T.en.group_split_parts('hooks, mcp')));
+folds(split)[0].onclick(); assert.strictEqual(subs(split)[0].hidden, false);
+split = drawSplit(); assert.deepStrictEqual(subs(split).map(e => e.hidden), [false, true]);
+const skillSegs = subs(split)[0].find(e => e.className === 'skt-seg');
+assert.deepStrictEqual(skillSegs.map(s => s.children.map(b => b.ariaPressed)), [['false', 'true', 'false'], ['false', 'false', 'true'], ['false', 'true', 'false']]);
+assert(skillSegs[2].children[0].disabled);
+skillSegs[0].children[2].onclick({stopPropagation(){}});
+assert.deepStrictEqual(calls.pop(), ['edit', 'exclude', 'dev', 'tdd', 'skill', undefined, undefined, 'mp@x']);
+const looseSegs = subs(split)[1].find(e => e.className === 'skt-seg');
+assert.deepStrictEqual(looseSegs.map(s => s.children.map(b => b.ariaPressed)), [['false', 'false', 'true'], ['false', 'false', 'true']]);
+looseSegs[0].children[0].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'add', 'dev', 'free', 'skill', undefined]);
+assert(groupConfirm({name: 'dev', members: [plugin]}, '/p').includes('Skills only: mp@x (2)'));
 // 디스크 줄: 에이전트별 x/y, 누락, 다시 적용·Codex 명령 복사, 확인 요청문은 일치할 때만
 const disk = card0.find(e => e.className === 'gc-disk')[0];
 assert(disk.textContent.includes('Claude Code 3/3') && disk.textContent.includes('Codex 2/3') && disk.textContent.includes('draft'));

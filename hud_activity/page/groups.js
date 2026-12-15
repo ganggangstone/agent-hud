@@ -20,6 +20,25 @@ function gcEl(tag, cls, text){
   if(text !== undefined) el.textContent = text;
   return el;
 }
+// 펼친 플러그인·플러그인 밖 스킬. 갱신으로 카드를 다시 그려도 펼친 채 유지한다.
+const groupOpen = new Set();
+function groupFold(key, label, body, summary, text){
+  const b = gcEl('button', 'gc-fold'); b.type = 'button'; b.ariaLabel = label;
+  const draw = () => {
+    const open = groupOpen.has(key);
+    b.textContent = (open ? '▾' : '▸') + (text ? ' ' + text : ''); b.ariaExpanded = String(open);
+    body.hidden = !open; if(summary) summary.hidden = open;
+  };
+  b.onclick = () => { if(groupOpen.has(key)) groupOpen.delete(key); else groupOpen.add(key); draw(); };
+  draw();
+  return b;
+}
+function groupModeSeg(current, lockAlways, noManual, offTip, pick){
+  return segControl([
+    {key: 'always', label: t().on, disabled: !!lockAlways, title: lockAlways ? t().skill_manual_md_tip : ''},
+    {key: 'manual', label: t().manual, cls: 'm', disabled: !!noManual, title: noManual ? t().member_whole_tip : ''},
+    {key: 'exclude', label: t().off, cls: 'x', title: offTip}], current, pick);
+}
 // 상태 알약: [문구 키, 색]. 적용 중인 그룹은 가장 급한 상태 하나만 보인다.
 function groupPill(g, isNew){
   const st = g.status || {};
@@ -61,10 +80,11 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
   wrap.append(trigger, menu);
   return wrap;
 }
-function groupMemberRow(p, g, m){
+function groupMemberRow(p, g, m, fold, summary){
   const row = gcEl('div', 'gc-m');
+  if(fold) row.appendChild(fold);
   const dot = gcEl('span', 'gc-dot ' + (m.on ? 'on' : 'off'));
-  dot.title = m.mode === 'exclude' ? t().off : m.kind === 'plugin' ? t().member_plugin_tip : t().member_skill_tip;
+  dot.title = m.mode === 'exclude' ? t().off : m.kind === 'plugin' && !m.split ? t().member_plugin_tip : t().member_skill_tip;
   row.append(dot, gcEl('span', 'gc-mn', m.name), gcEl('span', 'gc-k', m.kind === 'plugin' ? t().kind_plugin : t().kind_skill));
   const right = gcEl('span', 'gc-mr');
   const picked = m.kind === 'skill' && ((p.skill_choices || {})[m.name] || []).find(f => f.source === m.source);
@@ -77,21 +97,80 @@ function groupMemberRow(p, g, m){
       right.appendChild(compare);
     }
   }
-  // 플러그인과 플러그인 스킬은 플러그인째 켜고 끄고, SKILL.md가 이름 호출 전용인 스킬은 「항상」이 될 수 없다.
-  const whole = m.kind === 'plugin' || m.plugin_skill;
-  const noManual = whole && !m.manual_only;
-  const current = m.mode === 'exclude' ? 'exclude' : m.manual_only ? 'manual' : whole ? 'always' : m.mode;
-  right.appendChild(segControl([
-    {key: 'always', label: t().on, disabled: !!m.manual_only, title: m.manual_only ? t().skill_manual_md_tip : ''},
-    {key: 'manual', label: t().manual, cls: 'm', disabled: noManual, title: noManual ? t().member_whole_tip : ''},
-    {key: 'exclude', label: t().off, cls: 'x', title: m.plugin_skill ? t().member_plugin_skill_off_tip : ''}], current,
-    key => editGroup(whole && key === 'manual' ? 'always' : key, g.name, m.name, m.kind)));
+  if(m.kind === 'plugin'){
+    right.appendChild(segControl([{key: 'always', label: t().on}, {key: 'exclude', label: t().off, cls: 'x'}], m.mode,
+      key => editGroup(key, g.name, m.name, m.kind)));
+  } else {
+    // 플러그인째 켜지는 스킬은 「이름 칠 때만」이 안 되고, SKILL.md가 이름 호출 전용인 스킬은 「항상」이 될 수 없다.
+    const noManual = m.plugin_skill && !m.manual_only;
+    const current = m.mode === 'exclude' ? 'exclude' : m.manual_only ? 'manual' : m.plugin_skill ? 'always' : m.mode;
+    right.appendChild(groupModeSeg(current, m.manual_only, noManual, m.plugin_skill ? t().member_plugin_skill_off_tip : '',
+      key => editGroup(m.plugin_skill && key === 'manual' ? 'always' : key, g.name, m.name, m.kind)));
+  }
   const rm = gcEl('button', 'gc-x', t().remove); rm.type = 'button';
   rm.title = t().remove_tip(m.name, g.name); rm.ariaLabel = rm.title;
   rm.onclick = () => { if(confirm(t().remove_confirm(m.name, g.name))) editGroup('remove', g.name, m.name, m.kind); };
   right.appendChild(rm);
+  if(summary) row.appendChild(summary);
   row.appendChild(right);
   return row;
+}
+// 구성원 플러그인 속 스킬. 스킬을 하나라도 따로 정하면 플러그인을 끄고 스킬만 연결한다.
+function groupPluginRows(p, g, m){
+  if(!m.skills?.length) return [groupMemberRow(p, g, m)];
+  const list = gcEl('div', 'gc-sub');
+  for(const s of m.skills){
+    const line = gcEl('div', 'gc-s');
+    const current = s.mode === 'exclude' ? 'exclude' : s.manual_only ? 'manual' : s.mode;
+    const right = gcEl('span', 'gc-mr');
+    // 이름 호출 전용 스킬은 설정 없이도 이름 칠 때만이라, 다시 담을 때 always를 보낸다
+    right.appendChild(groupModeSeg(current, s.manual_only, false, '',
+      key => editGroup(s.manual_only && key === 'manual' ? 'always' : key, g.name, s.name, 'skill', undefined, undefined, m.name)));
+    line.append(gcEl('span', 'gc-mn', s.name), right);
+    list.appendChild(line);
+  }
+  const count = mode => m.skills.filter(s => s.mode === mode).length;
+  const changed = [['manual', t().manual], ['exclude', t().off]].filter(([mode]) => count(mode))
+    .map(([mode, label]) => `${label} ${count(mode)}`).join(' · ');
+  const summary = gcEl('span', 'gc-src', changed);
+  const fold = groupFold(JSON.stringify([p.project_dir, g.name, m.name]), m.name, list, summary);
+  const out = [groupMemberRow(p, g, m, fold, summary)];
+  if(m.split){
+    const parts = m.parts.length ? ' ' + t().group_split_parts(m.parts.join(', ')) : '';
+    out.push(gcEl('div', 'gc-note', t().group_split_note(m.name.split('@')[0]) + parts));
+  }
+  out.push(list);
+  return out;
+}
+// 그룹에 없는 플러그인 밖 스킬. 「제외」로 보이고, 고르면 구성원으로 담는다.
+function groupLooseRows(p, g){
+  const names = new Set(g.members.filter(m => m.kind === 'skill').map(m => m.name));
+  const rest = (p.loose_skills || []).filter(s => !names.has(s.name));
+  if(!rest.length) return [];
+  const list = gcEl('div', 'gc-sub');
+  for(const s of rest){
+    const line = gcEl('div', 'gc-s');
+    const right = gcEl('span', 'gc-mr');
+    if(s.source) right.appendChild(gcEl('span', 'gc-src', s.label));
+    right.appendChild(groupModeSeg('exclude', s.manual_only, false, '', async key => {
+      await editGroup('add', g.name, s.name, 'skill', s.source || undefined);
+      if(key === 'manual') await editGroup('manual', g.name, s.name, 'skill');
+    }));
+    line.append(gcEl('span', 'gc-mn', s.name), right);
+    list.appendChild(line);
+  }
+  const head = gcEl('div', 'gc-m gc-loose');
+  const label = t().group_loose(rest.length);
+  head.appendChild(groupFold(JSON.stringify([p.project_dir, g.name, '']), label, list, null, label));
+  return [head, list];
+}
+// 적용·다시 적용 확인창. 나눠 켜는 플러그인은 「항상」이 아니라 「스킬만 연결」로 적는다.
+function groupConfirm(g, project){
+  const on = (g.members || []).filter(m => m.mode !== 'exclude');
+  const plugins = on.filter(m => m.kind === 'plugin');
+  return t().assign_confirm(g.name, project, plugins.filter(m => !m.split).map(m => m.name).join(', ') || '-',
+    on.filter(m => m.kind === 'skill').length, !!g.instructions,
+    plugins.filter(m => m.split).map(m => t().group_split_count(m.name, m.skills.filter(s => s.mode !== 'exclude').length)).join(', '));
 }
 function groupAddSelect(p, g){
   const sel = gcEl('select', 'gc-add');
@@ -123,9 +202,6 @@ function groupAddSelect(p, g){
 }
 function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   const card = gcEl('section', 'gc' + (g.assigned ? ' cur' : '')); card.ariaLabel = g.name;
-  const applied = g.members.filter(m => m.mode !== 'exclude');
-  const plugins = applied.filter(m => m.kind === 'plugin');
-  const skills = applied.filter(m => m.kind === 'skill');
   const head = gcEl('div', 'gc-h');
   head.appendChild(gcEl('h3', '', g.name));
   const pill = groupPill(g, g.name === newGroup);
@@ -137,7 +213,7 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   apply.onclick = () => {
     if(g.assigned){
       if(confirm(t().unassign_confirm(g.name, p.project_dir))) assignSet('', apply);
-    } else if(confirm(t().assign_confirm(g.name, p.project_dir, plugins.map(m => m.name).join(', ') || '-', skills.length, !!g.instructions))){
+    } else if(confirm(groupConfirm(g, p.project_dir))){
       assignSet(g.name, apply);
     }
   };
@@ -149,7 +225,8 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
 
   const body = gcEl('div', 'gc-body');
   if(!g.members.length) body.appendChild(gcEl('div', 'gc-m gc-empty', t().group_empty_note));
-  for(const m of g.members) body.appendChild(groupMemberRow(p, g, m));
+  for(const m of g.members) body.append(...(m.kind === 'plugin' ? groupPluginRows(p, g, m) : [groupMemberRow(p, g, m)]));
+  body.append(...groupLooseRows(p, g));
   body.appendChild(groupAddSelect(p, g));
   if(g.status?.error) body.appendChild(gcEl('div', 'gc-note', g.status.error));
   const stillVisible = Object.entries(g.still_visible || {});
