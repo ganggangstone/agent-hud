@@ -210,6 +210,12 @@ def check_plugin_skills():
         assert out["Claude Code"]["expected"] == 3 and not out["Claude Code"]["missing"], out
         assert out["Codex"]["expected"] == 0, out
 
+        # .claude/skills를 관리에서 빼고 다시 적용하면, 링크 없이 플러그인만 꺼진 값이 남지 않는다
+        assert hud.set_link_dirs(proj, [".agents/skills"])[0]
+        apply()
+        assert not linked() and switches() == {"enabledPlugins": {"q@m": True}}, switches()
+        assert hud.set_link_dirs(proj, list(hud.GROUP_LINK_DIRS))[0]
+
         # s 제외: s는 링크가 없어 목록에도 호출에도 없다
         edit("exclude", "s", plugin="p@m")
         apply()
@@ -230,7 +236,7 @@ def check_plugin_skills():
         edit("always", "s", plugin="p@m")
         assert "plugin_skills" not in hud.read_sets()["g"] and hud._group_definition_hash(hud.read_sets()["g"]) == plain
         apply()
-        assert not linked() and not lines() and switches()["enabledPlugins"]["p@m"] is True
+        assert not linked() and not lines() and switches()["enabledPlugins"]["p@m"] is True and not overrides()
 
         # 다른 워크트리도 쓰는 동안에는 그 줄이 남고, 마지막 해제에서 블록이 없어지며 설정은 적용 전 값이 된다
         edit("manual", "s", plugin="p@m")
@@ -239,7 +245,7 @@ def check_plugin_skills():
         edit("add", "p@m", "plugin", group="whole")
         apply("whole")
         assert not linked() and linked(other) == ["dmi", "s", "t"] and len(lines()) == 3
-        assert switches()["enabledPlugins"]["p@m"] is True
+        assert switches()["enabledPlugins"]["p@m"] is True and not overrides(), overrides()
         apply()
         apply("")
         assert not linked() and len(lines()) == 3 and switches() == {"enabledPlugins": {"q@m": True}}, switches()
@@ -291,8 +297,12 @@ def check_plugin_skills():
         create = hud._create_skill_link
         hud._create_skill_link = lambda target, rel, name, source: "blocked" if name == "t" else create(target, rel, name, source)
         ok, err = hud.assign_set("g", proj)
+        assert not ok and not linked() and (open(local).read(), open(exclude).read()) == before, err
+        edit("add", "t", source=os.path.join(cache, "p@m", "2", "skills", "t"))    # 스킬로도 담은 경우
+        ok, err = hud.assign_set("g", proj)
         hud._create_skill_link = create
         assert not ok and not linked() and (open(local).read(), open(exclude).read()) == before, err
+        edit("remove", "t")
 
         # 스킬로 따로 담은 플러그인 스킬은 그 플러그인이 통째로 켜지지 않는 그룹에서만 이름 칠 때만이 된다
         source = os.path.join(cache, "q@m", "2", "skills", "s")
@@ -306,6 +316,66 @@ def check_plugin_skills():
         edit("add", "q@m", "plugin", group="loose")
         ok, err = hud.modify_group("manual", "loose", "s", "skill")
         assert not ok and card("loose")["s"]["plugin_skill"], err
+        apply("")
+
+        # 사용자가 블록 끝 표시를 지워도 해제가 사용자 규칙을 지우지 않는다
+        apply()
+        text = open(exclude).read().replace("# Agent HUD Task Group: end\n", "")
+        open(exclude, "w").write(text + "user-rule\n")
+        apply()
+        apply("")
+        assert "user-rule\n" in open(exclude).read() and open(exclude).read().startswith("mine\n")
+
+        # 해제 때 exclude를 못 쓰면, 다시 해제할 때 블록이 지워진다
+        open(exclude, "w").write("mine\n")
+        apply()
+        replace = hud._replace_text
+
+        def read_only(path, text):
+            if path == exclude:
+                raise OSError("read only")
+            replace(path, text)
+
+        hud._replace_text = read_only
+        ok, err = hud.assign_set("", proj)
+        hud._replace_text = replace
+        assert not ok and lines(), err
+        apply("")
+        assert open(exclude).read() == "mine\n"
+
+        # .claude/skills가 .agents/skills를 가리키는 체크아웃에서도 해제가 링크와 블록을 지운다
+        linked_repo = os.path.join(tmp, "linked-repo")
+        os.makedirs(os.path.join(linked_repo, ".agents", "skills"))
+        os.makedirs(os.path.join(linked_repo, ".claude"))
+        os.symlink("../.agents/skills", os.path.join(linked_repo, ".claude", "skills"))
+        subprocess.run(["git", "-C", linked_repo, "init", "-q"], check=True)
+        shared = os.path.join(linked_repo, ".git", "info", "exclude")
+        apply(at=linked_repo)
+        assert sorted(os.listdir(os.path.join(linked_repo, ".agents", "skills"))) == ["dmi", "s", "t"]
+        assert "/.agents/skills/s\n" in open(shared).read()
+        apply(at=linked_repo)
+        apply("", at=linked_repo)
+        assert not os.listdir(os.path.join(linked_repo, ".agents", "skills")) and "Agent HUD" not in open(shared).read()
+
+        # 플러그인이 싣지 않는 중첩 SKILL.md는 카드에 뜨지 않고 링크되지 않는다. 선언한 경로는 싣는다
+        root = os.path.join(cache, "p@m", "2")
+        for folder in ("skills/group/declared", "skills/group/hidden", "extra/under", "market/listed"):
+            make_skill(os.path.join(root, os.path.dirname(folder)), os.path.basename(folder))
+        os.makedirs(os.path.join(root, ".claude-plugin"))
+        json.dump({"skills": ["./skills/group/declared", "./extra", "../.."]},
+                  open(os.path.join(root, ".claude-plugin", "plugin.json"), "w"))
+        market = os.path.join(tmp, "market", ".claude-plugin")
+        os.makedirs(market)
+        json.dump({"plugins": [{"name": "p", "skills": "./market/listed"}]},
+                  open(os.path.join(market, "marketplace.json"), "w"))
+        json.dump({"m": {"installLocation": os.path.dirname(market)}},
+                  open(os.path.join(hud.CLAUDE_DIR, "plugins", "known_marketplaces.json"), "w"))
+        loaded = ["declared", "dmi", "listed", "s", "t", "under"]
+        assert [x["name"] for x in card()["p@m"]["skills"]] == loaded
+        apply()
+        assert sorted(os.listdir(os.path.join(proj, ".claude", "skills"))) == loaded
+        ok, err = hud.modify_group("exclude", "g", "hidden", "skill", plugin="p@m")
+        assert not ok, "싣지 않는 스킬의 설정을 받았다"
         apply("")
 
         # MCP도 plugin 인자로 같은 설정을 쓴다

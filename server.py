@@ -282,7 +282,7 @@ def collect_groups(ctx):
     assigned = read_json(SETS_FILE, {}).get(project_dir, "")
     sources = skill_sources(project_dir)
     plugin_sources = _plugin_skill_paths()
-    installed_skills = plugin_skills()
+    installed_skills = _loaded_plugin_skills()
     install_paths = {name: (entries[0] if entries else {}).get("installPath", "") for name, entries in read_json(
         os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json")).get("plugins", {}).items()}
     choices = skill_candidates()
@@ -2500,6 +2500,37 @@ def _included(entry, key):
     return [m for m in entry.get(key, ()) if m not in entry.get("excluded", ())]
 
 
+def _loaded_plugin_skills():
+    """설치된 플러그인 -> {스킬: 폴더} 중 Claude Code가 실제로 싣는 것. skills/ 바로 아래 폴더와,
+    plugin.json·마켓플레이스 항목의 skills에 선언한 폴더(그 자체가 스킬이거나 바로 아래 폴더들)다.
+    plugin_skills()는 더 깊은 SKILL.md까지 모두 돌려주므로 나눠 켤 때 쓰면 없던 스킬이 생긴다."""
+    plugins_dir = os.path.join(CLAUDE_DIR, "plugins")
+    markets = read_json(os.path.join(plugins_dir, "known_marketplaces.json"))
+    out = {}
+    for name, entries in read_json(os.path.join(plugins_dir, "installed_plugins.json")).get("plugins", {}).items():
+        plugin, _, market = name.rpartition("@")
+        location = (markets.get(market) or {}).get("installLocation")
+        listed = read_json(os.path.join(location, ".claude-plugin", "marketplace.json")).get("plugins", []) if location else []
+        from_market = next((item.get("skills") for item in listed if item.get("name") == plugin), None)
+        skills = {}
+        for e in entries:
+            root = e.get("installPath", "")
+            if not root:
+                continue
+            skills.update(_skill_source_folders(os.path.join(root, "skills")))
+            for value in (read_json(os.path.join(root, ".claude-plugin", "plugin.json")).get("skills"), from_market):
+                for declared in [value] if isinstance(value, str) else value if isinstance(value, list) else []:
+                    folder = os.path.normpath(os.path.join(root, str(declared)))
+                    if not (folder + os.sep).startswith(os.path.normpath(root) + os.sep):
+                        continue        # 플러그인 밖을 가리키는 선언은 따라가지 않는다
+                    if os.path.isfile(os.path.join(folder, "SKILL.md")):
+                        skills[os.path.basename(folder)] = folder
+                    else:
+                        skills.update(_skill_source_folders(folder))
+        out[name] = skills
+    return out
+
+
 def _split_plugins(entry, installed):
     """스킬을 따로 정해 나눠 켜는 플러그인. 지금 설치본에 없는 스킬의 설정만 남았으면 통째로 켠다."""
     chosen = entry.get("plugin_skills", {})
@@ -2515,15 +2546,16 @@ def _whole_plugin_paths(entry, installed):
 
 def _expand_group(project_dir, entry):
     """나눠 켜는 플러그인을 빼고 그 스킬을 skills·sources·manual에 더한 평평한 정의. 적용과 확인은 이것을 쓴다.
-    split은 나눠 켜는 플러그인, expanded는 거기서 펼친 {스킬: 플러그인}, conflicts는 이름이 겹쳐 못 담은 스킬이다."""
+    split은 나눠 켜는 플러그인, needed는 그 플러그인 대신 링크해야 하는 {스킬: 플러그인}, expanded는 그중 스킬로
+    따로 담지 않아 펼쳐 넣은 것, conflicts는 이름이 겹쳐 못 담은 스킬이다."""
     skills = _included(entry, "skills")
     flat = {k: v for k, v in entry.items() if k not in ("excluded", "plugin_skills")}
     flat.update(plugins=_included(entry, "plugins"), skills=list(skills), sources=dict(entry.get("sources", {})),
-                manual=[m for m in entry.get("manual", ()) if m in skills], split=[], expanded={}, conflicts=[])
+                manual=[m for m in entry.get("manual", ()) if m in skills], split=[], needed={}, expanded={}, conflicts=[])
     # 링크할 .claude/skills를 관리하지 않으면 Claude 설정도 쓰지 않으므로 나누지 않는다
     if not entry.get("plugin_skills") or ".claude/skills" not in link_dirs(project_dir):
         return flat
-    installed = plugin_skills()
+    installed = _loaded_plugin_skills()
     sources = skill_sources(project_dir)
     flat["split"] = _split_plugins(entry, installed)
     for plugin in flat["split"]:
@@ -2544,6 +2576,7 @@ def _expand_group(project_dir, entry):
             elif not same:
                 flat["conflicts"].append(name)
                 continue
+            flat["needed"][name] = plugin
             if chosen.get(name) == "manual":
                 flat["manual"].append(name)
     flat["manual"] = [m for m in flat["manual"] if m in flat["skills"]]
@@ -2574,7 +2607,8 @@ def _write_git_excludes(project_dir, restore):
     path = os.path.join(repo["common_dir"], "info", "exclude")
     old = _regular_file_text(path) or ""
     begin, end = GROUP_EXCLUDE_BLOCK
-    text = re.sub(f"(?ms)^{re.escape(begin)}.*?^{re.escape(end)}", "", old)
+    # 사용자가 끝 표시를 지웠으면 손대지 않는다. 다음 끝 표시까지의 사용자 규칙이 함께 지워지지 않게 한다
+    text = re.sub(f"(?m)^{re.escape(begin)}(?:/.*\n)*{re.escape(end.rstrip())}(?:\n|\\Z)", "", old)
     if lines:
         if text and not text.endswith("\n"):
             text += "\n"
@@ -2617,7 +2651,7 @@ def _set_plugin_skill(sets, action, group, member, kind, plugin):
         return False, "unknown task group member"
     every = entry.get("plugin_skills", {})
     chosen = every.get(plugin, {})
-    if member not in chosen and member not in plugin_skills().get(plugin, {}):
+    if member not in chosen and member not in _loaded_plugin_skills().get(plugin, {}):
         return False, "unknown plugin skill"
     if action == "always":
         chosen.pop(member, None)
@@ -2663,7 +2697,7 @@ def _modify_group(action, group, member, kind, source, *, existing_only=False, p
             if kind != "skill":
                 return False, "plugins cannot be by name only"
             actual = entry.get("sources", {}).get(member) or skill_sources(PROJECT_DIR).get(member)
-            if local_path(actual) in _whole_plugin_paths(entry, plugin_skills()):
+            if local_path(actual) in _whole_plugin_paths(entry, _loaded_plugin_skills()):
                 return False, "plugin skills switch with their plugin"
             manual = entry.setdefault("manual", [])
             if member not in manual:
@@ -3011,18 +3045,17 @@ def _adopt_legacy_group_links(project_dir, entry, sources):
 def _check_group_skill_links(project_dir, entry, saved, sources, dirs):
     """충돌이 이미 보이는 경우 지침과 링크를 바꾸기 전에 알린다."""
     links = saved.get("links", {})
-    split_paths = {local_path(path) for plugin in entry.get("split", ())
-                   for path in plugin_skills().get(plugin, {}).values()}
     for name in _included(entry, "skills"):
         src = entry.get("sources", {}).get(name) or sources.get(name)
         if not _valid_skill_name(name) or not src or not _skill_file_readable(src):
             raise ValueError(f"{name}: skill source is missing or unreadable")
         # 나눠 켜는 플러그인의 스킬은 링크로만 읽히는데, 같은 이름의 개인 스킬이 있으면 그쪽이 이긴다
         personal = os.path.join(CLAUDE_DIR, "skills", name, "SKILL.md")
-        if local_path(src) in split_paths and os.path.isfile(personal) and not _same_skill_file(
+        if name in entry.get("needed", ()) and os.path.isfile(personal) and not _same_skill_file(
                 personal, os.path.join(src, "SKILL.md")):
             raise ValueError(f"{name}: hidden by your personal skill of the same name in ~/.claude/skills")
-        for folder in [".claude/skills"] if name in entry.get("expanded", ()) else dirs:
+        rels = [".claude/skills"] if name in entry.get("expanded", ()) else dirs
+        for folder in dict.fromkeys(_skill_dir(project_dir, d) for d in rels):
             path = _link_path(project_dir, folder, name)
             state = _skill_path_state(project_dir, folder, name, src)
             if state == "blocked":
@@ -3135,7 +3168,9 @@ def _assign_set(name, project_dir):
     # 1) 스킬: 이 세트 것만 남긴다. 어느 세트에도 없는 스킬 링크는 사용자가 직접 건 것이므로 둔다.
     wanted = set(flat["skills"])
     # 플러그인에서 펼친 스킬은 .claude/skills에만 건다. 다른 폴더에 걸면 그 플러그인을 못 보던 에이전트에 새로 보인다
-    folders = lambda sk: [".claude/skills"] if sk in flat["expanded"] else dirs
+    # .claude/skills와 .agents/skills가 링크로 한 폴더면 실제 폴더 이름으로 걸고 적는다. 그래야 해제가 지운다
+    folders = lambda sk: list(dict.fromkeys(
+        _skill_dir(project_dir, d) for d in ([".claude/skills"] if sk in flat["expanded"] else dirs)))
     managed = {sk for v in sets.values() for sk in v["skills"]}
     errors = []
     pins = flat["sources"]
@@ -3193,8 +3228,8 @@ def _assign_set(name, project_dir):
         elif any(_skill_path_state(project_dir, d, sk, src) == "occupied" and not _same_skill_file(
                 os.path.join(path, "SKILL.md"), os.path.join(src, "SKILL.md")) for d, path in paths.items()):
             errors.append(f"{sk}: a different folder with this name is already in the project")
-    broken = [sk for sk in flat["expanded"] if _skill_path_state(project_dir, ".claude/skills", sk, pins[sk])
-              not in ("linked", "original", "occupied")]
+    broken = [sk for sk in flat["needed"] if _skill_path_state(
+        project_dir, ".claude/skills", sk, pins.get(sk) or sources.get(sk)) not in ("linked", "original", "occupied")]
     if broken:      # 스킬 없이 플러그인만 꺼지지 않게, 링크와 지침을 되돌리고 그만둔다
         rollback_errors = _rollback_group_files(
             project_dir, before_links, _group_link_snapshot(project_dir, snapshot_names), pre, changes)
@@ -3202,17 +3237,28 @@ def _assign_set(name, project_dir):
         if rollback_errors:
             error += "; rollback incomplete: " + "; ".join(rollback_errors)
         return False, error[:300]
-    had_excludes = bool(saved and saved.get("excludes"))
+    had_excludes = bool(saved and (saved.get("excludes") or saved.get("exclude_dirty")))
     if saved is not None:
         saved["links"] = links
         saved["owned_links"] = owned_links
-        excludes = _group_excludes(project_dir, [rel for rel in links if rel.rpartition("/")[0] == ".claude/skills"
+        claude_dir = _skill_dir(project_dir, ".claude/skills")
+        excludes = _group_excludes(project_dir, [rel for rel in links if rel.rpartition("/")[0] == claude_dir
                                                  and rel.rpartition("/")[2] in flat["expanded"]])
         if excludes:
             saved["excludes"] = excludes
         else:
             saved.pop("excludes", None)
 
+    # 이전 분할 적용이 쓴 플러그인 값과 펼친 스킬의 override 중 그대로인 것은 적용 전 값으로 되돌린 뒤 새 정의를 쓴다.
+    # 새 정의가 그 키를 안 쓰면(폴더를 바꿨거나 링크가 없어진 스킬) 옛 값이 남는다.
+    if name and saved is not None and "split" in saved:
+        ok, err = _restore_switches(project_dir, {
+            "enabledPlugins": saved.get("enabledPlugins", {}),
+            "skillOverrides": {k: e for k, e in saved.get("skillOverrides", {}).items() if k in saved["split"]}})
+        if ok:
+            del saved["split"]
+        else:
+            errors.append(err)
     # 2) 플러그인: 해제는 아래에서 적용 전 값으로 되돌린다. .claude/skills를 관리하지 않으면 Claude 설정도 쓰지 않는다.
     if name and ".claude/skills" in dirs:
         # 설치된 플러그인 전부에 값을 적는다. 하나라도 빠뜨리면 그건 전역 값을 물려받아
@@ -3223,6 +3269,8 @@ def _assign_set(name, project_dir):
             errors.append(err)
         # 플러그인 밖 스킬도 같은 규칙: 그룹에 있으면 켜고 없으면 끈다. 1)에서 건 링크까지 본 뒤에 센다.
         loose = loose_claude_skills(project_dir)
+        if flat["split"]:
+            saved["split"] = sorted(nm for nm, hit in loose.items() if hit["name"] in flat["needed"])
         if loose:
             manual = set(flat["manual"])
             ok, err = _set_skill_overrides({
@@ -3246,7 +3294,9 @@ def _assign_set(name, project_dir):
     if touch_excludes:
         try:
             _write_git_excludes(project_dir, restore)
+            saved.pop("exclude_dirty", None)
         except (OSError, ValueError) as e:
+            saved["exclude_dirty"] = True
             errors.append(f"git exclude: {e}")
     if errors:
         saved = restore.setdefault(project_dir, {})
