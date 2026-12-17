@@ -3945,10 +3945,16 @@ def cli_groups(args=()):
         print("정의된 Task Group이 없습니다. 대시보드에서 만들 수 있습니다.")
         return 0
     here = os.path.abspath(os.getcwd())
+    try:
+        with _group_transaction():
+            _sync_worktree_records(here)
+    except (OSError, ValueError):
+        pass
     assigned = read_json(SETS_FILE, {}).get(here, "")
     for name, entry in sets.items():
         mark = " ← 이 폴더에 적용됨" if name == assigned else ""
-        print(f"{name}  플러그인 {len(_included(entry, 'plugins'))} · 스킬 {len(_included(entry, 'skills'))}{mark}")
+        # 정의에 담은 구성원 수다. 플러그인 속 스킬별 설정과 플러그인이 펼치는 스킬은 세지 않는다
+        print(f"{name}  정의: 플러그인 {len(_included(entry, 'plugins'))} · 스킬 {len(_included(entry, 'skills'))}{mark}")
     return 0
 
 
@@ -4073,7 +4079,12 @@ def _mcp_edit_task_group(name, action, member=None, kind=None, source=None, inst
 
 def _mcp_get_active_task_group(project):
     with _group_transaction():
-        return _task_group_status(_registered_task_project(project))
+        project = _registered_task_project(project)
+        try:
+            _sync_worktree_records(project)     # 옮긴 워크트리의 적용 기록을 화면과 같이 이어받는다
+        except (OSError, ValueError):
+            pass
+        return _task_group_status(project)
 
 
 def _mcp_set_active_task_group(project, task_group):
@@ -4098,7 +4109,8 @@ def cli_mcp():
 
     @mcp.tool()
     def list_task_groups() -> dict:
-        """List the Task Groups configured in Agent HUD."""
+        """List the Task Groups configured in Agent HUD. plugins and skills count the members saved in the
+        definition (not excluded ones); skills a plugin brings along and per-skill settings inside a plugin are not counted."""
         return _mcp_list_task_groups()
 
     @mcp.tool()
@@ -4130,7 +4142,10 @@ def cli_mcp():
         (with kind plugin for a plugin) or manual brings it back.
         To change one skill inside a member plugin, give plugin (name@marketplace) and the skill
         folder as member with manual, always or exclude. Such a plugin is switched off when applied
-        and its remaining skills are linked into .claude/skills, so they are called /name.
+        and its remaining skills are linked into .claude/skills (only when the project manages that folder),
+        so they are called /name, or /<plugin>-<skill> when the name matches a Claude Code built-in skill.
+        The plugin stays split while any setting remains, even for a skill an update removed; give always to
+        delete such a setting.
         """
         return _mcp_edit_task_group(name, action, member, kind, source, instructions, plugin)
 

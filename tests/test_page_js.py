@@ -725,7 +725,8 @@ const gone = [{name: 'old@x', kind: 'plugin', mode: 'always', on: false, missing
 const goneCard = cards(draw([{...cur, members: gone}]))[0];
 assert.deepStrictEqual(goneCard.find(e => e.className === 'gc-m').map(r => r.find(e => e.className === 'gc-miss').length), [1, 1]);
 assert.strictEqual(goneCard.find(e => e.className === 'skt-seg').length, 0);
-assert(goneCard.find(e => e.className === 'gc-x').length === 2 && groupConfirm({name: 'dev', members: gone}, '/p').includes('0 skill'));
+assert(goneCard.find(e => e.className === 'gc-x').length === 2 && groupConfirm({name: 'dev', members: gone}, '/p').includes('0 skill') && groupConfirm({name: 'dev', members: gone}, '/p').includes(T.en.assign_confirm_gone('old@x, ghost')));
+assert(groupConfirm({name: 'dev', members: [{...plugin, skills: [...plugin.skills, {name: 'removed', mode: 'manual', missing: true}]}]}, '/p').includes('Skills only: mp@x (2)'));
 assert(cards(draw([{...cur, split_blocked: true}]))[0].textContent.includes(T.en.group_split_blocked));
 assert(cards(draw([{...cur, override_drift: [{name: 'tdd', expected: 'manual', actual: 'exclude'}]}]))[0].textContent.includes(T.en.group_drift_line('tdd', T.en.off, T.en.manual)));
 plugin.skills.push({name: 'code-review', mode: 'always', manual_only: false, alias: 'mp-code-review'});

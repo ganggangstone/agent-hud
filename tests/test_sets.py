@@ -492,6 +492,8 @@ def check_worktree_records():
         moved = os.path.join(tmp, "moved")
         git("worktree", "move", first, moved)
         group = lambda at: hud.collect_groups({"project_dir": at})["groups"][0]
+        hud.known_projects = lambda: [proj, moved]
+        assert hud._mcp_get_active_task_group(moved)["task_group"] == "g", "MCP 가 옮긴 워크트리의 적용을 모른다"
         assert group(moved)["assigned"], "옮긴 워크트리가 적용 중으로 보이지 않는다"
         ok, err = hud.assign_set("", moved)
         assert ok and not os.listdir(os.path.join(moved, ".claude", "skills")), err

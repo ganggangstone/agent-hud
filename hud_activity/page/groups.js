@@ -172,9 +172,11 @@ function groupLooseRows(p, g){
 function groupConfirm(g, project){
   const on = (g.members || []).filter(m => m.mode !== 'exclude' && !m.missing);
   const plugins = on.filter(m => m.kind === 'plugin');
+  const gone = (g.members || []).filter(m => m.mode !== 'exclude' && m.missing).map(m => m.name);
   return t().assign_confirm(g.name, project, plugins.filter(m => !m.split).map(m => m.name).join(', ') || '-',
     on.filter(m => m.kind === 'skill').length, !!g.instructions,
-    plugins.filter(m => m.split).map(m => t().group_split_count(m.name, m.skills.filter(s => s.mode !== 'exclude').length)).join(', '));
+    plugins.filter(m => m.split).map(m => t().group_split_count(m.name, m.skills.filter(s => s.mode !== 'exclude' && !s.missing).length)).join(', '))
+    + (gone.length ? '\n\n' + t().assign_confirm_gone(gone.join(', ')) : '');
 }
 function groupAddSelect(p, g){
   const sel = gcEl('select', 'gc-add');
