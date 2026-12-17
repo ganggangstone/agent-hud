@@ -307,7 +307,8 @@ def collect_groups(ctx):
                 "skills": [{"name": sk, "mode": chosen.get(sk, "always"),
                             "manual_only": _manual_only(os.path.join(path, "SKILL.md")),
                             # 나눠 켜면 내장 스킬과 같은 이름은 별칭으로 부른다
-                            "alias": _link_name(name, sk) if split and _link_name(name, sk) != sk else None}
+                            "alias": next((link for link, orig in flat["aliased"].items()
+                                           if orig == sk and flat["expanded"][link] == name), None)}
                            for sk, path in sorted(installed_skills.get(name, {}).items())]
                           + [{"name": sk, "mode": mode, "manual_only": False, "missing": True}
                              for sk, mode in sorted(chosen.items()) if sk not in installed_skills.get(name, {})]}
@@ -2672,7 +2673,7 @@ def _write_git_excludes(project_dir, restore):
     old = _regular_file_text(path) or ""
     begin, end = GROUP_EXCLUDE_BLOCK
     # 사용자가 끝 표시를 지웠으면 손대지 않는다. 다음 끝 표시까지의 사용자 규칙이 함께 지워지지 않게 한다
-    block = re.compile(f"(?m)^{re.escape(begin)}((?:/.*\n)*){re.escape(end.rstrip())}(?:\n|\Z)")
+    block = re.compile(f"(?m)^{re.escape(begin)}((?:/.*\n)*){re.escape(end.rstrip())}(?:\n|\\Z)")
     kept = [line for m in block.finditer(old) for line in m.group(1).splitlines() if not _EXCLUDE_LINK.match(line)]
     text = block.sub("", old)
     if kept:
@@ -2962,7 +2963,7 @@ def _local_switches(project_dir):
     return {k: dict(data.get(k)) if isinstance(data.get(k), dict) else {} for k in ("enabledPlugins", "skillOverrides")}
 
 
-def _group_definition_hash(entry):
+def _group_definition_hash(entry, aliased=None):
     members = {key: sorted(set(entry.get(key, ()))) for key in ("plugins", "skills", "manual")}
     pins = entry.get("sources", {})
     members["sources"] = {name: pins[name] for name in members["skills"] if name in pins}
@@ -2972,6 +2973,8 @@ def _group_definition_hash(entry):
         members["excluded"] = sorted(set(entry["excluded"]))
     if entry.get("plugin_skills"):
         members["plugin_skills"] = entry["plugin_skills"]
+    if aliased:     # 내장 이름과 겹쳐 별칭으로 링크하는 스킬. 별칭 도입 전에 적용한 그룹은 다시 적용해야 한다
+        members["aliased"] = aliased
     data = json.dumps(members, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
@@ -3403,7 +3406,7 @@ def _assign_set(name, project_dir):
         saved["error"] = ("partly applied: " + "; ".join(errors))[:300]
     elif name:
         saved.pop("error", None)
-        saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry)}
+        saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry, flat["aliased"])}
     else:
         restore.pop(project_dir, None)
     if name:
@@ -4003,7 +4006,8 @@ def _task_group_status(project, entry=None):
     record = saved.get("applied_definition", {})
     definition = "off" if not assigned else "unknown"
     if assigned and record.get("name") == assigned:
-        definition = "current" if record.get("hash") == _group_definition_hash(entry) else "stale"
+        definition = "current" if record.get("hash") == _group_definition_hash(
+            entry, _expand_group(project, entry)["aliased"]) else "stale"
     return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",
             "error": error}

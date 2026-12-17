@@ -625,6 +625,29 @@ def check_builtin_names():
         assert json.load(open(local))["skillOverrides"] == {"p-code-review": "user-invocable-only",
                                                             "q-code-review": "user-invocable-only"}
         assert hud.collect_groups({"project_dir": proj})["groups"][0]["override_drift"] == []
+        ok, err = hud.assign_set("", proj)
+        assert ok, err
+        # 별칭을 도입하기 전에 적용한 그룹은 다시 적용하라고 알리고, 다시 적용하면 옛 링크가 별칭으로 바뀐다
+        json.dump({"g": {"plugins": ["p@m"], "skills": [], "plugin_skills": {"p@m": {"code-review": "manual"}}}},
+                  open(hud.MODES_FILE, "w"))
+        builtin = hud.BUILTIN_SKILLS
+        hud.BUILTIN_SKILLS = frozenset()
+        ok, err = hud.assign_set("g", proj)
+        hud.BUILTIN_SKILLS = builtin
+        assert ok and "code-review" in os.listdir(skills), err
+        state = lambda: hud.collect_groups({"project_dir": proj})["groups"][0]["status"]["definition"]
+        assert state() == "stale", "별칭 도입 전에 적용한 그룹이 현재로 보인다"
+        ok, err = hud.assign_set("g", proj)
+        assert ok and "code-review" not in os.listdir(skills) and "p-code-review" in os.listdir(skills) and state() == "current", err
+        # 같은 스킬을 스킬로도 담았으면 그 이름 그대로 링크되고 카드도 별칭을 안내하지 않는다
+        src = os.path.join(hud.plugin_skills()["p@m"]["code-review"])
+        data = json.load(open(hud.MODES_FILE))
+        data["g"].update(skills=["code-review"], sources={"code-review": src})
+        json.dump(data, open(hud.MODES_FILE, "w"))
+        ok, err = hud.assign_set("g", proj)
+        assert ok and "code-review" in os.listdir(skills), err
+        shown = {s["name"]: s["alias"] for s in hud.collect_groups({"project_dir": proj})["groups"][0]["members"][0]["skills"]}
+        assert shown["code-review"] is None, shown
     finally:
         shutil.rmtree(tmp)
 
