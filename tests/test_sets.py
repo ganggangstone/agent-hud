@@ -428,6 +428,16 @@ def check_leftovers():
         rows = hud.collect_skills({"project_dir": proj})["rows"]
         assert [s["id"] for r in rows if r["name"] == "p@m" for s in r["skills"]] == ["s", "t"], "싣지 않는 스킬이 스킬 탭에 보인다"
         assert "hidden" not in hud.skill_sources(proj) and "hidden" not in hud.skill_candidates()
+        # 설치 기록이 여럿이면 첫 설치판의 스킬만 보인다(버전·구성 요소를 읽는 설치판과 같다)
+        second = os.path.join(tmp, "second")
+        make_skill(os.path.join(second, "skills"), "only-second")
+        path = os.path.join(hud.CLAUDE_DIR, "plugins", "installed_plugins.json")
+        data = json.load(open(path))
+        data["plugins"]["p@m"].append({"installPath": second})
+        json.dump(data, open(path, "w"))
+        rows = hud.collect_skills({"project_dir": proj})["rows"]
+        assert [s["id"] for r in rows if r["name"] == "p@m" for s in r["skills"]] == ["s", "t"]
+        assert "only-second" not in hud.skill_sources(proj)
     finally:
         shutil.rmtree(tmp)
 

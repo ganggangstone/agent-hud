@@ -2491,7 +2491,7 @@ def _current_plugin_path(path):
     market, plugin, _, *rest = parts
     plugin_id = f"{plugin}@{market}"
     roots = [e.get("installPath", "") for e in read_json(os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json"))
-             .get("plugins", {}).get(plugin_id, []) if e.get("installPath")]
+             .get("plugins", {}).get(plugin_id, [])[:1] if e.get("installPath")]
     if not roots or any((path + os.sep).startswith(root + os.sep) for root in roots):
         return path
     return _loaded_plugin_skills().get(plugin_id, {}).get(rest[-1]) or os.path.join(roots[0], "skills", rest[-1])
@@ -2547,7 +2547,7 @@ def _loaded_plugin_skills():
         listed = read_json(os.path.join(location, ".claude-plugin", "marketplace.json")).get("plugins", []) if location else []
         from_market = next((item.get("skills") for item in listed if item.get("name") == plugin), None)
         skills = {}
-        for e in entries:
+        for e in entries[:1]:       # 설치 기록이 여럿이면 HUD 가 다른 곳에서도 쓰는 첫 설치판만 쓴다
             root = e.get("installPath", "")
             if not root:
                 continue
