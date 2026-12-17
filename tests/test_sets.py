@@ -687,6 +687,19 @@ def check_drift():
                            {"name": "t", "expected": "always", "actual": "manual"}], drift()
         hud.assign_set("g", proj)
         assert drift() == []
+        # 그룹에 없어 적용이 제외로 쓴 스킬을 다시 켜도 알린다. 공유 설정의 name-only 도 적용이 이긴다
+        make_skill(os.path.join(hud.CLAUDE_DIR, "skills"), "own")
+        os.makedirs(os.path.join(proj, ".claude"), exist_ok=True)
+        shared = os.path.join(proj, ".claude", "settings.json")
+        json.dump({"skillOverrides": {"t": "name-only"}}, open(shared, "w"))
+        ok, err = hud.assign_set("g", proj)
+        assert ok and hud.skill_overrides(proj)[0]["own"] == "off" and hud.skill_overrides(proj)[0]["t"] == "on", err
+        assert drift() == []
+        data = json.load(open(local)); data["skillOverrides"]["own"] = "on"; json.dump(data, open(local, "w"))
+        assert drift() == [{"name": "own", "expected": "exclude", "actual": "always"}], drift()
+        # .claude/skills 를 관리하지 않으면 적용이 Claude 설정을 쓰지 않으므로 알릴 것도 없다
+        assert hud.set_link_dirs(proj, [".agents/skills"])[0]
+        assert drift() == []
     finally:
         shutil.rmtree(tmp)
 

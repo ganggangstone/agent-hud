@@ -359,17 +359,16 @@ def collect_groups(ctx):
 
 def _override_drift(project_dir, entry):
     """적용한 그룹이 정한 skillOverrides와 지금 값이 다른 스킬 -> [{name, expected, actual}]. 값은 항상·이름 칠 때만·제외로 적는다."""
+    # .claude/skills 를 관리하지 않으면 적용이 Claude 설정을 쓰지 않으므로 비교할 것이 없다
+    if ".claude/skills" not in link_dirs(project_dir):
+        return []
     flat = _expand_group(project_dir, entry)
     overrides = skill_overrides(project_dir)[0]
     mode = lambda value: {None: "always", "on": "always", "user-invocable-only": "manual", "off": "exclude"}.get(value, value)
     out = []
     for name in sorted(loose_claude_skills(project_dir)):
-        if name in flat["skills"]:
-            expected = "manual" if name in flat["manual"] else "always"
-        elif name in entry.get("excluded", ()):
-            expected = "exclude"
-        else:
-            continue
+        # 적용이 쓰는 값과 같다: 그룹 스킬은 항상·이름 칠 때만, 그룹에 없거나 제외한 스킬은 제외
+        expected = ("manual" if name in flat["manual"] else "always") if name in flat["skills"] else "exclude"
         actual = mode(overrides.get(name))
         if actual != expected:
             out.append({"name": name, "expected": expected, "actual": actual})
@@ -2453,7 +2452,7 @@ def _set_skill_overrides(changes, project_dir):
     for name, value in changes.items():
         if value != "on":
             ov[name] = value
-        elif shared.get(name) in SKILL_HIDDEN:
+        elif shared.get(name) in SKILL_OVERRIDE_VALUES and shared[name] != "on":     # 공유 설정의 값(name-only 포함)을 이기려면 "on"을 쓴다
             ov[name] = "on"
         else:
             ov.pop(name, None)
