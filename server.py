@@ -3767,6 +3767,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *a): pass
 
+    def _local_request(self):
+        """Host 가 이 서버의 loopback 주소와 실제 포트일 때만(DNS rebinding 방지), 변경 요청은 거기에 Origin 이 있으면
+        같은 출처일 때만 받는다. Origin 이 없는 요청(CLI·세션 훅·MCP)은 브라우저가 보낸 것이 아니므로 받는다."""
+        host = self.headers.get("Host")
+        if host is not None:
+            name, _, port = host.rpartition(":")
+            if name not in ("127.0.0.1", "localhost", "[::1]") or port != str(self.server.server_address[1]):
+                return False
+        origin = self.headers.get("Origin")
+        return self.command in ("GET", "HEAD") or origin is None or origin == f"http://{host}"
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if not self._local_request():
+            self.close_connection = True
+            self._api_error("forbidden request origin", 403)
+            return False
+        return True
+
     def _send_body(self, body, content_type, code=200):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
