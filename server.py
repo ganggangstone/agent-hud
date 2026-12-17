@@ -1157,11 +1157,11 @@ SKILL_ROOTS_PROJECT = [
 
 SKILL_ROOTS_HOME = [
     (".claude/skills", ["Claude Code", "Cursor", "Copilot"]),
-    (".agents/skills", ["Codex", "Cursor", "Copilot"]),
+    (".agents/skills", ["Codex", "Cursor", "Copilot", "Antigravity"]),  # agy 1.5.32가 읽는 것을 실측했다
     (".cursor/skills", ["Cursor"]),
     (".codex/skills", ["Cursor"]),
     (".copilot/skills", ["Copilot"]),
-    (".gemini/config/skills", ["Antigravity"]),  # agy는 ~/.agents/skills를 읽지 않는다
+    (".gemini/config/skills", ["Antigravity"]),
     (".gemini/antigravity-cli/skills", ["Antigravity"]),  # agy CLI 전역(Antigravity 공식 문서)
 ]
 
