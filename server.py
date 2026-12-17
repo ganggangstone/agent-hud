@@ -487,23 +487,10 @@ def _list_agents(dir_path):
     return out
 
 
-def _walk_skills(root):
-    """root 아래 SKILL.md를 가진 폴더를 {이름: 경로}로. 플러그인은 skills/misc/x처럼 중첩된다."""
-    out = {}
-    if not os.path.isdir(root):
-        return out
-    for base, dirs, files in os.walk(root):
-        if "SKILL.md" in files:
-            out[os.path.basename(base)] = base
-            dirs[:] = []  # 스킬 폴더 안으로는 더 들어가지 않는다
-    return out
-
-
-def _list_skills(dir_path):
-    """SKILL.md를 가진 폴더를 전부. mattpocock은 skills/misc/<이름>처럼 한 겹 더 들어가
-    있어서, 바로 아래만 보면 스킬 37개가 0개로 보인다."""
+def _list_skills(found):
+    """{스킬 폴더 이름: 경로}를 스킬 행으로. 플러그인은 Claude Code가 실제로 싣는 스킬만 넘긴다."""
     out = []
-    for sid, path in sorted(_walk_skills(dir_path).items()):
+    for sid, path in sorted(found.items()):
         name, desc, issues = _skill_meta(os.path.join(path, "SKILL.md"), sid)
         out.append({"id": sid, "name": name, "desc": desc, "path": path, "issues": issues})
     return out
@@ -1295,15 +1282,8 @@ def plugin_components(install_path):
 
 
 def plugin_skills():
-    """설치된 플러그인 -> {스킬 이름: 폴더 경로}. 플러그인이 곧 스킬 묶음이다."""
-    installed = read_json(os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json")).get("plugins", {})
-    out = {}
-    for name, entries in installed.items():
-        skills = {}
-        for e in entries:
-            skills.update(_walk_skills(os.path.join(e.get("installPath", ""), "skills")))
-        out[name] = skills
-    return out
+    """설치된 플러그인 -> {스킬 이름: 폴더 경로}. Claude Code가 실제로 싣는 스킬만이다."""
+    return _loaded_plugin_skills()
 
 
 def _link_path(project_dir, rel, skill):
@@ -2134,6 +2114,7 @@ def collect_skills(ctx):
     installed = read_json(os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json")).get("plugins", {})
     marketplaces = read_json(os.path.join(CLAUDE_DIR, "plugins", "known_marketplaces.json"))
     sets = read_sets()
+    loaded = plugin_skills()
 
     copies = _plugin_copies(index)
     managed = link_dirs(project_dir)
@@ -2174,7 +2155,7 @@ def collect_skills(ctx):
         install_path = entry.get("installPath", "")
         mp_name = name.split("@", 1)[1] if "@" in name else None
         mp_src = (marketplaces.get(mp_name) or {}).get("source", {})
-        skills = _list_skills(os.path.join(install_path, "skills")) if install_path else []
+        skills = _list_skills(loaded.get(name, {}))
         for sk in skills:
             # 플러그인 폴더 자체는 Claude Code만 읽는다. 스킬 폴더에 링크나 복사본이 있으면
             # 그 폴더를 읽는 에이전트를 더한다.
@@ -2503,7 +2484,7 @@ def _included(entry, key):
 def _loaded_plugin_skills():
     """설치된 플러그인 -> {스킬: 폴더} 중 Claude Code가 실제로 싣는 것. skills/ 바로 아래 폴더와,
     plugin.json·마켓플레이스 항목의 skills에 선언한 폴더(그 자체가 스킬이거나 바로 아래 폴더들)다.
-    plugin_skills()는 더 깊은 SKILL.md까지 모두 돌려주므로 나눠 켤 때 쓰면 없던 스킬이 생긴다."""
+    더 깊은 폴더의 SKILL.md는 Claude Code가 싣지 않으므로 스킬로 보이거나 링크되면 없던 스킬이 생긴다."""
     plugins_dir = os.path.join(CLAUDE_DIR, "plugins")
     markets = read_json(os.path.join(plugins_dir, "known_marketplaces.json"))
     out = {}

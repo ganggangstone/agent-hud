@@ -385,6 +385,53 @@ def check_plugin_skills():
         shutil.rmtree(tmp)
 
 
+def plugin_env(tmp):
+    """임시 HOME에 플러그인 p@m(스킬 s, t)을 깔고, git 프로젝트와 서버 모듈을 돌려준다."""
+    fresh = importlib.util.spec_from_file_location("hud_leftovers", os.path.join(ROOT, "server.py"))
+    hud = importlib.util.module_from_spec(fresh)
+    fresh.loader.exec_module(hud)
+    hud.HOME = os.path.join(tmp, "home")
+    hud.CLAUDE_DIR = os.path.join(hud.HOME, ".claude")
+    hud.MANAGED_SETTINGS = os.path.join(tmp, "managed.json")
+    hud.MODES_FILE = os.path.join(tmp, "modes.json")
+    hud.SETS_FILE = os.path.join(tmp, "sets.json")
+    hud.PROJECTS_FILE = os.path.join(tmp, "projects.json")
+    hud.LINK_DIRS_FILE = os.path.join(tmp, "link-dirs.json")
+    hud._codex_config = lambda: {}
+    cache = os.path.join(hud.CLAUDE_DIR, "plugins", "cache")
+
+    def install(version="1", skills=("s", "t"), plugin="p@m"):
+        root = os.path.join(cache, plugin, version)
+        for name in skills:
+            make_skill(os.path.join(root, "skills"), name)
+        os.makedirs(os.path.join(hud.CLAUDE_DIR, "plugins"), exist_ok=True)
+        path = os.path.join(hud.CLAUDE_DIR, "plugins", "installed_plugins.json")
+        data = json.load(open(path)) if os.path.exists(path) else {"plugins": {}}
+        data["plugins"][plugin] = [{"installPath": root}]
+        json.dump(data, open(path, "w"))
+        return root
+
+    proj = os.path.join(tmp, "repo")
+    os.makedirs(proj)
+    subprocess.run(["git", "-C", proj, "init", "-q"], check=True)
+    return hud, install, proj
+
+
+def check_leftovers():
+    """플러그인 속 스킬 설정의 남은 경계: 실제로 싣는 스킬만 보인다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        root = install()
+        make_skill(os.path.join(root, "skills", "group"), "hidden")      # Claude Code가 싣지 않는 중첩 폴더
+        rows = hud.collect_skills({"project_dir": proj})["rows"]
+        assert [s["id"] for r in rows if r["name"] == "p@m" for s in r["skills"]] == ["s", "t"], "싣지 않는 스킬이 스킬 탭에 보인다"
+        assert "hidden" not in hud.skill_sources(proj) and "hidden" not in hud.skill_candidates()
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     main()
     check_plugin_skills()
+    check_leftovers()
