@@ -726,6 +726,7 @@ const goneCard = cards(draw([{...cur, members: gone}]))[0];
 assert.deepStrictEqual(goneCard.find(e => e.className === 'gc-m').map(r => r.find(e => e.className === 'gc-miss').length), [1, 1]);
 assert.strictEqual(goneCard.find(e => e.className === 'skt-seg').length, 0);
 assert(goneCard.find(e => e.className === 'gc-x').length === 2 && groupConfirm({name: 'dev', members: gone}, '/p').includes('0 skill'));
+assert(cards(draw([{...cur, split_blocked: true}]))[0].textContent.includes(T.en.group_split_blocked));
 // 같은 plugin 행에 사라진 스킬 설정이 있으면 펼친 목록에 보인다
 plugin.skills.push({name: 'removed', mode: 'manual', manual_only: false, missing: true});
 assert.strictEqual(subs(drawSplit())[0].find(e => e.className === 'gc-miss').length, 1);

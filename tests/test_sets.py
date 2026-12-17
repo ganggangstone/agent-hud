@@ -458,6 +458,12 @@ def check_gone():
         assert "missing" not in members["p@m"]
         ok, err = hud.modify_group("remove", "g", "gone@m"); assert ok, err
         ok, err = hud.modify_group("remove", "g", "nope", "skill"); assert ok, err
+        # .claude/skills를 관리하지 않으면 속 스킬 설정은 적용되지 않는다고 카드가 알린다
+        group = lambda: hud.collect_groups({"project_dir": proj})["groups"][0]
+        assert not group()["split_blocked"]
+        assert hud.set_link_dirs(proj, [".agents/skills"])[0]
+        assert group()["split_blocked"]
+        assert hud.set_link_dirs(proj, list(hud.GROUP_LINK_DIRS))[0]
         # 「항상」을 누르면 설정이 지워지고, 하나도 안 남으면 통째로 켠다
         ok, err = hud.modify_group("always", "g", "old", "skill", plugin="p@m")
         assert ok, err

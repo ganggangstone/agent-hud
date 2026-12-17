@@ -329,6 +329,9 @@ def collect_groups(ctx):
                          "manual_only": _manual_only(os.path.join(pinned.get(sk) or sources[sk], "SKILL.md")),
                          "on": all(_skill_path_state(project_dir, d, sk, pinned.get(sk) or sources[sk]) in ("linked", "original")
                                    for d in link_dirs(project_dir))} for sk in entry["skills"]],
+            # 속 스킬 설정이 있는데 .claude/skills를 관리하지 않으면 적용 때 그 설정은 쓰이지 않는다
+            "split_blocked": ".claude/skills" not in link_dirs(project_dir) and any(
+                entry.get("plugin_skills", {}).get(p) for p in _included(entry, "plugins")),
             "still_visible": _still_visible(project_dir, entry) if gname == assigned else {},
             "codex_command": _codex_command(project_dir, entry) if gname == assigned else "",
         })
