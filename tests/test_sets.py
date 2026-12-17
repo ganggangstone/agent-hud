@@ -452,6 +452,19 @@ def check_update():
         assert status() == "current"
         ok, err = hud.assign_set("", proj)
         assert ok and not os.listdir(os.path.join(proj, ".claude", "skills")), err
+        # 스킬이 plugin.json 이 선언한 다른 폴더로 옮겨 가도 같은 이름의 새 판 스킬을 가리킨다
+        third = install("3", skills=("t",))
+        make_skill(os.path.join(third, "extra"), "s")
+        os.makedirs(os.path.join(third, ".claude-plugin"))
+        json.dump({"skills": ["./extra"]}, open(os.path.join(third, ".claude-plugin", "plugin.json"), "w"))
+        assert hud.read_sets()["g"]["sources"]["s"] == os.path.join(third, "extra", "s"), hud.read_sets()["g"]["sources"]
+        ok, err = hud.assign_set("g", proj)
+        assert ok, err
+        assert os.path.realpath(os.path.join(proj, ".claude", "skills", "s")) == os.path.join(third, "extra", "s")
+        # 새 판에서 사라졌으면 옛 폴더가 남아 있어도 없어짐으로 보인다
+        fourth = install("4", skills=("t",))
+        members = {m["name"]: m for m in hud.collect_groups({"project_dir": proj})["groups"][0]["members"]}
+        assert members["s"]["missing"], members["s"]
     finally:
         shutil.rmtree(tmp)
 

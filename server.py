@@ -2482,18 +2482,20 @@ def _group_transaction():
 
 
 def _current_plugin_path(path):
-    """플러그인 캐시(plugins/cache/<마켓>/<플러그인>/<판>/...) 안의 폴더가 업데이트 전 판이면, 같은 상대 경로의 지금 설치 판 폴더.
-    업데이트는 새 판 폴더를 만들고 옛 폴더를 한동안 남기므로, 옛 폴더를 고른 스킬이 새 판과 이름이 겹치거나 옛 내용을 읽는다."""
+    """플러그인 캐시(plugins/cache/<마켓>/<플러그인>/<판>/...) 안의 폴더가 업데이트 전 판이면, 지금 로드되는 같은 이름의 스킬 폴더.
+    업데이트는 새 판 폴더를 만들고 옛 폴더를 한동안 남기므로, 옛 폴더를 고른 스킬이 새 판과 이름이 겹치거나 옛 내용을 읽는다.
+    스킬이 선언 경로로 옮겨 갔어도 플러그인 ID 와 이름으로 찾고, 새 판에 없으면 읽을 수 없는 경로를 돌려줘 없어짐으로 보이게 한다."""
     cache = os.path.join(CLAUDE_DIR, "plugins", "cache") + os.sep
     parts = path[len(cache):].split(os.sep) if isinstance(path, str) and path.startswith(cache) else []
     if len(parts) < 4:
         return path
     market, plugin, _, *rest = parts
+    plugin_id = f"{plugin}@{market}"
     roots = [e.get("installPath", "") for e in read_json(os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json"))
-             .get("plugins", {}).get(f"{plugin}@{market}", [])]
-    if any(root and (path + os.sep).startswith(root + os.sep) for root in roots):
+             .get("plugins", {}).get(plugin_id, []) if e.get("installPath")]
+    if not roots or any((path + os.sep).startswith(root + os.sep) for root in roots):
         return path
-    return next((c for c in (os.path.join(root, *rest) for root in roots if root) if os.path.isdir(c)), path)
+    return _loaded_plugin_skills().get(plugin_id, {}).get(rest[-1]) or os.path.join(roots[0], "skills", rest[-1])
 
 
 def read_sets():
