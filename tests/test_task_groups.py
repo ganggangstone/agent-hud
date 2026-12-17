@@ -153,7 +153,6 @@ def main():
         restore_file = Path(hud.SETS_FILE + ".restore")
         older = json.loads(restore_file.read_text())
         older[proj].pop("links")
-        older[proj].pop("owned_links")
         restore_file.write_text(json.dumps(older))
         dst.symlink_to(source)
         check(hud.assign_set("hack", proj))

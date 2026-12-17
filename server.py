@@ -3211,16 +3211,15 @@ def _assign_set(name, project_dir):
     flat = _expand_group(project_dir, entry)
     # 나눠 켜는 그룹은 플러그인을 끄므로, 링크를 모두 걸 수 있는지 먼저 확인한다
     strict_group = bool(entry.get("instructions") or entry.get("project_only") or flat["split"])
-    owned_links = strict_group or bool(saved and (saved.get("owned_links") or saved.get("instructions")))
-    legacy_links = not owned_links
     if name and saved is None:
         saved = restore[project_dir] = {}
     dirs = link_dirs(project_dir)
     sources = skill_sources(project_dir)
-    if owned_links and saved is not None and "links" not in saved:
+    # HUD가 건 링크만 정리하므로, 기록이 없던 옛 적용은 그 그룹의 원본과 일치하는 링크만 이어받는다
+    if saved is not None and "links" not in saved:
         old_entry = sets.get(assigned.get(project_dir), {})
         if old_entry and not (old_entry.get("instructions") or old_entry.get("project_only")):
-            saved["links"] = _adopt_legacy_group_links(project_dir, old_entry, sources)
+            saved["links"] = _adopt_legacy_group_links(project_dir, {**old_entry, "skills": _included(old_entry, "skills")}, sources)
     try:
         if flat["conflicts"]:
             raise ValueError(f"{', '.join(sorted(set(flat['conflicts'])))}: two skills in this group use the name")
@@ -3276,20 +3275,12 @@ def _assign_set(name, project_dir):
         if sk in sources:
             known.append(sources[sk])
         if sk not in wanted:
-            if not known or not _valid_skill_name(sk):
-                continue
-            if legacy_links:
-                ok, err = link_skill(sk, False, project_dir, src=known[0], also=known, dirs=dirs)
-                if not ok:
-                    errors.append(f"{sk}: {err}")
-            continue
+            continue    # 그룹에 없는 스킬의 링크는 위에서 HUD가 건 것만 지웠다. 사용자가 건 링크는 둔다
 
         src = pins.get(sk) or sources.get(sk)
         if not _valid_skill_name(sk) or not src or not _skill_file_readable(src):
             errors.append(f"{sk}: skill source is missing or unreadable")
             continue
-        if legacy_links and any(_skill_path_state(project_dir, d, sk, src) in ("conflict", "broken") for d in dirs):
-            link_skill(sk, False, project_dir, src=src, also=known)
         paths = {d: _link_path(project_dir, d, sk) for d in folders(sk)}
         missing = [d for d, path in paths.items() if not os.path.lexists(path)]
         ok, err = link_skill(sk, True, project_dir, src=src, dirs=folders(sk))
@@ -3313,7 +3304,6 @@ def _assign_set(name, project_dir):
     had_excludes = bool(saved and (saved.get("excludes") or saved.get("exclude_dirty")))
     if saved is not None:
         saved["links"] = links
-        saved["owned_links"] = owned_links
         if name and _worktree_gitdir(project_dir):
             saved["gitdir"] = _worktree_gitdir(project_dir)
         claude_dir = _skill_dir(project_dir, ".claude/skills")

@@ -494,6 +494,27 @@ def check_worktree_records():
         shutil.rmtree(tmp)
 
 
+def check_user_links():
+    """나눠 켜지 않는 그룹에서 제외한 스킬을 사용자가 직접 링크해 둬도 적용·해제가 그 링크를 지우지 않는다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        for name in ("a", "b"):
+            make_skill(os.path.join(hud.HOME, ".agents", "skills"), name)
+        os.makedirs(hud.CLAUDE_DIR, exist_ok=True)
+        json.dump({"g": {"plugins": [], "skills": ["a", "b"], "excluded": ["b"]}}, open(hud.MODES_FILE, "w"))
+        ok, err = hud.link_skill("b", True, proj)
+        assert ok, err
+        link = lambda name, d=".agents/skills": os.path.islink(os.path.join(proj, d, name))
+        for at in ("g", "g", ""):
+            ok, err = hud.assign_set(at, proj)
+            assert ok, err
+            assert link("b") and link("b", ".claude/skills"), f"{at or '해제'}가 사용자가 건 링크를 지웠다"
+        assert not link("a")
+    finally:
+        shutil.rmtree(tmp)
+
+
 def check_drift():
     """적용 뒤 누가 skillOverrides를 직접 바꾸면 카드가 어느 스킬이 그룹 설정과 다른지 알린다."""
     tmp = os.path.realpath(tempfile.mkdtemp())
@@ -568,3 +589,4 @@ if __name__ == "__main__":
     check_drift()
     check_update()
     check_worktree_records()
+    check_user_links()

@@ -70,7 +70,7 @@ def main():
         assert ok, err
         assert "g" not in hud.read_sets()
 
-        # 그룹에서 빠지는 스킬의 링크를 못 지우면 알린다. 사용자가 다른 곳으로 건 링크는 지우지 않는다
+        # 사용자가 다른 곳으로 건 링크는 HUD가 건 것이 아니므로 그룹에서 빠져도 지우지 않고 실패로도 알리지 않는다
         other = make_skill(os.path.join(tmp, "elsewhere"), "plain")
         ok, err = hud.modify_group("add", "k", "plain", "skill")
         assert ok, err
@@ -81,7 +81,7 @@ def main():
         users = os.path.join(proj, ".agents", "skills", "plain")
         os.symlink(other, users)
         ok, err = hud.assign_set("h", proj)
-        assert not ok and "plain" in err and "partly applied" in err, (ok, err)
+        assert ok, err
         assert os.path.realpath(users) == other, "사용자의 링크를 지웠다"
         assert hud.collect_groups({"project_dir": proj})["assigned"] == "h", "적용된 상태를 기록하지 않았다"
         os.unlink(users)

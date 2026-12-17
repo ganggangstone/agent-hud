@@ -51,7 +51,8 @@ def main():
         assert not os.path.exists(os.path.join(proj, ".claude")), "관리하지 않는 Claude 폴더를 만들었다"
         assert hud.skill_is_shared(proj, "global")
 
-        # 그룹도 같다
+        # 그룹도 같다. 사용자가 직접 건 링크는 해제가 지우지 않으므로, 그룹이 건 링크로 본다
+        os.unlink(os.path.join(proj, ".agents", "skills", "global"))
         ok, err = hud.modify_group("add", "g", "global", "skill")
         assert ok, err
         ok, err = hud.assign_set("g", proj)
