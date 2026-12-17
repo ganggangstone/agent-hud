@@ -264,11 +264,13 @@ worktree에만 실행하고, 이미 있던 checkout과 대상에만 있는 스�
 | Cursor | `.agents/skills/`, `.cursor/skills/` (+호환 `.claude/`, `.codex/`) | 동일 |
 | VS Code·Copilot | `.github/skills/`, `.claude/skills/`, `.agents/skills/` | `~/.copilot/`, `~/.claude/`, `~/.agents/` |
 | Gemini CLI | `.agents/skills/`(우선), `.gemini/skills/` | `~/.agents/skills/`, `~/.gemini/skills/` |
-| Antigravity (`agy`) | `.agents/skills/` (+`.agents/skills.json`에 적은 경로) | `~/.gemini/config/skills/` (`~/.agents/skills/`는 안 읽음, 직접 확인) |
+| Antigravity (`agy`) | `.agents/skills/` (+`.agents/skills.json`에 적은 경로) | `~/.gemini/config/skills/`, `~/.gemini/antigravity-cli/skills/`, `~/.agents/skills/` (2026-09 직접 확인에서는 `~/.agents/skills/`를 안 읽었으나, 2026-12-17 agy 1.5.32 `agy acp` 실측에서는 읽는다) |
 
 **Claude Code를 뺀 다섯 도구는 `.agents/skills`를 읽고, Claude Code는 `.claude/skills`만 읽는다.**
 그래서 두 폴더에 같은 스킬을 연결해 두면 여섯 도구가 모두 그 폴더를 본다. 링크를 따라 읽는지는
-아래에서 다섯 도구로 확인했고, Cursor는 확인하지 못했다.
+아래에서 다섯 도구로 확인했다. 다만 Antigravity는 2026-12-17 agy 1.5.32의 `agy acp` 실측에서 프로젝트 `.agents/skills`의
+링크가 작업 폴더 밖을 가리키면 읽지 않았다(안을 가리키는 링크와 실제 폴더는 읽음. 대화형 화면은 미확인, 링크와 추가 폴더 지정의
+차이는 후속 측정 중). 아래 표의 agy 항목은 `--add-dir`로 대상 폴더를 넣은 실험이라 이 차이를 가렸을 수 있다. Cursor는 확인하지 못했다.
 
 프로젝트별로 스킬 하나를 켜고 끄는 설정은 도구마다 다르거나 아예 없다(2026-10-27 각 도구 공식 문서로 다시 확인).
 
@@ -279,14 +281,15 @@ worktree에만 실행하고, 이미 있던 checkout과 대상에만 있는 스�
 | Cursor | 없음 | – | 머리말 `disable-model-invocation: true` (파일을 고쳐야 함) |
 | Copilot (VS Code) | 없음. 머리말 `disable-model-invocation: true` + `user-invocable: false`를 같이 두면 "disabled" | 파일 단위 | 머리말 `disable-model-invocation: true` |
 | Gemini CLI | `/skills disable <이름> --scope workspace` | 작업 폴더 가능. 어느 파일의 어느 키에 쓰는지는 문서에 없음. 이 맥의 후속 CLI `agy`에서는 `/skills`가 목록만 보여 주고 끄는 하위 명령이 없다(2026-10-27 직접 확인) | 없음 |
-| Antigravity | 없음 | – | 없음 |
+| Antigravity | HUD는 쓰지 않음. 프로젝트 `.agents/skills.json` 최상위 `exclude`가 전역(`~/.gemini/config/skills`, `~/.agents/skills`)·내장·프로젝트 스킬을 모델 목록에서 뺐다(2026-12-17 agy 1.5.32 `agy acp` 실측. `~/.gemini/antigravity-cli/skills`와 플러그인 속 스킬은 안 빠짐) | 프로젝트 가능 | 머리말 `disable-model-invocation: true`가 모델 목록에서 빼고 `/` 목록에는 남김(같은 실측) |
 
 출처: learn.chatgpt.com/docs/build-skills와 codex/config-file/config-reference, cursor.com/docs/context/skills,
 code.visualstudio.com/docs/agent-customization/agent-skills(2026-10-21판), geminicli.com/docs/cli/skills와
 reference/commands, antigravity.google/docs/skills. 그래서 Agent HUD의 스위치는 Claude Code에만 있고, 모든
 도구가 똑같이 하는 일은 스킬 폴더를 훑는 것 하나라서 **스킬을 프로젝트 스킬 폴더에 넣고 빼는 방식만 모든
 도구에서 통한다.** Gemini CLI의 작업 폴더 설정과 Codex의 프로젝트 `config.toml`은 실제로 어디에 무엇을 쓰는지
-직접 돌려 봤다. Codex는 프로젝트 설정에서 안 듣고, `agy`에는 끄는 명령이 없어 둘 다 지금은 스위치를 달 수 없다.
+직접 돌려 봤다. 당시에는 Codex는 프로젝트 설정에서 안 듣고, `agy`에는 끄는 명령이 없어 둘 다 스위치를 달 수 없다고 봤다.
+2026-12-17 실측(codex-cli 0.177.4, agy 1.5.32)으로는 Codex가 신뢰한 프로젝트의 `[plugins]`·`[skills.bundled]`를 듣고(스킬 하나는 여전히 실행 인자 `-p`/`-c`만), agy는 `.agents/skills.json` 최상위 `exclude`를 듣는다. HUD가 아직 쓰지 않을 뿐이다.
 
 **도구마다 따로 코드를 두지 않는다.** 도구별로 다른 것은 경로 문자열 하나뿐이므로 표 한 줄이면 된다
 (`SKILL_ROOTS_PROJECT`). 도구마다 코드를 따로 두면 그 사본들이 나중에 서로 달라진다.
@@ -358,7 +361,8 @@ Rust로 만든 서로 다른 도구 다섯이 모두 링크를 따라갔고, 링
 | 같은 경로 + `include_only` (아무것도 안 맞는 패턴) | **남음** | – |
 | `skills.json`으로 추가한 경로 + `exclude` | – | exclude한 것만 **빠짐** |
 
-- 프로젝트 설정으로 **전역 스킬은 뺄 수 없다.** 전역에 두지 않고 프로젝트에 넣은 스킬만 조절된다.
+- 프로젝트 설정의 `entries`+`exclude` 방식으로는 **전역 스킬을 뺄 수 없다.** 전역에 두지 않고 프로젝트에 넣은 스킬만 조절된다.
+  (2026-12-17 agy 1.5.32 `agy acp` 재측정에서는 **최상위 `exclude`** 가 전역·내장·프로젝트 스킬을 뺐다. 이 위 표는 2026-09의 측정이다. 내장 문서는 최상위 `exclude`가 사용자 환경에서 물려받은 것은 거르지 않는다고 적어 문서와 실측이 다르므로 버전이 바뀌면 다시 재야 한다.)
 - 그래서 에이전트를 가리지 않고 토큰을 줄이는 방법은 **"전역에 두지 않고, 쓰는 프로젝트에만
   넣는다"** 하나다. 모든 도구가 폴더를 훑어 스킬을 찾기 때문이다.
 
@@ -466,4 +470,4 @@ Copilot(`copilot plugin marketplace`)에도 있다. 다만 매니페스트와 �
 읽히므로 뺀다. Claude Code: `~/.claude/CLAUDE.md`, 루트 `CLAUDE.md`·`CLAUDE.local.md`와 각각의 `@` 가져오기(두 단계).
 Codex: `~/.codex/AGENTS.md`(링크면 대상), 루트 `AGENTS.override.md`가 있으면 그것, 없으면 `AGENTS.md`.
 Gemini CLI: `~/.gemini/GEMINI.md`, 루트 `GEMINI.md`. Cursor: 루트 `AGENTS.md`. Copilot: `.github/copilot-instructions.md`,
-루트 `AGENTS.md`. Antigravity: 지침 파일 없음(스킬만). 출처는 `INSTRUCTION_SOURCES`의 도구 표와 같다.
+루트 `AGENTS.md`. Antigravity: `~/.gemini`의 `GEMINI.md`·`AGENTS.md`·`config/GEMINI.md`·`config/AGENTS.md`, `config/rules`의 `always_on` 규칙, 시작 폴더의 `AGENTS.md`·`GEMINI.md`·`.agents/AGENTS.md`·`.agents/GEMINI.md`, `.agents/rules`·`.agent/rules`의 `always_on` 규칙(`_antigravity_instructions`). 출처는 `INSTRUCTION_SOURCES`의 도구 표와 같다.

@@ -187,7 +187,7 @@ A folder with a `SKILL.md` file, following the [Agent Skills](https://agentskill
 standard. The five agents read the same format but look in different folders: in a
 project, Claude Code reads `.claude/skills/`, Codex and Antigravity read `.agents/skills/` (Codex also reads `.codex/skills/`), and Cursor and Copilot read both `.claude/skills/` and `.agents/skills/`. Agent HUD links the skill into both
 folders instead of copying it, so an agent reads the same copy whichever folder it looks in.
-We checked that Claude Code, Codex, Copilot and Antigravity follow the link; Cursor is not checked yet.
+We checked that Claude Code, Codex and Copilot follow the link; Cursor is not checked yet. Antigravity (agy 1.5.32) did not read a link in the project's `.agents/skills/` that points outside the working folder (checked with `agy acp`, not yet in the interactive UI); it did read a real folder or a link that points inside the working folder.
 
 A skill that isn't part of a plugin, whether in `~/.claude/skills/` or in the project, can
 be switched off, or set to manual-only, per project. Agent HUD writes `skillOverrides`
@@ -196,9 +196,10 @@ only Claude Code reads. Manual-only keeps the skill in the `/` menu but out of t
 context until you call it, the same effect as `disable-model-invocation: true` in the
 skill's frontmatter, without editing the skill.
 
-A skill inside a plugin is read only by Claude Code, while that plugin is on. The share toggle
-on the Skills tab links it into the project's skill folders, so the other agents
-read it too, and Claude Code reads it even with the plugin off.
+A skill inside a Claude Code plugin is read only by Claude Code, while that plugin is on (Codex and
+Antigravity read their own plugins separately). The share toggle on the Skills tab links it into the
+project's skill folders, so the other agents read it too (Antigravity under the link condition above),
+and Claude Code reads it even with the plugin off.
 
 ### Instruction file
 
@@ -257,11 +258,13 @@ project skill links, which can change the skills other agents discover.
 | | In the group | Not in the group |
 |---|---|---|
 | Claude Code | On | Plugins and skills outside a plugin are turned off |
-| Codex, Antigravity, Cursor, Copilot | Skills are read | Not turned off |
+| Codex, Antigravity, Cursor, Copilot | Skills are read (Antigravity under the link condition above) | Not turned off by Agent HUD |
 
 Under an applied group, the dashboard lists by agent the skills outside the group that are still read.
 Codex can't disable global skills from project config, so a button copies a `codex -c ...` command that hides them for that run only.
 The Codex count includes Codex plugins and built-in skills.
+
+What Agent HUD does not do differs from what each CLI can do with its own settings. Codex 0.177.4 can turn off plugins (`[plugins."name@market"] enabled`) and all built-in skills (`[skills.bundled] enabled = false`) from a trusted project's `.codex/config.toml`, but a single skill only with run arguments (`-p`, `-c`). Antigravity 1.5.32 drops global (`~/.gemini/config/skills`, `~/.agents/skills`), built-in and project skills from the model's list with a top-level `exclude` in the project's `.agents/skills.json`, and plugins with one in `.agents/plugins.json` (skills in `~/.gemini/antigravity-cli/skills` and a single skill inside a plugin stayed). It also follows `disable-model-invocation` in the frontmatter. Agent HUD does not write these settings yet.
 
 Choose the folders that get links per project in the Skills tab. If you don't choose, `.claude/skills` is used only when `~/.claude` exists. Without `.claude/skills`, groups don't write Claude Code settings either.
 If you install Claude Code later, the dashboard lists the missing links and connects them only when you click.
@@ -269,9 +272,9 @@ If you install Claude Code later, the dashboard lists the missing links and conn
 The share toggle of a plugin skill links only into `.agents/skills`. Claude Code reads a link in `.claude/skills` separately from the plugin, so it is read even with the plugin off, and its own row has the switch.
 
 If you use more than one agent, keep your skills in `~/.claude/skills` and link them with
-groups. Codex and Antigravity then read a skill only in the projects a group
-linked it into, and Claude Code can switch it per project. A skill in `~/.agents/skills` is
-read by Codex in every project. Cursor and Copilot read both folders
+groups. Codex and Antigravity do not read `~/.claude/skills`, so they read a skill only in the projects a group
+linked it into (Antigravity under the link condition above), and Claude Code can switch it per project. A skill in `~/.agents/skills` is
+read by Codex and Antigravity in every project. Cursor and Copilot read both folders
 everywhere, so they can't be split per project.
 
 The same from a terminal (`agent-hud` instead of `python3 …/server.py` if you installed

@@ -18,8 +18,8 @@ Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 �
 | 에이전트 | HUD로 스킬 끄기 | 그룹 링크로 스킬 추가 | 지침 집계 |
 |---|---|---|---|
 | Claude Code | 됨 [실측] | 됨 [실측] | 됨. 상위 폴더, `.claude/CLAUDE.md`, 규칙, `AGENTS.md` 대체, `claudeMdExcludes`, `@` 가져오기 반영 [실측] |
-| Codex | 안 됨. 자체 설정으로 끈 것은 읽어서 표시 | 됨 (`.agents/skills`) [문서] | 됨. Git 루트부터 폴더마다, 대체 파일 이름과 크기 한도 반영 [실측]. 빈 `AGENTS.override.md`는 같은 폴더의 `AGENTS.md`를 막음 [실측] |
-| Antigravity | 안 됨 | 됨 (`.agents/skills`) [문서] | 됨. 시작 폴더의 지침과 `always_on` 규칙 [실측], 전역 지침과 규칙 [문서] |
+| Codex | 안 됨. 자체 설정으로 끈 것은 읽어서 표시. CLI에서는 가능: 스킬 하나는 실행 인자 `-p`/`-c`, 플러그인과 내장 스킬은 프로젝트 `config.toml` [실측, 0.177.4] | 됨 (`.agents/skills`) [문서] | 됨. Git 루트부터 폴더마다, 대체 파일 이름과 크기 한도 반영 [실측]. 빈 `AGENTS.override.md`는 같은 폴더의 `AGENTS.md`를 막음 [실측] |
+| Antigravity | 안 됨. CLI에서는 가능: 프로젝트 `.agents/skills.json`의 최상위 `exclude` [실측, 1.5.32], HUD는 아직 쓰지 않음 | 됨 (`.agents/skills`) [문서]. 다만 작업 폴더 밖을 가리키는 링크는 읽지 않았음 [실측: `agy acp`, 대화형 화면 미확인] | 됨. 시작 폴더의 지침과 `always_on` 규칙 [실측], 전역 지침과 규칙 [문서] |
 | Cursor | 안 됨 | 됨. 다만 전역 폴더도 읽어 프로젝트별로 나눌 수 없음 [문서] | 부분. 루트 `AGENTS.md`만 셈 [미확인: 규칙 파일 집계, [#35](../../../issues/35)] |
 | Copilot | 안 됨 | 됨. 다만 전역 폴더도 읽어 프로젝트별로 나눌 수 없음 [문서] | 부분. `.github/copilot-instructions.md`와 루트 `AGENTS.md`만 셈 [미확인: [#35](../../../issues/35)] |
 
@@ -31,7 +31,7 @@ Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 �
 
 | 하려는 일 | 결과 | 대신 할 일 |
 |---|---|---|
-| 스위치로 Codex 스킬 끄기 | 안 꺼짐 | 그 도구의 설정을 직접 바꾸거나, 프로젝트 링크를 뺌 |
+| 스위치로 Codex 스킬 끄기 | 안 꺼짐: HUD는 Codex 설정을 쓰지 않음 | Codex의 실행 인자(`-p`/`-c`, 프로젝트 `config.toml`은 `skills.config`를 무시함)를 직접 쓰거나, 프로젝트 링크를 뺌 |
 | `claudeMdExcludes`로 Codex 지침 끄기 | Codex는 이 설정을 읽지 않음 | Codex의 파일 구조로 조정 |
 | 플러그인 안의 스킬 하나만 끄기 | 안 됨. `permissions.deny`도 토큰을 못 줄임 [실측] | 플러그인을 통째로 끔 |
 | 폴더째 링크한 `.agents/skills`에서 "다른 에이전트도 쓰게" 체크 | 쓰기가 막힘 (안전장치) [실측] | 실제 폴더를 두고 스킬별 링크를 사용 |

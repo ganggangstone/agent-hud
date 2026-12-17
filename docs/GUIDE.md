@@ -18,8 +18,8 @@ HUD writes the skill and plugin switches for Claude Code. Groups can also add sk
 | Agent | Turn a skill off from HUD | Add a skill with a group link | Instruction totals |
 |---|---|---|---|
 | Claude Code | Yes [measured] | Yes [measured] | Yes, including parent folders, `.claude/CLAUDE.md`, rules, the `AGENTS.md` fallback, `claudeMdExcludes` and `@` imports [measured] |
-| Codex | No. Skills it disabled itself are read and shown | Yes (`.agents/skills`) [docs] | Yes. Per folder from the Git root, with fallback names and the size limit [measured]. An empty `AGENTS.override.md` blocks `AGENTS.md` in the same folder [measured] |
-| Antigravity | No | Yes (`.agents/skills`) [docs] | Yes. Instructions in the start folder and `always_on` rules [measured], global instructions and rules [docs] |
+| Codex | No. Skills it disabled itself are read and shown. The CLI can: run arguments `-p`/`-c` for one skill, project `config.toml` for plugins and built-in skills [measured, 0.177.4] | Yes (`.agents/skills`) [docs] | Yes. Per folder from the Git root, with fallback names and the size limit [measured]. An empty `AGENTS.override.md` blocks `AGENTS.md` in the same folder [measured] |
+| Antigravity | No. The CLI can: a top-level `exclude` in the project's `.agents/skills.json` [measured, 1.5.32], not used by HUD yet | Yes (`.agents/skills`) [docs], but a link pointing outside the working folder was not read [measured with `agy acp`, interactive UI unchecked] | Yes. Instructions in the start folder and `always_on` rules [measured], global instructions and rules [docs] |
 | Cursor | No | Yes, but it also reads global folders, so it cannot be split per project [docs] | Partial. Root `AGENTS.md` only [unverified: rule file totals, [#35](../../../issues/35)] |
 | Copilot | No | Yes, but it also reads global folders, so it cannot be split per project [docs] | Partial. `.github/copilot-instructions.md` and root `AGENTS.md` only [unverified: [#35](../../../issues/35)] |
 
@@ -31,7 +31,7 @@ HUD writes the skill and plugin switches for Claude Code. Groups can also add sk
 
 | What you try | What happens | Do this instead |
 |---|---|---|
-| Turn off a Codex skill with a switch | It stays on | Change that tool's own settings, or remove the project link |
+| Turn off a Codex skill with a switch | It stays on: HUD does not write Codex settings | Use Codex's own run arguments (`-p`/`-c`; the project `config.toml` ignores `skills.config`), or remove the project link |
 | Turn off Codex instructions with `claudeMdExcludes` | Codex does not read this setting | Adjust Codex's own file layout |
 | Turn off one skill inside a plugin | Not possible. `permissions.deny` does not reduce tokens either [measured] | Turn off the whole plugin |
 | Tick "let other agents use it" when `.agents/skills` is a linked folder | The write is blocked, as a safeguard [measured] | Use a real folder with per-skill links |

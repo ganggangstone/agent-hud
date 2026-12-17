@@ -159,16 +159,17 @@ python3 server.py tokens setup            # 저장소를 받았다면 그 폴더
 다섯 에이전트가 같은 형식을 읽지만, 찾아보는 폴더는 다르다. 프로젝트 안에서 Claude
 Code는 `.claude/skills/`를, Codex·Antigravity는 `.agents/skills/`를 읽고(Codex는 `.codex/skills/`도 읽는다), Cursor와 Copilot은 `.claude/skills/`와 `.agents/skills/`를 모두 읽는다. Agent HUD는 스킬을 복사하지 않고 두 폴더에 연결만 해서,
 어느 폴더를 보는 에이전트든 같은 스킬을 읽는다. 링크를 따라 읽는지는 Claude Code·Codex·
-Copilot·Antigravity에서 확인했고, Cursor는 아직 확인하지 않았다.
+Copilot에서 확인했고, Cursor는 아직 확인하지 않았다. Antigravity(agy 1.5.32)는 프로젝트 `.agents/skills/`의 링크가
+작업 폴더 밖을 가리키면 읽지 않았다(`agy acp`로 확인, 대화형 화면은 미확인). 작업 폴더 안을 가리키거나 실제 폴더이면 읽었다.
 
 플러그인에 들지 않은 스킬은 `~/.claude/skills/`에 있든 프로젝트 안에 있든 프로젝트마다 끄거나
 수동 전용으로 둘 수 있다. Agent HUD가 프로젝트의 `.claude/settings.local.json`에
 `skillOverrides`(`off` 또는 `user-invocable-only`)를 쓰고, 이 설정은 Claude Code만 읽는다.
 수동 전용은 `/` 메뉴에는 남고 부르기 전까지 모델의 컨텍스트에는 안 올라간다. 스킬 파일을 고치지 않고도 머리말에 `disable-model-invocation: true`를 쓴 것과 같은 효과를 낸다.
 
-플러그인에 든 스킬은 그 플러그인이 켜져 있을 때 Claude Code만 읽는다. 플러그인 & 스킬
-탭의 체크박스를 누르면 프로젝트의 스킬 폴더에 연결되어, 다른 에이전트도 읽고 Claude Code는
-플러그인이 꺼져 있어도 읽는다.
+Claude Code용 플러그인에 든 스킬은 그 플러그인이 켜져 있을 때 Claude Code만 읽는다(Codex와
+Antigravity는 자기 플러그인을 따로 읽는다). 플러그인 & 스킬 탭의 체크박스를 누르면 프로젝트의 스킬 폴더에
+연결되어, 다른 에이전트도 읽고(Antigravity는 위 링크 조건을 따른다) Claude Code는 플러그인이 꺼져 있어도 읽는다.
 
 ### 지침 파일
 
@@ -222,11 +223,13 @@ Agent HUD의 ON/OFF 스위치는 Claude Code 설정만 수정한다. 다른 에�
 | | Task Group에 든 것 | Task Group에 없는 것 |
 |---|---|---|
 | Claude Code | 켜진다 | 플러그인과 플러그인 밖 스킬이 꺼진다 |
-| Codex, Antigravity, Cursor, Copilot | 스킬을 읽는다 | 꺼지지 않는다 |
+| Codex, Antigravity, Cursor, Copilot | 스킬을 읽는다(Antigravity는 위 링크 조건을 따른다) | Agent HUD로는 꺼지지 않는다 |
 
 적용한 Task Group 아래에 Task Group에 없는데 계속 읽히는 스킬을 에이전트별로 보여준다.
 Codex는 프로젝트 설정으로 전역 스킬을 끌 수 없어, 그 실행에서만 끄는 `codex -c ...` 명령을 복사하는 버튼을 함께 둔다.
 Codex 집계에는 Codex 플러그인과 내장 스킬도 들어간다.
+
+Agent HUD가 하지 않는 일과 각 CLI가 자체 설정으로 할 수 있는 일은 다르다. Codex 0.177.4는 신뢰한 프로젝트의 `.codex/config.toml`로 플러그인(`[plugins."이름@마켓"] enabled`)과 내장 스킬 전체(`[skills.bundled] enabled = false`)를 끌 수 있고, 스킬 하나는 실행 인자(`-p`, `-c`)로만 끌 수 있다. Antigravity 1.5.32는 프로젝트 `.agents/skills.json`의 최상위 `exclude`로 전역(`~/.gemini/config/skills`, `~/.agents/skills`)·내장·프로젝트 스킬을, `.agents/plugins.json`의 최상위 `exclude`로 플러그인을 모델 목록에서 뺀다(`~/.gemini/antigravity-cli/skills`의 스킬과 플러그인 속 스킬 하나는 빠지지 않았다). 머리말 `disable-model-invocation`은 Antigravity가 따른다. Agent HUD는 이 설정들을 아직 쓰지 않는다.
 
 링크를 만들 폴더는 플러그인·스킬 탭에서 프로젝트마다 고른다. 고르지 않으면 `~/.claude`가 있을 때만 `.claude/skills`를 쓴다. `.claude/skills`를 빼면 Task Group이 Claude Code 설정도 쓰지 않는다.
 Claude Code 없이 쓰다가 설치하면 빠진 링크를 안내하고, 누를 때만 연결한다.
@@ -234,8 +237,8 @@ Claude Code 없이 쓰다가 설치하면 빠진 링크를 안내하고, 누를 
 플러그인 스킬의 공유 체크박스는 `.agents/skills`에만 링크한다. `.claude/skills`에 있는 링크는 Claude Code가 플러그인과 별개로 읽으므로, 플러그인을 꺼도 읽히고 자기 행의 스위치로 끈다.
 
 여러 에이전트를 같이 쓴다면 스킬을 `~/.claude/skills`에 두고 Task Group으로 연결하는 게 좋다.
-Codex·Antigravity는 Task Group으로 연결한 프로젝트에서만 그 스킬을 읽고, Claude Code는
-프로젝트마다 켜고 끌 수 있다. `~/.agents/skills`에 둔 스킬은 Codex가 모든
+Codex·Antigravity는 `~/.claude/skills`를 읽지 않아 Task Group으로 연결한 프로젝트에서만 그 스킬을 읽고(Antigravity는 위 링크 조건), Claude Code는
+프로젝트마다 켜고 끌 수 있다. `~/.agents/skills`에 둔 스킬은 Codex와 Antigravity가 모든
 프로젝트에서 읽는다. Cursor와 Copilot은 두 폴더를 모두 전역으로 읽어서 프로젝트마다 나눌 수 없다.
 
 터미널에서도 할 수 있다. Homebrew로 설치했다면 `python3 …/server.py` 대신 `agent-hud`를
