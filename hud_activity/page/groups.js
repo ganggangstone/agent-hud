@@ -231,6 +231,13 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   for(const m of g.members) body.append(...(m.kind === 'plugin' ? groupPluginRows(p, g, m) : [groupMemberRow(p, g, m)]));
   body.append(...groupLooseRows(p, g));
   body.appendChild(groupAddSelect(p, g));
+  if(g.override_drift?.length){
+    const note = gcEl('div', 'gc-note');
+    const label = v => ({always: t().on, manual: t().manual, exclude: t().off})[v] || v;
+    note.appendChild(gcEl('div', '', t().group_drift));
+    for(const d of g.override_drift) note.appendChild(gcEl('div', '', t().group_drift_line(d.name, label(d.actual), label(d.expected))));
+    body.appendChild(note);
+  }
   if(g.split_blocked) body.appendChild(gcEl('div', 'gc-note', t().group_split_blocked));
   if(g.status?.error) body.appendChild(gcEl('div', 'gc-note', g.status.error));
   const stillVisible = Object.entries(g.still_visible || {});

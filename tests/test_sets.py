@@ -431,6 +431,30 @@ def check_leftovers():
         shutil.rmtree(tmp)
 
 
+def check_drift():
+    """적용 뒤 누가 skillOverrides를 직접 바꾸면 카드가 어느 스킬이 그룹 설정과 다른지 알린다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        install()
+        json.dump({"g": {"plugins": ["p@m"], "skills": [], "plugin_skills": {"p@m": {"s": "manual"}}}},
+                  open(hud.MODES_FILE, "w"))
+        local = os.path.join(proj, ".claude", "settings.local.json")
+        drift = lambda: hud.collect_groups({"project_dir": proj})["groups"][0]["override_drift"]
+        ok, err = hud.assign_set("g", proj)
+        assert ok, err
+        assert drift() == []
+        data = json.load(open(local))
+        data["skillOverrides"].update(s="off", t="user-invocable-only")
+        json.dump(data, open(local, "w"))
+        assert drift() == [{"name": "s", "expected": "manual", "actual": "exclude"},
+                           {"name": "t", "expected": "always", "actual": "manual"}], drift()
+        hud.assign_set("g", proj)
+        assert drift() == []
+    finally:
+        shutil.rmtree(tmp)
+
+
 def check_gone():
     """업데이트로 사라진 스킬의 설정과 지금 설치돼 있지 않은 구성원이 카드에서 없어짐으로 보인다."""
     tmp = os.path.realpath(tempfile.mkdtemp())
@@ -478,3 +502,4 @@ if __name__ == "__main__":
     check_plugin_skills()
     check_leftovers()
     check_gone()
+    check_drift()

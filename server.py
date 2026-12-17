@@ -332,6 +332,8 @@ def collect_groups(ctx):
             # 속 스킬 설정이 있는데 .claude/skills를 관리하지 않으면 적용 때 그 설정은 쓰이지 않는다
             "split_blocked": ".claude/skills" not in link_dirs(project_dir) and any(
                 entry.get("plugin_skills", {}).get(p) for p in _included(entry, "plugins")),
+            "override_drift": _override_drift(project_dir, entry) if gname == assigned and (
+                _task_group_status(project_dir, entry=entry)["definition"] == "current") else [],
             "still_visible": _still_visible(project_dir, entry) if gname == assigned else {},
             "codex_command": _codex_command(project_dir, entry) if gname == assigned else "",
         })
@@ -345,6 +347,25 @@ def collect_groups(ctx):
                              for n, dirs in sorted(choices.items()) for d in dirs if local_path(d) not in plugin_sources],
             "assigned": assigned, "project_dir": project_dir, "known_projects": known_projects(),
             "project_groups": {p: g for p, g in read_json(SETS_FILE, {}).items() if g}}
+
+
+def _override_drift(project_dir, entry):
+    """적용한 그룹이 정한 skillOverrides와 지금 값이 다른 스킬 -> [{name, expected, actual}]. 값은 항상·이름 칠 때만·제외로 적는다."""
+    flat = _expand_group(project_dir, entry)
+    overrides = skill_overrides(project_dir)[0]
+    mode = lambda value: {None: "always", "on": "always", "user-invocable-only": "manual", "off": "exclude"}.get(value, value)
+    out = []
+    for nm, hit in sorted(loose_claude_skills(project_dir).items()):
+        name = hit["name"]
+        if name in flat["skills"]:
+            expected = "manual" if name in flat["manual"] or nm in flat["manual"] else "always"
+        elif name in entry.get("excluded", ()):
+            expected = "exclude"
+        else:
+            continue
+        if mode(overrides.get(nm)) != expected:
+            out.append({"name": name, "expected": expected, "actual": mode(overrides.get(nm))})
+    return out
 
 
 def _outside_group(project_dir, entry):
