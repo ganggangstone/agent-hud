@@ -237,7 +237,10 @@ the file from the list.
    skills. Once any of its skills is By name or Off, applying the group switches the plugin off and links its remaining
    skills into `.claude/skills` (listed in the repository's `info/exclude`), so you call them `/name` instead of
    `/plugin:name`. The plugin's hooks, commands, agents and MCP servers are off too. Skills outside plugins are
-   listed under their own fold, and picking Always or By name adds them.
+   listed under their own fold, and picking Always or By name adds them. A skill whose name matches a Claude Code
+   built-in skill is linked as `<plugin>-<skill>` so it does not hide the built-in. If an update removes a skill you set,
+   the plugin stays split and the setting shows as Gone until you pick Always. Members that are no longer installed also
+   show as Gone, and the card warns when this project does not manage `.claude/skills`.
 4. Pick a project in the sidebar, then click "Apply" on a group in the Groups tab.
 
 ### Which agents it applies to
