@@ -719,6 +719,16 @@ const looseSegs = subs(split)[1].find(e => e.className === 'skt-seg');
 assert.deepStrictEqual(looseSegs.map(s => s.children.map(b => b.ariaPressed)), [['false', 'false', 'true'], ['false', 'false', 'true']]);
 looseSegs[0].children[0].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'add', 'dev', 'free', 'skill', undefined]);
 assert(groupConfirm({name: 'dev', members: [plugin]}, '/p').includes('Skills only: mp@x (2)'));
+// 없어진 구성원·스킬 설정은 「없어짐」으로 보이고, 구성원은 세 칸 없이 빼기만 남는다
+const gone = [{name: 'old@x', kind: 'plugin', mode: 'always', on: false, missing: true, skills: []},
+  {name: 'ghost', kind: 'skill', mode: 'always', on: false, missing: true}];
+const goneCard = cards(draw([{...cur, members: gone}]))[0];
+assert.deepStrictEqual(goneCard.find(e => e.className === 'gc-m').map(r => r.find(e => e.className === 'gc-miss').length), [1, 1]);
+assert.strictEqual(goneCard.find(e => e.className === 'skt-seg').length, 0);
+assert(goneCard.find(e => e.className === 'gc-x').length === 2 && groupConfirm({name: 'dev', members: gone}, '/p').includes('0 skill'));
+// 같은 plugin 행에 사라진 스킬 설정이 있으면 펼친 목록에 보인다
+plugin.skills.push({name: 'removed', mode: 'manual', manual_only: false, missing: true});
+assert.strictEqual(subs(drawSplit())[0].find(e => e.className === 'gc-miss').length, 1);
 // 디스크 줄: 에이전트별 x/y, 누락, 다시 적용·Codex 명령 복사, 확인 요청문은 일치할 때만
 const disk = card0.find(e => e.className === 'gc-disk')[0];
 assert(disk.textContent.includes('Claude Code 3/3') && disk.textContent.includes('Codex 2/3') && disk.textContent.includes('draft'));

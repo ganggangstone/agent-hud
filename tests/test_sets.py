@@ -431,7 +431,44 @@ def check_leftovers():
         shutil.rmtree(tmp)
 
 
+def check_gone():
+    """업데이트로 사라진 스킬의 설정과 지금 설치돼 있지 않은 구성원이 카드에서 없어짐으로 보인다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        install()
+        local = os.path.join(proj, ".claude", "settings.local.json")
+        links = lambda: sorted(os.listdir(os.path.join(proj, ".claude", "skills"))) if os.path.isdir(
+            os.path.join(proj, ".claude", "skills")) else []
+        card = lambda: {m["name"]: m for g in hud.collect_groups({"project_dir": proj})["groups"] for m in g["members"]}
+        json.dump({"g": {"plugins": ["p@m"], "skills": [], "plugin_skills": {"p@m": {"old": "manual"}}}},
+                  open(hud.MODES_FILE, "w"))
+        # 설정한 스킬이 사라졌어도 플러그인은 계속 나눠 켠다(부르는 이름이 /s 에서 /p:s 로 바뀌지 않는다)
+        ok, err = hud.assign_set("g", proj)
+        assert ok and links() == ["s", "t"] and json.load(open(local))["enabledPlugins"]["p@m"] is False, (ok, err)
+        members = card()
+        data = json.load(open(hud.MODES_FILE))
+        data["g"].update(plugins=["p@m", "gone@m"], skills=["nope"])
+        json.dump(data, open(hud.MODES_FILE, "w"))
+        members = card()
+        assert members["p@m"]["split"] and [(s["name"], s["mode"], s.get("missing")) for s in members["p@m"]["skills"]] == [
+            ("s", "always", None), ("t", "always", None), ("old", "manual", True)], members["p@m"]["skills"]
+        # 지금 없는 플러그인·스킬은 숨기지 않고 없어짐으로 보인다
+        assert members["gone@m"]["missing"] and members["nope"]["missing"], members
+        assert "missing" not in members["p@m"]
+        ok, err = hud.modify_group("remove", "g", "gone@m"); assert ok, err
+        ok, err = hud.modify_group("remove", "g", "nope", "skill"); assert ok, err
+        # 「항상」을 누르면 설정이 지워지고, 하나도 안 남으면 통째로 켠다
+        ok, err = hud.modify_group("always", "g", "old", "skill", plugin="p@m")
+        assert ok, err
+        hud.assign_set("g", proj)
+        assert links() == [] and json.load(open(local))["enabledPlugins"]["p@m"] is True
+    finally:
+        shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     main()
     check_plugin_skills()
     check_leftovers()
+    check_gone()

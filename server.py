@@ -301,27 +301,34 @@ def collect_groups(ctx):
                 "parts": [part["name"] for part in plugin_components(install_paths.get(name, ""))] if split else [],
                 "skills": [{"name": sk, "mode": chosen.get(sk, "always"),
                             "manual_only": _manual_only(os.path.join(path, "SKILL.md"))}
-                           for sk, path in sorted(installed_skills.get(name, {}).items())]}
+                           for sk, path in sorted(installed_skills.get(name, {}).items())]
+                          + [{"name": sk, "mode": mode, "manual_only": False, "missing": True}
+                             for sk, mode in sorted(chosen.items()) if sk not in installed_skills.get(name, {})]}
 
     for gname, entry in sets.items():
         flat = _expand_group(project_dir, entry)
         whole = _whole_plugin_paths(entry, installed_skills)
-        plugins = [m for m in entry["plugins"] if m in installed]
         pinned = entry.get("sources", {})
-        skills = [sk for sk in entry["skills"] if pinned.get(sk) or sk in sources]
         excluded, manual = entry.get("excluded", ()), entry.get("manual", ())
+        gone_skill = lambda sk: not (pinned.get(sk) or sources.get(sk)) or not _skill_file_readable(pinned.get(sk) or sources.get(sk))
         groups.append({
             "name": gname,
             "assigned": gname == assigned,
             "instructions": entry.get("instructions", ""),
             "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
-            "members": [plugin_member(m, entry, flat) for m in plugins]
-                     + [{"name": sk, "kind": "skill", "source": pinned.get(sk) or sources[sk],
+            # 지금 설치돼 있지 않은 구성원도 보여서 그룹에서 뺄 수 있게 한다
+            "members": [plugin_member(m, entry, flat) if m in installed else
+                        {"name": m, "kind": "plugin", "mode": "exclude" if m in excluded else "always", "on": False,
+                         "split": False, "parts": [], "skills": [], "missing": True} for m in entry["plugins"]]
+                     + [{"name": sk, "kind": "skill", "source": "", "mode": "exclude" if sk in excluded else "always",
+                         "plugin_skill": False, "manual_only": False, "on": False, "missing": True}
+                        if gone_skill(sk) else
+                        {"name": sk, "kind": "skill", "source": pinned.get(sk) or sources[sk],
                          "mode": "exclude" if sk in excluded else "manual" if sk in manual else "always",
                          "plugin_skill": local_path(pinned.get(sk) or sources[sk]) in whole,
                          "manual_only": _manual_only(os.path.join(pinned.get(sk) or sources[sk], "SKILL.md")),
                          "on": all(_skill_path_state(project_dir, d, sk, pinned.get(sk) or sources[sk]) in ("linked", "original")
-                                   for d in link_dirs(project_dir))} for sk in skills],
+                                   for d in link_dirs(project_dir))} for sk in entry["skills"]],
             "still_visible": _still_visible(project_dir, entry) if gname == assigned else {},
             "codex_command": _codex_command(project_dir, entry) if gname == assigned else "",
         })
@@ -2513,9 +2520,10 @@ def _loaded_plugin_skills():
 
 
 def _split_plugins(entry, installed):
-    """스킬을 따로 정해 나눠 켜는 플러그인. 지금 설치본에 없는 스킬의 설정만 남았으면 통째로 켠다."""
+    """스킬을 따로 정해 나눠 켜는 플러그인. 설정이 하나라도 남아 있으면 나눠 켠다. 업데이트로 사라진 스킬의 설정도
+    남은 설정이라, 플러그인이 갑자기 통째로 켜져 부르는 이름이 바뀌지 않는다. 카드에서 지우면 통째로 켠다."""
     chosen = entry.get("plugin_skills", {})
-    return [p for p in _included(entry, "plugins") if set(chosen.get(p, ())) & set(installed.get(p, ()))]
+    return [p for p in _included(entry, "plugins") if chosen.get(p) and p in installed]
 
 
 def _whole_plugin_paths(entry, installed):
@@ -3475,7 +3483,7 @@ def _group_setup_actions(project_dir, members, rows, project_skills, owned_links
         origins.setdefault(name, set()).update(choice["source"] for choice in choices)
     actions = {}
     for member in members:
-        if member["kind"] != "skill" or member.get("mode") == "exclude":
+        if member["kind"] != "skill" or member.get("mode") == "exclude" or member.get("missing"):
             continue
         name = member["name"]
         source = local_path(member["source"])

@@ -97,7 +97,9 @@ function groupMemberRow(p, g, m, fold, summary){
       right.appendChild(compare);
     }
   }
-  if(m.kind === 'plugin'){
+  if(m.missing){
+    right.appendChild(Object.assign(gcEl('span', 'gc-miss', t().group_gone), {title: t().group_gone_tip(m.name)}));
+  } else if(m.kind === 'plugin'){
     right.appendChild(segControl([{key: 'always', label: t().on}, {key: 'exclude', label: t().off, cls: 'x'}], m.mode,
       key => editGroup(key, g.name, m.name, m.kind)));
   } else {
@@ -123,6 +125,7 @@ function groupPluginRows(p, g, m){
     const line = gcEl('div', 'gc-s');
     const current = s.mode === 'exclude' ? 'exclude' : s.manual_only ? 'manual' : s.mode;
     const right = gcEl('span', 'gc-mr');
+    if(s.missing) right.appendChild(Object.assign(gcEl('span', 'gc-miss', t().group_gone), {title: t().group_gone_skill_tip}));
     // 이름 호출 전용 스킬은 설정 없이도 이름 칠 때만이라, 다시 담을 때 always를 보낸다
     right.appendChild(groupModeSeg(current, s.manual_only, false, '',
       key => editGroup(s.manual_only && key === 'manual' ? 'always' : key, g.name, s.name, 'skill', undefined, undefined, m.name)));
@@ -166,7 +169,7 @@ function groupLooseRows(p, g){
 }
 // 적용·다시 적용 확인창. 나눠 켜는 플러그인은 「항상」이 아니라 「스킬만 연결」로 적는다.
 function groupConfirm(g, project){
-  const on = (g.members || []).filter(m => m.mode !== 'exclude');
+  const on = (g.members || []).filter(m => m.mode !== 'exclude' && !m.missing);
   const plugins = on.filter(m => m.kind === 'plugin');
   return t().assign_confirm(g.name, project, plugins.filter(m => !m.split).map(m => m.name).join(', ') || '-',
     on.filter(m => m.kind === 'skill').length, !!g.instructions,
