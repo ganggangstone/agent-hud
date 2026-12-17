@@ -61,6 +61,25 @@ def main():
         hud.known_projects = lambda: [proj, other]
         hud.cleanup_known_projects()
         assert "permissions" not in json.load(open(os.path.join(other, ".claude", "settings.local.json")))
+
+        # 심볼릭 링크·하드 링크인 설정 파일은 쓰지 않고 건너뛴다(원본을 바꿔야 하는 파일을 덮어쓰지 않는다)
+        stale = {"permissions": {"deny": ["Skill(p@m:z)"]}}
+        linked = os.path.join(tmp, "linked")
+        original = os.path.join(tmp, "dotfiles", "settings.local.json")
+        write(original, stale)
+        os.makedirs(os.path.join(linked, ".claude"))
+        os.symlink(original, os.path.join(linked, ".claude", "settings.local.json"))
+        hard = os.path.join(tmp, "hard")
+        write(os.path.join(tmp, "hardsrc.json"), stale)
+        os.makedirs(os.path.join(hard, ".claude"))
+        os.link(os.path.join(tmp, "hardsrc.json"), os.path.join(hard, ".claude", "settings.local.json"))
+        for folder, target in ((linked, original), (hard, os.path.join(tmp, "hardsrc.json"))):
+            assert hud.remove_stale_skill_denies(folder) == [], folder
+            assert json.load(open(target)) == stale, "링크된 설정 파일을 덮어썼다"
+        # 정상 파일은 임시 파일로 바꿔 쓰므로 권한이 그대로다
+        os.chmod(local, 0o640)
+        write(local, {"permissions": {"deny": ["Skill(p@m:s3)"]}}); os.chmod(local, 0o640)
+        assert hud.remove_stale_skill_denies(proj) == ["Skill(p@m:s3)"] and oct(os.stat(local).st_mode & 0o777) == "0o640"
         print("PASS")
     finally:
         shutil.rmtree(tmp)

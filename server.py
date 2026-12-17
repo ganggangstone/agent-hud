@@ -3497,10 +3497,15 @@ def remove_stale_skill_denies(project_dir):
     지울 게 없는 파일은 다시 쓰지 않는다."""
     removed = []
     for rel in (LOCAL_SETTINGS, SHARED_SETTINGS):
-        path = os.path.join(project_dir, rel)
-        if not os.path.isfile(path):
+        try:
+            # 링크·하드 링크·특수 파일은 원본을 바꿔야 하므로 건드리지 않고, 쓸 때는 임시 파일로 바꿔 쓴다.
+            path = _project_file_path(project_dir, rel)
+            text = _regular_file_text(path)
+            settings = json.loads(text) if text is not None else None
+        except Exception as e:
+            if not isinstance(e, json.JSONDecodeError):
+                print(f"agent-hud: {os.path.join(project_dir, rel)} 정리 건너뜀: {e}", file=sys.stderr)
             continue
-        settings = read_json(path, {})
         if not isinstance(settings, dict):
             continue
         perms = settings.get("permissions")
@@ -3516,8 +3521,7 @@ def remove_stale_skill_denies(project_dir):
         if not perms:
             settings.pop("permissions")
         try:
-            with open(path, "w") as f:
-                json.dump(settings, f, ensure_ascii=False, indent=2)
+            _replace_text(path, json.dumps(settings, ensure_ascii=False, indent=2))
         except Exception as e:
             print(f"agent-hud: {path} 정리 실패: {e}", file=sys.stderr)
             continue
