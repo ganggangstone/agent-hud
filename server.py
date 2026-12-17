@@ -3115,19 +3115,6 @@ def _write_group_instructions(changes):
         raise
 
 
-def _adopt_legacy_group_links(project_dir, entry, sources):
-    """이전 Agent HUD가 배정한 그룹의 원본과 일치하는 링크만 이어받는다."""
-    links = {}
-    for path, target in _group_link_snapshot(project_dir, entry.get("skills", [])).items():
-        if target is None:
-            continue
-        name = os.path.basename(path)
-        source = entry.get("sources", {}).get(name) or sources.get(name)
-        if source and local_path(os.path.join(os.path.dirname(path), target)) == local_path(source):
-            links[os.path.relpath(path, project_dir)] = target
-    return links
-
-
 def _check_group_skill_links(project_dir, entry, saved, sources, dirs):
     """충돌이 이미 보이는 경우 지침과 링크를 바꾸기 전에 알린다."""
     links = saved.get("links", {})
@@ -3232,11 +3219,6 @@ def _assign_set(name, project_dir):
         saved = restore[project_dir] = {}
     dirs = link_dirs(project_dir)
     sources = skill_sources(project_dir)
-    # HUD가 건 링크만 정리하므로, 기록이 없던 옛 적용은 그 그룹의 원본과 일치하는 링크만 이어받는다
-    if saved is not None and "links" not in saved:
-        old_entry = sets.get(assigned.get(project_dir), {})
-        if old_entry and not (old_entry.get("instructions") or old_entry.get("project_only")):
-            saved["links"] = _adopt_legacy_group_links(project_dir, {**old_entry, "skills": _included(old_entry, "skills")}, sources)
     try:
         if flat["conflicts"]:
             raise ValueError(f"{', '.join(sorted(set(flat['conflicts'])))}: two skills in this group use the name")

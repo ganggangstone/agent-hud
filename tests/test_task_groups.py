@@ -148,7 +148,7 @@ def main():
         check(hud.assign_set("", proj))
         assert not legacy_dst.is_symlink() and not dst.is_symlink()
 
-        # Upgrading from a version without an ownership ledger adopts only the previously assigned legacy group's links.
+        # A record from a version without an ownership ledger (before 0.7.0) owns no link: nothing is deleted on its authority.
         check(hud.assign_set("ordinary", proj))
         restore_file = Path(hud.SETS_FILE + ".restore")
         older = json.loads(restore_file.read_text())
@@ -156,10 +156,11 @@ def main():
         restore_file.write_text(json.dumps(older))
         dst.symlink_to(source)
         check(hud.assign_set("hack", proj))
-        assert not legacy_dst.is_symlink() and dst.is_symlink()
+        assert legacy_dst.is_symlink() and dst.is_symlink(), "links without a ledger entry are never deleted"
         check(hud.assign_set("", proj))
-        assert dst.is_symlink(), "unrelated matching preexisting link remains user owned"
+        assert legacy_dst.is_symlink() and dst.is_symlink()
         dst.unlink()
+        legacy_dst.unlink()
 
         # If state cannot be recorded, files and the previous assignment both stay as before.
         check(hud.assign_set("ordinary", proj))
