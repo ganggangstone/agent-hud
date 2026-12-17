@@ -129,6 +129,7 @@ function groupPluginRows(p, g, m){
     // 이름 호출 전용 스킬은 설정 없이도 이름 칠 때만이라, 다시 담을 때 always를 보낸다
     right.appendChild(groupModeSeg(current, s.manual_only, false, '',
       key => editGroup(s.manual_only && key === 'manual' ? 'always' : key, g.name, s.name, 'skill', undefined, undefined, m.name)));
+    if(s.alias && s.mode !== 'exclude') right.appendChild(Object.assign(gcEl('span', 'gc-src', t().group_alias(s.alias)), {title: t().group_alias_tip(s.name)}));
     line.append(gcEl('span', 'gc-mn', s.name), right);
     list.appendChild(line);
   }

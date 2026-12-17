@@ -515,6 +515,33 @@ def check_user_links():
         shutil.rmtree(tmp)
 
 
+def check_builtin_names():
+    """플러그인 스킬이 Claude Code 내장 스킬 이름과 같으면 내장을 가리지 않도록 별칭으로 링크하고, 해제가 그 링크를 지운다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        root = install(skills=("s", "code-review"))
+        json.dump({"g": {"plugins": ["p@m"], "skills": [], "plugin_skills": {"p@m": {"code-review": "manual"}}}},
+                  open(hud.MODES_FILE, "w"))
+        skills = os.path.join(proj, ".claude", "skills")
+        local = os.path.join(proj, ".claude", "settings.local.json")
+        ok, err = hud.assign_set("g", proj)
+        assert ok, err
+        assert sorted(os.listdir(skills)) == ["p-code-review", "s"], "내장 이름과 같은 스킬이 그 이름으로 링크됐다"
+        assert os.path.realpath(os.path.join(skills, "p-code-review")) == os.path.join(root, "skills", "code-review")
+        assert json.load(open(local))["skillOverrides"] == {"p-code-review": "user-invocable-only"}, "내장 이름에 설정을 썼다"
+        assert "/.claude/skills/p-code-review" in open(os.path.join(proj, ".git", "info", "exclude")).read()
+        card = hud.collect_groups({"project_dir": proj})["groups"][0]
+        shown = {s["name"]: s.get("alias") for s in card["members"][0]["skills"]}
+        assert shown == {"code-review": "p-code-review", "s": None}, shown
+        assert card["override_drift"] == [] and hud._group_disk_outcome(proj, "g", hud.collect_skills(
+            {"project_dir": proj})["rows"])["Claude Code"]["missing"] == []
+        ok, err = hud.assign_set("", proj)
+        assert ok and not os.listdir(skills) and not json.load(open(local)).get("skillOverrides"), err
+    finally:
+        shutil.rmtree(tmp)
+
+
 def check_drift():
     """적용 뒤 누가 skillOverrides를 직접 바꾸면 카드가 어느 스킬이 그룹 설정과 다른지 알린다."""
     tmp = os.path.realpath(tempfile.mkdtemp())
@@ -590,3 +617,4 @@ if __name__ == "__main__":
     check_update()
     check_worktree_records()
     check_user_links()
+    check_builtin_names()

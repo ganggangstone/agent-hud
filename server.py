@@ -305,7 +305,9 @@ def collect_groups(ctx):
                 # 나눠 켜면 플러그인이 꺼지므로 스킬 말고 함께 꺼지는 것의 이름
                 "parts": [part["name"] for part in plugin_components(install_paths.get(name, ""))] if split else [],
                 "skills": [{"name": sk, "mode": chosen.get(sk, "always"),
-                            "manual_only": _manual_only(os.path.join(path, "SKILL.md"))}
+                            "manual_only": _manual_only(os.path.join(path, "SKILL.md")),
+                            # 나눠 켜면 내장 스킬과 같은 이름은 별칭으로 부른다
+                            "alias": _link_name(name, sk) if split and _link_name(name, sk) != sk else None}
                            for sk, path in sorted(installed_skills.get(name, {}).items())]
                           + [{"name": sk, "mode": mode, "manual_only": False, "missing": True}
                              for sk, mode in sorted(chosen.items()) if sk not in installed_skills.get(name, {})]}
@@ -368,8 +370,9 @@ def _override_drift(project_dir, entry):
             expected = "exclude"
         else:
             continue
-        if mode(overrides.get(nm)) != expected:
-            out.append({"name": name, "expected": expected, "actual": mode(overrides.get(nm))})
+        actual = mode(overrides.get(_override_key(nm, hit, flat)))
+        if actual != expected:
+            out.append({"name": name, "expected": expected, "actual": actual})
     return out
 
 
@@ -2443,7 +2446,8 @@ def _set_skill_overrides(changes, project_dir):
     bad = [n for n, v in changes.items() if v not in SKILL_OVERRIDE_VALUES]
     if bad:
         return False, "unknown value for: " + ", ".join(bad[:3])
-    unknown = [n for n in changes if n not in loose_claude_skills(project_dir)]
+    loose = loose_claude_skills(project_dir)
+    unknown = [n for n in changes if n not in loose and n not in {hit["name"] for hit in loose.values()}]
     if unknown:
         return False, "unknown skill: " + ", ".join(unknown[:3])
     shared = skill_overrides(project_dir)[1]
@@ -2577,6 +2581,24 @@ def _whole_plugin_paths(entry, installed):
             for path in installed.get(p, {}).values()}
 
 
+# ponytail: Claude Code 2.1.346 에서 실측한 내장 스킬 이름. 새 판이 내장을 늘리면 이 목록을 다시 재야 한다.
+# 같은 이름의 스킬을 링크하면 내장을 가리므로, 플러그인에서 펼친 스킬은 별칭으로 링크한다.
+BUILTIN_SKILLS = frozenset((
+    "batch", "claude-api", "claude-approvals", "code-review", "dataviz", "debug", "deep-research", "design",
+    "design-sync", "doctor", "fewer-permission-prompts", "loop", "plugin-authoring", "run", "run-skill-generator",
+    "simplify", "update-config", "verify", "workflow-authoring"))
+
+
+def _link_name(plugin, name):
+    """플러그인에서 펼친 스킬을 링크할 이름. 슬래시로 부르는 이름과 skillOverrides 키가 이 이름이다."""
+    return f"{plugin.partition('@')[0]}-{name}" if name in BUILTIN_SKILLS else name
+
+
+def _override_key(nm, hit, flat):
+    """settings 의 skillOverrides 키. 별칭으로 링크한 스킬은 SKILL.md 의 name 이 아니라 링크 이름이다."""
+    return hit["name"] if hit["name"] in flat["aliased"] else nm
+
+
 def _expand_group(project_dir, entry):
     """나눠 켜는 플러그인을 빼고 그 스킬을 skills·sources·manual에 더한 평평한 정의. 적용과 확인은 이것을 쓴다.
     split은 나눠 켜는 플러그인, needed는 그 플러그인 대신 링크해야 하는 {스킬: 플러그인}, expanded는 그중 스킬로
@@ -2584,7 +2606,8 @@ def _expand_group(project_dir, entry):
     skills = _included(entry, "skills")
     flat = {k: v for k, v in entry.items() if k not in ("excluded", "plugin_skills")}
     flat.update(plugins=_included(entry, "plugins"), skills=list(skills), sources=dict(entry.get("sources", {})),
-                manual=[m for m in entry.get("manual", ()) if m in skills], split=[], needed={}, expanded={}, conflicts=[])
+                manual=[m for m in entry.get("manual", ()) if m in skills], split=[], needed={}, expanded={}, aliased={},
+                conflicts=[])
     # 링크할 .claude/skills를 관리하지 않으면 Claude 설정도 쓰지 않으므로 나누지 않는다
     if not entry.get("plugin_skills") or ".claude/skills" not in link_dirs(project_dir):
         return flat
@@ -2602,16 +2625,19 @@ def _expand_group(project_dir, entry):
                 if same and name in flat["skills"]:
                     flat["skills"].remove(name)
                 continue
-            if name not in flat["skills"]:
-                flat["skills"].append(name)
-                flat["sources"][name] = path
-                flat["expanded"][name] = plugin
+            link = name if same else _link_name(plugin, name)       # 사용자가 스킬로 담은 것은 그 이름 그대로 둔다
+            if link not in flat["skills"]:
+                flat["skills"].append(link)
+                flat["sources"][link] = path
+                flat["expanded"][link] = plugin
+                if link != name:
+                    flat["aliased"][link] = name
             elif not same:
-                flat["conflicts"].append(name)
+                flat["conflicts"].append(link)
                 continue
-            flat["needed"][name] = plugin
+            flat["needed"][link] = plugin
             if chosen.get(name) == "manual":
-                flat["manual"].append(name)
+                flat["manual"].append(link)
     flat["manual"] = [m for m in flat["manual"] if m in flat["skills"]]
     return flat
 
@@ -3335,11 +3361,11 @@ def _assign_set(name, project_dir):
         # 플러그인 밖 스킬도 같은 규칙: 그룹에 있으면 켜고 없으면 끈다. 1)에서 건 링크까지 본 뒤에 센다.
         loose = loose_claude_skills(project_dir)
         if flat["split"]:
-            saved["split"] = sorted(nm for nm, hit in loose.items() if hit["name"] in flat["needed"])
+            saved["split"] = sorted(_override_key(nm, hit, flat) for nm, hit in loose.items() if hit["name"] in flat["needed"])
         if loose:
             manual = set(flat["manual"])
             ok, err = _set_skill_overrides({
-                nm: "user-invocable-only" if hit["name"] in manual or nm in manual
+                _override_key(nm, hit, flat): "user-invocable-only" if hit["name"] in manual or nm in manual
                 else hit["name"] in wanted or nm in wanted
                 for nm, hit in loose.items()
             }, project_dir)

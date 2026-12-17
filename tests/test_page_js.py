@@ -728,6 +728,9 @@ assert.strictEqual(goneCard.find(e => e.className === 'skt-seg').length, 0);
 assert(goneCard.find(e => e.className === 'gc-x').length === 2 && groupConfirm({name: 'dev', members: gone}, '/p').includes('0 skill'));
 assert(cards(draw([{...cur, split_blocked: true}]))[0].textContent.includes(T.en.group_split_blocked));
 assert(cards(draw([{...cur, override_drift: [{name: 'tdd', expected: 'manual', actual: 'exclude'}]}]))[0].textContent.includes(T.en.group_drift_line('tdd', T.en.off, T.en.manual)));
+plugin.skills.push({name: 'code-review', mode: 'always', manual_only: false, alias: 'mp-code-review'});
+assert(drawSplit().textContent.includes(T.en.group_alias('mp-code-review')));
+plugin.skills.pop();
 // 같은 plugin 행에 사라진 스킬 설정이 있으면 펼친 목록에 보인다
 plugin.skills.push({name: 'removed', mode: 'manual', manual_only: false, missing: true});
 assert.strictEqual(subs(drawSplit())[0].find(e => e.className === 'gc-miss').length, 1);
