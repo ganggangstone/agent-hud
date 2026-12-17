@@ -456,6 +456,44 @@ def check_update():
         shutil.rmtree(tmp)
 
 
+def check_worktree_records():
+    """git worktree move 뒤 새 경로에서 해제하면 원래대로 돌아가고, 지운 워크트리의 info/exclude 줄은 남지 않는다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        install()
+        git = lambda *args: subprocess.run(["git", "-C", proj, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        git("commit", "-q", "--allow-empty", "-m", "start")
+        first, second = os.path.join(tmp, "wt1"), os.path.join(tmp, "wt2")
+        git("worktree", "add", "-q", "--detach", first)
+        git("worktree", "add", "-q", "--detach", second)
+        exclude = os.path.join(proj, ".git", "info", "exclude")
+        lines = lambda: [l for l in open(exclude).read().splitlines() if l.startswith("/")]
+        json.dump({"g": {"plugins": ["p@m"], "skills": [], "plugin_skills": {"p@m": {"s": "manual"}}}},
+                  open(hud.MODES_FILE, "w"))
+        for at in (first, second):
+            ok, err = hud.assign_set("g", at)
+            assert ok, err
+        assert lines() == ["/.claude/skills/s", "/.claude/skills/t"]
+        moved = os.path.join(tmp, "moved")
+        git("worktree", "move", first, moved)
+        group = lambda at: hud.collect_groups({"project_dir": at})["groups"][0]
+        assert group(moved)["assigned"], "옮긴 워크트리가 적용 중으로 보이지 않는다"
+        ok, err = hud.assign_set("", moved)
+        assert ok and not os.listdir(os.path.join(moved, ".claude", "skills")), err
+        assert not json.load(open(os.path.join(moved, ".claude", "settings.local.json"))).get("skillOverrides")
+        # 지운 워크트리의 줄은 다른 체크아웃을 볼 때 정리된다
+        ok, err = hud.assign_set("g", moved)
+        git("worktree", "remove", "--force", second)
+        hud.collect_groups({"project_dir": moved})
+        assert lines() == ["/.claude/skills/s", "/.claude/skills/t"]       # 옮긴 쪽이 쓰는 줄은 남는다
+        ok, err = hud.assign_set("", moved)
+        assert ok and "Agent HUD" not in open(exclude).read() and second not in json.load(open(hud.SETS_FILE + ".restore")), err
+    finally:
+        shutil.rmtree(tmp)
+
+
 def check_drift():
     """적용 뒤 누가 skillOverrides를 직접 바꾸면 카드가 어느 스킬이 그룹 설정과 다른지 알린다."""
     tmp = os.path.realpath(tempfile.mkdtemp())
@@ -529,3 +567,4 @@ if __name__ == "__main__":
     check_gone()
     check_drift()
     check_update()
+    check_worktree_records()

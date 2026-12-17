@@ -276,6 +276,11 @@ def collect_update(ctx):
 
 def collect_groups(ctx):
     project_dir = default_project_dir(ctx)
+    try:
+        with _group_transaction():
+            _sync_worktree_records(project_dir)
+    except (OSError, ValueError):
+        pass
     enabled, has_local = plugin_state(project_dir)
     installed = known_plugin_names()
     sets = read_sets()
@@ -2645,6 +2650,42 @@ def _write_git_excludes(project_dir, restore):
         _replace_text(path, text)
 
 
+def _worktree_gitdir(project_dir):
+    """이 체크아웃의 git 디렉터리. 링크된 워크트리는 <공통 .git>/worktrees/<이름>이고, git worktree move 로 옮겨도 같다."""
+    out = _git_read(project_dir, "rev-parse", "--absolute-git-dir")
+    return local_path(out.removesuffix("\n")) if out else None
+
+
+def _sync_worktree_records(project_dir):
+    """git worktree move 로 옮긴 워크트리는 옛 경로의 적용 기록을 새 경로로 옮기고, git worktree remove 로 지운 워크트리의
+    기록과 info/exclude 줄은 지운다. 호출하는 쪽이 _group_transaction 을 잡고 있어야 한다."""
+    restore_file = SETS_FILE + ".restore"
+    restore = read_json(restore_file, {})
+    others = {k: r for k, r in restore.items() if k != project_dir and r.get("gitdir") and not os.path.isdir(k)}
+    gitdir = _worktree_gitdir(project_dir) if others else None
+    repo = git_repository(project_dir) if gitdir else None
+    if not repo:
+        return
+    assigned, dropped = read_json(SETS_FILE, {}), False
+    for old, record in others.items():
+        moved = record["gitdir"] == gitdir and project_dir not in restore
+        if moved:
+            restore[project_dir] = restore.pop(old)
+        elif not os.path.isdir(record["gitdir"]) and os.path.dirname(os.path.dirname(record["gitdir"])) == repo["common_dir"]:
+            restore.pop(old)
+            dropped = dropped or bool(record.get("excludes"))
+        else:
+            continue
+        if old in assigned:
+            name = assigned.pop(old)
+            if moved:
+                assigned.setdefault(project_dir, name)
+        write_json(restore_file, restore, ensure_ascii=False, indent=2)
+        write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
+    if dropped:
+        _write_git_excludes(project_dir, restore)
+
+
 def write_sets(sets):
     try:
         write_json(MODES_FILE, sets, ensure_ascii=False, indent=2)
@@ -3158,6 +3199,10 @@ def _assign_set(name, project_dir):
     if name and name not in sets:
         return False, "unknown set"
     restore_file = SETS_FILE + ".restore"
+    try:
+        _sync_worktree_records(project_dir)
+    except (OSError, ValueError):
+        pass
     before_restore = read_json(restore_file, {})
     restore = copy.deepcopy(before_restore)
     saved = restore.get(project_dir)
@@ -3269,6 +3314,8 @@ def _assign_set(name, project_dir):
     if saved is not None:
         saved["links"] = links
         saved["owned_links"] = owned_links
+        if name and _worktree_gitdir(project_dir):
+            saved["gitdir"] = _worktree_gitdir(project_dir)
         claude_dir = _skill_dir(project_dir, ".claude/skills")
         excludes = _group_excludes(project_dir, [rel for rel in links if rel.rpartition("/")[0] == claude_dir
                                                  and rel.rpartition("/")[2] in flat["expanded"]])
