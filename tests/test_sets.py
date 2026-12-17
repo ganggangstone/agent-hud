@@ -401,7 +401,8 @@ def plugin_env(tmp):
     cache = os.path.join(hud.CLAUDE_DIR, "plugins", "cache")
 
     def install(version="1", skills=("s", "t"), plugin="p@m"):
-        root = os.path.join(cache, plugin, version)
+        name_, _, market = plugin.partition("@")
+        root = os.path.join(cache, market, name_, version)         # Claude Code가 쓰는 캐시 배치
         for name in skills:
             make_skill(os.path.join(root, "skills"), name)
         os.makedirs(os.path.join(hud.CLAUDE_DIR, "plugins"), exist_ok=True)
@@ -427,6 +428,30 @@ def check_leftovers():
         rows = hud.collect_skills({"project_dir": proj})["rows"]
         assert [s["id"] for r in rows if r["name"] == "p@m" for s in r["skills"]] == ["s", "t"], "싣지 않는 스킬이 스킬 탭에 보인다"
         assert "hidden" not in hud.skill_sources(proj) and "hidden" not in hud.skill_candidates()
+    finally:
+        shutil.rmtree(tmp)
+
+
+def check_update():
+    """플러그인이 업데이트돼 설치 폴더가 바뀌어도 그 폴더를 고른 스킬이 새 판을 가리키고 다시 적용된다."""
+    tmp = os.path.realpath(tempfile.mkdtemp())
+    try:
+        hud, install, proj = plugin_env(tmp)
+        old = install("1")
+        json.dump({"g": {"plugins": ["p@m"], "skills": ["s"], "sources": {"s": os.path.join(old, "skills", "s")},
+                         "plugin_skills": {"p@m": {"t": "manual"}}}}, open(hud.MODES_FILE, "w"))
+        ok, err = hud.assign_set("g", proj)
+        assert ok, err
+        new = install("2")                                  # 옛 폴더는 캐시에 남는다
+        status = lambda: hud.collect_groups({"project_dir": proj})["groups"][0]["status"]["definition"]
+        assert status() == "stale", "고른 폴더가 바뀐 것을 카드가 모른다"
+        ok, err = hud.assign_set("g", proj)
+        assert ok, err
+        for name in ("s", "t"):
+            assert os.path.realpath(os.path.join(proj, ".claude", "skills", name)) == os.path.join(new, "skills", name)
+        assert status() == "current"
+        ok, err = hud.assign_set("", proj)
+        assert ok and not os.listdir(os.path.join(proj, ".claude", "skills")), err
     finally:
         shutil.rmtree(tmp)
 
@@ -503,3 +528,4 @@ if __name__ == "__main__":
     check_leftovers()
     check_gone()
     check_drift()
+    check_update()

@@ -2475,6 +2475,21 @@ def _group_transaction():
 
 
 
+def _current_plugin_path(path):
+    """플러그인 캐시(plugins/cache/<마켓>/<플러그인>/<판>/...) 안의 폴더가 업데이트 전 판이면, 같은 상대 경로의 지금 설치 판 폴더.
+    업데이트는 새 판 폴더를 만들고 옛 폴더를 한동안 남기므로, 옛 폴더를 고른 스킬이 새 판과 이름이 겹치거나 옛 내용을 읽는다."""
+    cache = os.path.join(CLAUDE_DIR, "plugins", "cache") + os.sep
+    parts = path[len(cache):].split(os.sep) if isinstance(path, str) and path.startswith(cache) else []
+    if len(parts) < 4:
+        return path
+    market, plugin, _, *rest = parts
+    roots = [e.get("installPath", "") for e in read_json(os.path.join(CLAUDE_DIR, "plugins", "installed_plugins.json"))
+             .get("plugins", {}).get(f"{plugin}@{market}", [])]
+    if any(root and (path + os.sep).startswith(root + os.sep) for root in roots):
+        return path
+    return next((c for c in (os.path.join(root, *rest) for root in roots if root) if os.path.isdir(c)), path)
+
+
 def read_sets():
     raw = read_json(MODES_FILE, {})
     out = {}
@@ -2484,7 +2499,7 @@ def read_sets():
         else:
             out[name] = {"plugins": list(v.get("plugins", [])), "skills": list(v.get("skills", []))}
             if isinstance(v.get("sources"), dict) and v["sources"]:     # {스킬: 고른 원본 폴더}
-                out[name]["sources"] = dict(v["sources"])
+                out[name]["sources"] = {sk: _current_plugin_path(src) for sk, src in v["sources"].items()}
             excluded = []
             if isinstance(v.get("excluded"), list):
                 excluded = [m for m in out[name]["plugins"] + out[name]["skills"] if m in v["excluded"]]
