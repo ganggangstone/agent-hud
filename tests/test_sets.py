@@ -490,6 +490,71 @@ def check_worktree_records():
         assert lines() == ["/.claude/skills/s", "/.claude/skills/t"]       # 옮긴 쪽이 쓰는 줄은 남는다
         ok, err = hud.assign_set("", moved)
         assert ok and "Agent HUD" not in open(exclude).read() and second not in json.load(open(hud.SETS_FILE + ".restore")), err
+
+        # 지웠다 다시 만든 워크트리(같은 gitdir 이름)는 옛 적용 기록을 물려받지 않고, 사용자 링크를 지우지 않는다
+        job_old, job_new = os.path.join(tmp, "a", "job"), os.path.join(tmp, "b", "job")
+        git("worktree", "add", "-q", "--detach", job_old)
+        ok, err = hud.assign_set("g", job_old); assert ok, err
+        git("worktree", "remove", "--force", job_old)
+        git("worktree", "add", "-q", "--detach", job_new)
+        os.makedirs(os.path.join(job_new, ".claude", "skills"))
+        os.symlink(os.path.join(hud.plugin_skills()["p@m"]["s"]), os.path.join(job_new, ".claude", "skills", "s"))
+        assert not group(job_new)["assigned"], "새 워크트리가 지운 워크트리의 적용을 물려받았다"
+        ok, err = hud.assign_set("", job_new)
+        assert os.path.islink(os.path.join(job_new, ".claude", "skills", "s")), "사용자의 링크를 지웠다"
+        assert job_old not in json.load(open(hud.SETS_FILE + ".restore"))
+        git("worktree", "remove", "--force", job_new)
+        hud.collect_groups({"project_dir": moved})
+
+        # 이동했지만 아직 열지 않은 체크아웃의 줄은 다른 체크아웃이 적용해도 남고, 정리가 실패하면 다음에 다시 한다
+        json.dump({**json.load(open(hud.MODES_FILE)), "h": {"plugins": ["p@m"], "skills": [],
+                                                           "plugin_skills": {"p@m": {"t": "exclude"}}}}, open(hud.MODES_FILE, "w"))
+        ok, err = hud.assign_set("g", moved); assert ok, err
+        third = os.path.join(tmp, "wt3")
+        git("worktree", "add", "-q", "--detach", third)
+        ok, err = hud.assign_set("h", third); assert ok, err
+        far = os.path.join(tmp, "far")
+        git("worktree", "move", moved, far)
+        ok, err = hud.assign_set("h", third); assert ok, err
+        assert "/.claude/skills/t" in lines(), "옮기고 아직 열지 않은 체크아웃의 줄이 빠졌다"
+        open(exclude, "a").write("")
+        git("worktree", "remove", "--force", far)
+        write_json = hud.write_json
+
+        def fail_restore(path, *args, **kw):
+            if path.endswith(".restore"):
+                raise OSError("injected")
+            write_json(path, *args, **kw)
+
+        hud.write_json = fail_restore
+        try:
+            hud.collect_groups({"project_dir": third})
+        except OSError:
+            pass
+        hud.write_json = write_json
+        assert moved in json.load(open(hud.SETS_FILE + ".restore")) and "/.claude/skills/t" not in lines()
+        hud.collect_groups({"project_dir": third})
+        assert moved not in json.load(open(hud.SETS_FILE + ".restore"))
+
+        # 블록 안에 사용자가 넣은 줄은 블록 밖으로 남는다
+        text = open(exclude).read().replace("# Agent HUD Task Group: end\n", "/artifacts/\n# Agent HUD Task Group: end\n")
+        open(exclude, "w").write(text)
+        ok, err = hud.assign_set("", third); assert ok, err
+        assert open(exclude).read().count("/artifacts/") == 1 and "Agent HUD" not in open(exclude).read()
+
+        # 저장소의 info 폴더가 다른 곳을 가리키면 그쪽 파일에 쓰지 않는다
+        other_repo = os.path.join(tmp, "other-repo")
+        os.makedirs(other_repo)
+        subprocess.run(["git", "-C", other_repo, "init", "-q"], check=True)
+        real_info = os.path.join(tmp, "elsewhere-info")
+        os.makedirs(real_info)
+        shutil.rmtree(os.path.join(other_repo, ".git", "info"))
+        os.symlink(real_info, os.path.join(other_repo, ".git", "info"))
+        try:
+            hud._write_git_excludes(other_repo, {other_repo: {"excludes": ["/.claude/skills/x"]}})
+            raise AssertionError("링크된 info 에 썼다")
+        except ValueError:
+            assert not os.listdir(real_info)
     finally:
         shutil.rmtree(tmp)
 

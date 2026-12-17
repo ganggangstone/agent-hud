@@ -2645,20 +2645,38 @@ def _group_excludes(project_dir, links):
         os.path.join(local_path(project_dir), rel), repo["root"]).replace(os.sep, "/")) for rel in links)
 
 
+_EXCLUDE_LINK = re.compile(r"^/(?:.+/)?\.(?:claude|agents)/skills/[^/]+$")   # HUD 가 링크마다 적는 줄의 모양
+
+
+def _record_common_dir(project, record):
+    """적용 기록이 어느 저장소의 것인가. 저장 당시의 common dir 이 있으면 그것을, 없는 옛 기록은 지금 그 경로의 저장소를 쓴다."""
+    return record.get("common_dir") or (git_repository(project) or {}).get("common_dir")
+
+
 def _write_git_excludes(project_dir, restore):
-    """같은 git common dir를 쓰는 모든 프로젝트 기록의 합집합으로 표시한 블록을 다시 쓴다. 블록 밖은 그대로 둔다."""
+    """같은 git common dir를 쓰는 모든 적용 기록의 합집합으로 표시한 블록을 다시 쓴다. 블록 밖은 그대로 둔다.
+    블록 안에 사용자가 직접 넣은 줄은 블록 밖으로 옮겨 지우지 않는다."""
     repo = git_repository(project_dir)
     if not repo:
         return
     lines = set()
     for project, record in restore.items():
-        if record.get("excludes") and (git_repository(project) or {}).get("common_dir") == repo["common_dir"]:
+        # 옮긴 체크아웃은 옛 경로가 없어도 gitdir 가 있으면 아직 쓰는 줄이다
+        alive = os.path.isdir(project) or os.path.isdir(record.get("gitdir") or "")
+        if record.get("excludes") and alive and _record_common_dir(project, record) == repo["common_dir"]:
             lines.update(record["excludes"])
     path = os.path.join(repo["common_dir"], "info", "exclude")
+    # 상위 폴더(info)가 다른 저장소를 가리키는 링크면 그쪽 파일에 쓰게 되므로 막는다
+    if os.path.realpath(path) != os.path.join(repo["common_dir"], "info", "exclude"):
+        raise ValueError("git exclude path uses a symlink")
     old = _regular_file_text(path) or ""
     begin, end = GROUP_EXCLUDE_BLOCK
     # 사용자가 끝 표시를 지웠으면 손대지 않는다. 다음 끝 표시까지의 사용자 규칙이 함께 지워지지 않게 한다
-    text = re.sub(f"(?m)^{re.escape(begin)}(?:/.*\n)*{re.escape(end.rstrip())}(?:\n|\\Z)", "", old)
+    block = re.compile(f"(?m)^{re.escape(begin)}((?:/.*\n)*){re.escape(end.rstrip())}(?:\n|\Z)")
+    kept = [line for m in block.finditer(old) for line in m.group(1).splitlines() if not _EXCLUDE_LINK.match(line)]
+    text = block.sub("", old)
+    if kept:
+        text += ("" if text.endswith("\n") or not text else "\n") + "".join(line + "\n" for line in kept)
     if lines:
         if text and not text.endswith("\n"):
             text += "\n"
@@ -2667,40 +2685,60 @@ def _write_git_excludes(project_dir, restore):
         _replace_text(path, text)
 
 
-def _worktree_gitdir(project_dir):
-    """이 체크아웃의 git 디렉터리. 링크된 워크트리는 <공통 .git>/worktrees/<이름>이고, git worktree move 로 옮겨도 같다."""
-    out = _git_read(project_dir, "rev-parse", "--absolute-git-dir")
-    return local_path(out.removesuffix("\n")) if out else None
+def _gitdir_id(gitdir):
+    st = os.stat(gitdir)
+    return [st.st_ino, getattr(st, "st_birthtime", 0)]
+
+
+def _checkout_identity(project_dir):
+    """이 체크아웃을 가려내는 값. 같은 경로나 같은 gitdir 이름을 다른 체크아웃이 다시 쓰는 것과 구별하려고 적용 기록에 함께 남긴다.
+    gitdir 는 git worktree move 로 옮겨도 같고, gitdir_id(inode·생성 시각)는 지웠다 다시 만들면 달라진다."""
+    repo = git_repository(project_dir)
+    out = _git_read(project_dir, "rev-parse", "--absolute-git-dir") if repo else None
+    gitdir = local_path(out.removesuffix("\n")) if out else None
+    if not gitdir:
+        return None
+    return {"gitdir": gitdir, "gitdir_id": _gitdir_id(gitdir),
+            "common_dir": repo["common_dir"], "root_rel": os.path.relpath(local_path(project_dir), repo["root"])}
 
 
 def _sync_worktree_records(project_dir):
-    """git worktree move 로 옮긴 워크트리는 옛 경로의 적용 기록을 새 경로로 옮기고, git worktree remove 로 지운 워크트리의
-    기록과 info/exclude 줄은 지운다. 호출하는 쪽이 _group_transaction 을 잡고 있어야 한다."""
+    """git worktree 로 옮기거나 지운 체크아웃의 적용 기록을 바로잡는다. 옮긴 체크아웃은 옛 경로의 기록을 새 경로로 옮기고,
+    지운 체크아웃(같은 저장소의 gitdir 까지 없는 것)은 기록과 info/exclude 줄을 지우며, 같은 경로에 다른 체크아웃이
+    들어섰으면 그 경로에 남은 옛 기록을 버린다. 호출하는 쪽이 _group_transaction 을 잡고 있어야 한다."""
     restore_file = SETS_FILE + ".restore"
     restore = read_json(restore_file, {})
-    others = {k: r for k, r in restore.items() if k != project_dir and r.get("gitdir") and not os.path.isdir(k)}
-    gitdir = _worktree_gitdir(project_dir) if others else None
-    repo = git_repository(project_dir) if gitdir else None
-    if not repo:
+    ident_keys = ("gitdir", "gitdir_id", "common_dir", "root_rel")
+    if not any(r.get("gitdir_id") for r in restore.values()):
         return
-    assigned, dropped = read_json(SETS_FILE, {}), False
-    for old, record in others.items():
-        moved = record["gitdir"] == gitdir and project_dir not in restore
-        if moved:
-            restore[project_dir] = restore.pop(old)
-        elif not os.path.isdir(record["gitdir"]) and os.path.dirname(os.path.dirname(record["gitdir"])) == repo["common_dir"]:
-            restore.pop(old)
-            dropped = dropped or bool(record.get("excludes"))
+    here = _checkout_identity(project_dir)
+    if not here:
+        return
+    assigned, changed = read_json(SETS_FILE, {}), False
+    own = restore.get(project_dir)
+    if own and own.get("gitdir_id") and any(own.get(k) != here[k] for k in ident_keys):
+        restore.pop(project_dir)            # 지운 체크아웃의 기록이다. 이 경로의 새 체크아웃이 물려받으면 안 된다
+        assigned.pop(project_dir, None)
+        changed = True
+    for old, record in list(restore.items()):
+        if old == project_dir or not record.get("gitdir_id") or os.path.isdir(old):
+            continue
+        if project_dir not in restore and all(record.get(k) == here[k] for k in ident_keys):
+            restore[project_dir] = restore.pop(old)                     # git worktree move
+            if old in assigned:
+                assigned.setdefault(project_dir, assigned.pop(old))
+        elif record.get("common_dir") == here["common_dir"] and (
+                not os.path.isdir(record["gitdir"]) or _gitdir_id(record["gitdir"]) != record["gitdir_id"]):
+            restore.pop(old)                                            # git worktree remove (이름을 다른 체크아웃이 다시 썼어도)
+            assigned.pop(old, None)
         else:
             continue
-        if old in assigned:
-            name = assigned.pop(old)
-            if moved:
-                assigned.setdefault(project_dir, name)
+        changed = True
+    if changed:
+        # 줄을 먼저 고친다. 뒤의 기록 쓰기가 실패해도 다음 조회가 같은 정리를 다시 시도한다
+        _write_git_excludes(project_dir, restore)
         write_json(restore_file, restore, ensure_ascii=False, indent=2)
         write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
-    if dropped:
-        _write_git_excludes(project_dir, restore)
 
 
 def write_sets(sets):
@@ -3303,8 +3341,8 @@ def _assign_set(name, project_dir):
     had_excludes = bool(saved and (saved.get("excludes") or saved.get("exclude_dirty")))
     if saved is not None:
         saved["links"] = links
-        if name and _worktree_gitdir(project_dir):
-            saved["gitdir"] = _worktree_gitdir(project_dir)
+        if name and (identity := _checkout_identity(project_dir)):
+            saved.update(identity)
         claude_dir = _skill_dir(project_dir, ".claude/skills")
         excludes = _group_excludes(project_dir, [rel for rel in links if rel.rpartition("/")[0] == claude_dir
                                                  and rel.rpartition("/")[2] in flat["expanded"]])
