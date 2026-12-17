@@ -118,7 +118,7 @@ function skillRowTable(tbody, p, row, s, indent){
       {key: 'off', label: t().off, cls: 'x', title: st === 'off' ? tip : ''}];
     if(st === 'name_only') opts.push({key: 'name_only', label: t().name_only, cls: 'x', title: tip});
     const value = {on: 'on', manual: 'user-invocable-only', off: 'off'};
-    stateTd.appendChild(segControl(opts, st, (k, b) => toggleSkill(s.name, value[k], b)));
+    stateTd.appendChild(segControl(opts, st, (k, b) => toggleSkill(s.folder || s.name, value[k], b)));
   }
   const shareTd = sktCell(tr, '');
   if(s.linkable){

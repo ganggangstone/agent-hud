@@ -47,7 +47,7 @@ def main():
         a_local = a / hud.LOCAL_SETTINGS
         a_local.write_text(json.dumps({
             "enabledPlugins": {"a@m": True, "b@m": False},
-            "skillOverrides": {"review-declared": "user-invocable-only", "omit": "off"},
+            "skillOverrides": {"review": "user-invocable-only", "omit": "off"},
         }))
         before = a_local.read_bytes()
         assert hud.snapshot_group("Snapshot", str(a))[0]

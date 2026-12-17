@@ -362,15 +362,14 @@ def _override_drift(project_dir, entry):
     overrides = skill_overrides(project_dir)[0]
     mode = lambda value: {None: "always", "on": "always", "user-invocable-only": "manual", "off": "exclude"}.get(value, value)
     out = []
-    for nm, hit in sorted(loose_claude_skills(project_dir).items()):
-        name = hit["name"]
+    for name in sorted(loose_claude_skills(project_dir)):
         if name in flat["skills"]:
-            expected = "manual" if name in flat["manual"] or nm in flat["manual"] else "always"
+            expected = "manual" if name in flat["manual"] else "always"
         elif name in entry.get("excluded", ()):
             expected = "exclude"
         else:
             continue
-        actual = mode(overrides.get(_override_key(nm, hit, flat)))
+        actual = mode(overrides.get(name))
         if actual != expected:
             out.append({"name": name, "expected": expected, "actual": actual})
     return out
@@ -2224,7 +2223,8 @@ def collect_skills(ctx):
         if any(root.startswith("Codex plugin ") for root in hit["roots"]):
             sk["fixed"] = "codex-global"
         if "Claude Code" in sk["agents"]:
-            sk["override"] = overrides.get(name) if overrides.get(name) in SKILL_OVERRIDE_VALUES else "on"
+            # skillOverrides 키는 SKILL.md 의 name 이 아니라 폴더(링크) 이름이다(Claude Code 2.1.346 실측)
+            sk["override"] = overrides.get(hit["name"]) if overrides.get(hit["name"]) in SKILL_OVERRIDE_VALUES else "on"
             sk["enabled"] = sk["override"] not in SKILL_HIDDEN
             sk["manual_only"] = _manual_only(hit["path"])
         loose.append(sk)
@@ -2421,12 +2421,9 @@ def _loose_entries(index):
 
 
 def loose_claude_skills(project_dir):
-    """이 프로젝트에서 Claude Code가 읽는 플러그인 밖 스킬 -> {스킬 이름: 스킬 행}."""
-    out = {}
-    for _, hit in _loose_entries(_skill_root_index(project_dir)):
-        if "Claude Code" in hit["agents"]:
-            out[_skill_meta(hit["path"], os.path.basename(os.path.dirname(hit["path"])))[0]] = hit
-    return out
+    """이 프로젝트에서 Claude Code가 읽는 플러그인 밖 스킬 -> {폴더(링크) 이름: 스킬 행}. 슬래시로 부르는 이름과
+    skillOverrides 키가 이 이름이다."""
+    return {hit["name"]: hit for _, hit in _loose_entries(_skill_root_index(project_dir)) if "Claude Code" in hit["agents"]}
 
 
 def set_skill_overrides(changes, project_dir):
@@ -2446,8 +2443,7 @@ def _set_skill_overrides(changes, project_dir):
     bad = [n for n, v in changes.items() if v not in SKILL_OVERRIDE_VALUES]
     if bad:
         return False, "unknown value for: " + ", ".join(bad[:3])
-    loose = loose_claude_skills(project_dir)
-    unknown = [n for n in changes if n not in loose and n not in {hit["name"] for hit in loose.values()}]
+    unknown = [n for n in changes if n not in loose_claude_skills(project_dir)]
     if unknown:
         return False, "unknown skill: " + ", ".join(unknown[:3])
     shared = skill_overrides(project_dir)[1]
@@ -2592,11 +2588,6 @@ BUILTIN_SKILLS = frozenset((
 def _link_name(plugin, name):
     """플러그인에서 펼친 스킬을 링크할 이름. 슬래시로 부르는 이름과 skillOverrides 키가 이 이름이다."""
     return f"{plugin.partition('@')[0]}-{name}" if name in BUILTIN_SKILLS else name
-
-
-def _override_key(nm, hit, flat):
-    """settings 의 skillOverrides 키. 별칭으로 링크한 스킬은 SKILL.md 의 name 이 아니라 링크 이름이다."""
-    return hit["name"] if hit["name"] in flat["aliased"] else nm
 
 
 def _expand_group(project_dir, entry):
@@ -2860,7 +2851,7 @@ def _project_snapshot_skills(project_dir, index, overrides):
             source = local_path(skill_dir)
             if not _skill_file_readable(source):
                 continue
-            value = overrides.get(_frontmatter(path)[0])
+            value = overrides.get(folder)
             if value == "off":
                 continue
             options.setdefault(folder, {})[source] = {
@@ -3361,13 +3352,11 @@ def _assign_set(name, project_dir):
         # 플러그인 밖 스킬도 같은 규칙: 그룹에 있으면 켜고 없으면 끈다. 1)에서 건 링크까지 본 뒤에 센다.
         loose = loose_claude_skills(project_dir)
         if flat["split"]:
-            saved["split"] = sorted(_override_key(nm, hit, flat) for nm, hit in loose.items() if hit["name"] in flat["needed"])
+            saved["split"] = sorted(nm for nm in loose if nm in flat["needed"])
         if loose:
             manual = set(flat["manual"])
             ok, err = _set_skill_overrides({
-                _override_key(nm, hit, flat): "user-invocable-only" if hit["name"] in manual or nm in manual
-                else hit["name"] in wanted or nm in wanted
-                for nm, hit in loose.items()
+                nm: "user-invocable-only" if nm in manual else nm in wanted for nm in loose
             }, project_dir)
             if not ok:
                 errors.append(err)

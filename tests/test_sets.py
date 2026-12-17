@@ -536,8 +536,30 @@ def check_builtin_names():
         assert shown == {"code-review": "p-code-review", "s": None}, shown
         assert card["override_drift"] == [] and hud._group_disk_outcome(proj, "g", hud.collect_skills(
             {"project_dir": proj})["rows"])["Claude Code"]["missing"] == []
+        # 스킬 탭·스위치·스냅샷도 같은 링크 이름을 쓴다. 내장 이름(code-review)에는 아무것도 쓰지 않는다
+        row = next(x for r in hud.collect_skills({"project_dir": proj})["rows"] if not r["name"] for x in r["skills"]
+                   if x["folder"] == "p-code-review")
+        assert row["override"] == "user-invocable-only" and row["folder"] == "p-code-review", row
+        ok, err = hud.snapshot_group("snap", proj)
+        assert ok, err
+        assert hud.read_sets()["snap"]["manual"] == ["p-code-review"], hud.read_sets()["snap"]
+        ok, err = hud.set_skill_overrides({row["folder"]: False}, proj)
+        assert ok, err
+        assert json.load(open(local))["skillOverrides"] == {"p-code-review": "off"}
+        ok, err = hud.set_skill_overrides({row["folder"]: True}, proj)
+        assert ok, err
         ok, err = hud.assign_set("", proj)
         assert ok and not os.listdir(skills) and not json.load(open(local)).get("skillOverrides"), err
+        # 두 플러그인이 같은 내장 이름을 주면 링크 이름이 둘이고 설정도 각각 쓴다
+        install(skills=("code-review",), plugin="q@m")
+        json.dump({"g": {"plugins": ["p@m", "q@m"], "skills": [],
+                         "plugin_skills": {"p@m": {"code-review": "manual"}, "q@m": {"code-review": "manual"}}}},
+                  open(hud.MODES_FILE, "w"))
+        ok, err = hud.assign_set("g", proj)
+        assert ok, err
+        assert json.load(open(local))["skillOverrides"] == {"p-code-review": "user-invocable-only",
+                                                            "q-code-review": "user-invocable-only"}
+        assert hud.collect_groups({"project_dir": proj})["groups"][0]["override_drift"] == []
     finally:
         shutil.rmtree(tmp)
 
