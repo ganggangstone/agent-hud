@@ -61,7 +61,7 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
     const b = gcEl('button', 'gc-mi', label); b.type = 'button'; b.role = 'menuitem'; b.disabled = !enabled;
     b.onclick = () => {
       closeGroupMenu();
-      if(confirm(t().group_repo_confirm(label, g.name))) assignSet(name, trigger, 'repo');
+      if(confirm(t().group_repo_confirm(label, g.name))) assignSet(name, trigger, 'repo', name ? undefined : g.name);
     };
     menu.appendChild(b);
   };

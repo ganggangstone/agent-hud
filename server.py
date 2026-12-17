@@ -3440,8 +3440,9 @@ def _assign_set(name, project_dir):
     return (not errors), ("partly applied: " + "; ".join(errors))[:300] if errors else ""
 
 
-def assign_set_repo(name, project_dir):
-    """같은 저장소의 현재 체크아웃만 순서대로 적용한다."""
+def assign_set_repo(name, project_dir, only_group=None):
+    """같은 저장소의 현재 체크아웃만 순서대로 적용한다. 해제(name 이 빈 값)에 only_group 을 주면 그 그룹이 적용된
+    체크아웃만 풀고, 다른 그룹을 쓰는 체크아웃은 건너뛴다(결과의 skipped 에 그 그룹 이름)."""
     results = {}
     try:
         with _group_transaction():
@@ -3460,6 +3461,10 @@ def assign_set_repo(name, project_dir):
                     if actual != {"root": path, "common_dir": repo["common_dir"]}:
                         results[path] = {"ok": False, "error": "Worktree is unavailable."}
                         continue
+                    current = read_json(SETS_FILE, {}).get(path, "")
+                    if not name and only_group and current not in ("", only_group):
+                        results[path] = {"ok": True, "error": "", "skipped": current}
+                        continue
                     ok, error = _assign_set(name, path)
                 except (OSError, ValueError) as e:
                     ok, error = False, str(e)
@@ -3469,7 +3474,7 @@ def assign_set_repo(name, project_dir):
             if (name and changed) or (not name and success):
                 assigned = read_json(SETS_FILE, {})
                 key = repo["common_dir"]
-                if assigned.get(key) != (name or None):
+                if assigned.get(key) != (name or None) and (name or only_group is None or assigned.get(key) == only_group):
                     if name:
                         assigned[key] = name
                     else:
@@ -3892,10 +3897,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif route == "/api/activate":
             scope = payload.get("scope", "project")
             group = payload.get("group", "")
-            if not isinstance(group, str) or scope not in ("project", "repo"):
+            from_group = payload.get("from_group")
+            if not isinstance(group, str) or scope not in ("project", "repo") or not (
+                    from_group is None or isinstance(from_group, str)):
                 return self._api_error("bad request")
             if scope == "repo":
-                return self._send_json(assign_set_repo(group, project))
+                return self._send_json(assign_set_repo(group, project, from_group))
             ok, err = assign_set(group, project)
         elif route == "/api/claudeconnect":
             ok, err = connect_claude(project, bool(payload.get("keep")))

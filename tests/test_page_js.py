@@ -589,7 +589,7 @@ const shortAgent = a => a.replace(' CLI','');
 let selectedProject = '/p', currentProjectDir = '/p', savedSetup = null, tab = '', calls = [], editor = null;
 const selectTab = v => { tab = v; };
 const editGroup = (...a) => calls.push(['edit', ...a]);
-const assignSet = (...a) => calls.push(['assign', ...a.slice(0, 1), a[2]]);
+const assignSet = (...a) => calls.push(['assign', ...a.slice(0, 1), a[2], a[3]]);
 const appendInstructionEditor = (c, name) => { editor = name; };
 const setupSharingOpen = new Set();
 const openSkillSetup = (...a) => calls.push(['setup', a[2]]);
@@ -651,9 +651,9 @@ listeners.click({target: menu.children[0]}); assert.strictEqual(menu.hidden, fal
 listeners.click({target: new El('div')}); assert.strictEqual(menu.hidden, true);
 trigger.onclick(); listeners.keydown({key: 'Escape'}); assert.strictEqual(menu.hidden, true); assert.strictEqual(focused, trigger);
 trigger.onclick(); menu.children[0].onclick();
-assert.deepStrictEqual(calls.pop(), ['assign', 'dev', 'repo']); assert.strictEqual(menu.hidden, true);
+assert.deepStrictEqual(calls.pop(), ['assign', 'dev', 'repo', undefined]); assert.strictEqual(menu.hidden, true);
 trigger.onclick(); menu.children[1].onclick();
-assert.deepStrictEqual(calls.pop(), ['assign', '', 'repo']);
+assert.deepStrictEqual(calls.pop(), ['assign', '', 'repo', 'dev']);   // 해제는 카드의 그룹 이름을 같이 보낸다
 globalThis.__confirm = false; trigger.onclick(); menu.children[0].onclick(); assert.strictEqual(calls.length, 0); globalThis.__confirm = true;
 // 다른 그룹은 해제 항목이 꺼진다
 const other = named(c, 'video').find(e => e.className === 'gc-menu')[0];
@@ -663,8 +663,8 @@ trigger.onclick();
 assert.strictEqual(cards(draw([cur]))[0].find(e => e.className === 'gc-menu')[0].hidden, false);
 listeners.click({target: new El('div')});
 // 적용 해제 / 적용 / 편집
-byText(card0, T.en.set_clear).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', '', undefined]);
-byText(named(c, 'video'), T.en.set_apply).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', 'video', undefined]);
+byText(card0, T.en.set_clear).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', '', undefined, undefined]);
+byText(named(c, 'video'), T.en.set_apply).onclick(); assert.deepStrictEqual(calls.pop(), ['assign', 'video', undefined, undefined]);
 byText(card0, T.en.group_edit_instructions).onclick(); assert.strictEqual(editor, 'dev');
 // 구성원 행: 점 + 이름 + 종류 칩 + 항상/이름 칠 때만/제외 분절 컨트롤
 const rows = card0.find(e => e.className === 'gc-m');

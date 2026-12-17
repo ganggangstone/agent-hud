@@ -61,6 +61,16 @@ def main():
             assert not (unrelated / "AGENTS.md").exists()
             assert not hud.assign_set_repo("Work", str(sub))["ok"]
 
+            # 카드의 그룹 이름을 같이 보내 해제하면, 다른 그룹을 쓰는 체크아웃은 건너뛴다
+            modes = hud.read_json(hud.MODES_FILE)
+            hud.write_json(hud.MODES_FILE, {**modes, "Other": {"skills": [], "plugins": []}})
+            assert hud.assign_set("Other", str(checkout))[0]
+            result = request({"project": str(main_repo), "group": "", "scope": "repo", "from_group": "Work"})
+            assert result["ok"] and result["results"][str(checkout)] == {"ok": True, "error": "", "skipped": "Other"}, result
+            assert not (main_repo / "AGENTS.md").exists() and hud.read_json(hud.SETS_FILE)[str(checkout)] == "Other"
+            result = request({"project": str(main_repo), "group": "Work", "scope": "repo"})
+            assert result["ok"], result
+
             future = root / "future checkout"
             git(main_repo, "worktree", "add", "-q", "--detach", str(future))
             assert not (future / "AGENTS.md").exists(), "new worktrees are not selected automatically"
