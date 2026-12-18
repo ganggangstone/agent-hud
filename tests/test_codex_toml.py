@@ -6,8 +6,11 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import threading
 import tomllib
 import unittest
+import urllib.request
+import socketserver
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -236,6 +239,32 @@ class CodexTomlPatchTest(unittest.TestCase):
         restored = names()
         self.assertIn('plug:zz-codex-engine', restored)
         self.assertIn('imagegen', restored)
+
+    def test_codex_plugin_selection_round_trips_across_group_interfaces(self):
+        # design-A §1: null is unmanaged, [] selects none; edits change the definition fingerprint.
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        original = self.hud._group_definition_hash(self.hud.read_sets()["work"])
+        self.assertTrue(self.hud.modify_group("codex_plugins", "work", [])[0])
+        self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], [])
+        self.assertNotEqual(self.hud._group_definition_hash(self.hud.read_sets()["work"]), original)
+        self.hud._mcp_edit_task_group("work", "codex_plugins", codex_plugins=["plug@mkt"])
+        self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], ["plug@mkt"])
+        self.assertEqual(self.hud.cli_groups(["codex-plugins", "work", "null"]), 0)
+        self.assertIsNone(self.hud.read_sets()["work"]["codex_plugins"])
+        self.assertEqual(self.hud._group_definition_hash(self.hud.read_sets()["work"]), original)
+        self.assertFalse(self.hud.modify_group("codex_plugins", "work", ["dup@mkt", "dup@mkt"])[0])
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/group"
+                payload = {"project": str(self.project), "action": "codex_plugins", "group": "work", "codex_plugins": []}
+                req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req) as response:
+                    self.assertTrue(json.load(response)["ok"])
+            finally:
+                server.shutdown(); thread.join()
+        self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], [])
 
 
 if __name__ == "__main__":

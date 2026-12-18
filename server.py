@@ -325,6 +325,7 @@ def collect_groups(ctx):
             "assigned": gname == assigned,
             "instructions": entry.get("instructions", ""),
             "agy_plugins": entry.get("agy_plugins"),
+            "codex_plugins": entry.get("codex_plugins"),
             "confirm_claude_managed": ".claude/skills" in link_dirs(project_dir),
             "confirm_excluded_skills": sorted(loose_for_confirmation - set(flat["skills"])),
             "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
@@ -2809,10 +2810,11 @@ def read_sets():
                     out[name]["plugin_skills"] = {p: skills for p, skills in chosen.items() if skills}
             if isinstance(v.get("instructions"), str) and v["instructions"].strip():
                 out[name]["instructions"] = v["instructions"]
-            if "agy_plugins" in v:
-                selection = v["agy_plugins"]
-                if selection is None or (isinstance(selection, list) and all(isinstance(x, str) and x for x in selection)):
-                    out[name]["agy_plugins"] = copy.deepcopy(selection)
+            for key in ("agy_plugins", "codex_plugins"):
+                if key in v:
+                    selection = v[key]
+                    if selection is None or (isinstance(selection, list) and all(isinstance(x, str) and x for x in selection)):
+                        out[name][key] = copy.deepcopy(selection)
             if v.get("project_only") is True:
                 out[name]["project_only"] = True
     return out
@@ -3157,12 +3159,14 @@ def _modify_group(action, group, member, kind, source, *, existing_only=False, p
     sets = read_sets()
     if existing_only and group not in sets:
         return False, "unknown Task Group"
-    if action == "agy_plugins":
+    if action in ("agy_plugins", "codex_plugins"):
         if group not in sets:
             return False, "unknown Task Group"
         if member is not None and (not isinstance(member, list) or any(not isinstance(x, str) or not x for x in member) or len(set(member)) != len(member)):
-            return False, "agy_plugins must be null or a list of unique names"
-        sets[group]["agy_plugins"] = copy.deepcopy(member)
+            return False, action + " must be null or a list of unique names"
+        if action == "codex_plugins" and member is not None and any(x.count("@") != 1 or not all(x.split("@")) or "/" in x or "\\" in x for x in member):
+            return False, "Codex plugin IDs must be name@marketplace"
+        sets[group][action] = copy.deepcopy(member)
         return write_sets(sets)
     if action == "instructions":
         entry = sets.get(group, {"plugins": [], "skills": []})
@@ -3358,6 +3362,8 @@ def _group_definition_hash(entry, aliased=None):
         members["plugin_skills"] = entry["plugin_skills"]
     if entry.get("agy_plugins") is not None:
         members["agy_plugins"] = sorted(entry["agy_plugins"])
+    if entry.get("codex_plugins") is not None:
+        members["codex_plugins"] = sorted(entry["codex_plugins"])
     if aliased:     # 내장 이름과 겹쳐 별칭으로 링크하는 스킬. 별칭 도입 전에 적용한 그룹은 다시 적용해야 한다
         members["aliased"] = aliased
     data = json.dumps(members, sort_keys=True, ensure_ascii=False)
@@ -5455,9 +5461,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._api_error("bad request")
                 ok, err = snapshot_group(payload.get("group", ""), project, **options)
             else:
-                if action == "agy_plugins" and "agy_plugins" not in payload:
-                    return self._api_error("agy_plugins is required")
-                member = payload.get("agy_plugins") if action == "agy_plugins" else payload.get("member", "") or payload.get("plugin", "")
+                if action in ("agy_plugins", "codex_plugins") and action not in payload:
+                    return self._api_error(action + " is required")
+                member = payload.get(action) if action in ("agy_plugins", "codex_plugins") else payload.get("member", "") or payload.get("plugin", "")
                 ok, err = modify_group(payload.get("action", ""), payload.get("group", ""),
                                        member,
                                        payload.get("kind", "plugin"), payload.get("source"),
@@ -5577,20 +5583,21 @@ def hud_alive(port):
 def cli_groups(args=()):
     """설정한 그룹 목록을 보거나 현재 스위치를 그룹으로 저장한다."""
     if args:
-        if args[0] == "agy-plugins":
+        if args[0] in ("agy-plugins", "codex-plugins"):
             if len(args) != 3:
                 print(USAGE, file=sys.stderr)
                 return 2
             try:
                 selection = json.loads(args[2])
             except ValueError:
-                print("agy 플러그인 선택은 JSON 배열 또는 null이어야 합니다.", file=sys.stderr)
+                print("플러그인 선택은 JSON 배열 또는 null이어야 합니다.", file=sys.stderr)
                 return 2
-            ok, error = modify_group("agy_plugins", args[1], selection)
+            key = "agy_plugins" if args[0] == "agy-plugins" else "codex_plugins"
+            ok, error = modify_group(key, args[1], selection)
             if not ok:
                 print(error, file=sys.stderr)
                 return 1
-            print(f'"{args[1]}" agy 플러그인 선택 저장')
+            print(f'"{args[1]}" {key} 선택 저장')
             return 0
         if args[0] != "save" or len(args) not in (2, 3):
             print(USAGE, file=sys.stderr)
@@ -5743,19 +5750,20 @@ def _mcp_create_task_group(name, instructions=""):
     return {"name": name, **entry}
 
 
-def _mcp_edit_task_group(name, action, member=None, kind=None, source=None, instructions=None, plugin=None, agy_plugins=None):
+def _mcp_edit_task_group(name, action, member=None, kind=None, source=None, instructions=None, plugin=None, agy_plugins=None, codex_plugins=None):
     name = name.strip()
-    if action == "agy_plugins":
-        if any(v is not None for v in (member, kind, source, instructions, plugin)):
-            raise ValueError("Provide agy_plugins only, as null or a list of names.")
-        member = agy_plugins
+    if action in ("agy_plugins", "codex_plugins"):
+        other = codex_plugins if action == "agy_plugins" else agy_plugins
+        if any(v is not None for v in (member, kind, source, instructions, plugin, other)):
+            raise ValueError("Provide only the selected agent's plugins, as null or a list of names.")
+        member = agy_plugins if action == "agy_plugins" else codex_plugins
     elif action == "instructions":
-        if instructions is None or any(v is not None for v in (member, kind, source, plugin, agy_plugins)):
+        if instructions is None or any(v is not None for v in (member, kind, source, plugin, agy_plugins, codex_plugins)):
             raise ValueError("Provide instructions only. Use an empty string to clear them.")
         member = instructions
     else:
-        if agy_plugins is not None:
-            raise ValueError("agy_plugins is only valid for the agy_plugins action")
+        if agy_plugins is not None or codex_plugins is not None:
+            raise ValueError("agent plugin selections are only valid for their own action")
         if action not in ("add", "remove", "manual", "always", "exclude"):
             raise ValueError("unknown Task Group edit action")
         if not member or instructions is not None:
@@ -5840,16 +5848,17 @@ def cli_mcp():
     @mcp.tool()
     def edit_task_group(
         name: str,
-        action: Literal["instructions", "add", "remove", "manual", "always", "exclude", "agy_plugins"],
+        action: Literal["instructions", "add", "remove", "manual", "always", "exclude", "agy_plugins", "codex_plugins"],
         member: str | None = None,
         kind: Literal["skill", "plugin"] | None = None,
         source: str | None = None,
         instructions: str | None = None,
         plugin: str | None = None,
         agy_plugins: list[str] | None = None,
+        codex_plugins: list[str] | None = None,
     ) -> dict:
         """On user request, edit an existing Task Group definition.
-        For agy_plugins, null leaves plugins unmanaged; an empty list selects none.
+        For agy_plugins or codex_plugins, null leaves plugins unmanaged; an empty list selects none.
 
         For instructions, set instructions to Markdown or an empty string to clear it.
         For add, remove or exclude, give the exact member name and kind. Adding a skill can pin
@@ -5863,7 +5872,7 @@ def cli_mcp():
         The plugin stays split while any setting remains, even for a skill an update removed; give always to
         delete such a setting.
         """
-        return _mcp_edit_task_group(name, action, member, kind, source, instructions, plugin, agy_plugins)
+        return _mcp_edit_task_group(name, action, member, kind, source, instructions, plugin, agy_plugins, codex_plugins)
 
     @mcp.tool()
     def get_active_task_group(project: str) -> dict:
@@ -5989,6 +5998,7 @@ agent-hud open                 대시보드를 브라우저로 엽니다 (꺼져
 agent-hud groups               Task Group 목록
 agent-hud groups save <이름> [폴더]  현재 스위치를 Task Group으로 저장
 agent-hud groups agy-plugins <이름> <JSON 배열|null>  agy 플러그인 선택 저장
+agent-hud groups codex-plugins <이름> <JSON 배열|null>  Codex 플러그인 선택 저장
 agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
 agent-hud apply <이름|--off> [폴더] --agy-fingerprint <지문> --approve-agy-files [파일...]  승인 적용
