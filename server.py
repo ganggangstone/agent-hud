@@ -3614,6 +3614,12 @@ def _assign_set(name, project_dir):
     sets = read_sets()
     if name and name not in sets:
         return False, "unknown set"
+    try:
+        recovered, recovery_error = _agy_exclude_recover_locked(project_dir)
+        if not recovered:
+            return False, "agy recovery required: " + recovery_error
+    except (OSError, ValueError) as e:
+        return False, "agy recovery required: " + str(e)
     restore_file = SETS_FILE + ".restore"
     try:
         _sync_worktree_records(project_dir)
@@ -3779,7 +3785,12 @@ def _assign_set(name, project_dir):
         saved.pop("error", None)
         saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry, flat["aliased"])}
     else:
-        restore.pop(project_dir, None)
+        # A legacy unapproved OFF must not discard ownership of agy settings.
+        remaining = {key: saved[key] for key in ("agy", "agy_pending") if key in saved} if saved else {}
+        if remaining:
+            restore[project_dir] = remaining
+        else:
+            restore.pop(project_dir, None)
     if name:
         assigned[project_dir] = name
     elif not errors:

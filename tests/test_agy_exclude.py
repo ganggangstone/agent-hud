@@ -158,6 +158,55 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(result["agy_preview"]["plan"]["files"][0]["added"], ["outside"])
         self.assertFalse(self.skills.exists())
 
+    def test_unapproved_group_off_keeps_agy_file_and_ownership(self):
+        # design-A §§2–3: a legacy request must not lose HUD ownership or write agy.
+        self.assertTrue(self.apply(approved=True)[0])
+        before = self.skills.read_bytes()
+        saved = json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)]["agy"]
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        self.assertTrue(self.hud._mcp_set_active_task_group(str(self.project), "work")["ok"])
+        self.assertTrue(self.hud._mcp_set_active_task_group(str(self.project), None)["ok"])
+        self.assertEqual(self.skills.read_bytes(), before)
+        remaining = json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)]["agy"]
+        self.assertEqual(remaining, saved)
+
+    def test_group_application_recovers_interrupted_agy_first(self):
+        # decision 1: a later group action recovers an interrupted agy write first.
+        plan = self.plan()
+        replace = self.hud._replace_text
+        def stop(path, text):
+            if path == str(self.plugins) and text is not None:
+                raise SystemExit("simulated interruption")
+            return replace(path, text)
+        with patch.object(self.hud, "_replace_text", side_effect=stop):
+            with self.assertRaises(SystemExit):
+                self.apply(plan, approved=True)
+        self.assertTrue(self.skills.exists())
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        ok, error = self.hud.assign_set("work", str(self.project))
+        self.assertTrue(ok, error)
+        self.assertFalse(self.skills.exists())
+        self.assertNotIn("agy_pending", json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)])
+
+    def test_group_application_stops_when_recovery_conflicts(self):
+        # decision 1: pending recovery blocks the next group operation.
+        plan = self.plan()
+        replace = self.hud._replace_text
+        def interfere(path, text):
+            if path == str(self.plugins) and text is not None:
+                self.skills.write_text('{"exclude": ["user"]}')
+                raise OSError("interrupted")
+            return replace(path, text)
+        with patch.object(self.hud, "_replace_text", side_effect=interfere):
+            self.assertFalse(self.apply(plan, approved=True)[0])
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        ok, error = self.hud.assign_set("work", str(self.project))
+        self.assertFalse(ok)
+        self.assertIn("recovery required", error)
+        self.assertFalse(Path(self.hud.SETS_FILE).exists())
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user"])
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()
