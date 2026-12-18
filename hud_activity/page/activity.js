@@ -227,7 +227,7 @@ function renderActivity(container, panel){
       const guide = document.createElement('a'); guide.textContent = t().activity_guide;
       guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
       guide.target = '_blank'; guide.rel = 'noopener noreferrer';
-      if(!enabled) ex.appendChild(gcEl('p', '', t().ob_terms + ' ' + t().ob_command_help));
+      if(!enabled) ex.appendChild(gcEl('p', '', t().ob_terms + ' ' + (id === 'pi' ? t().ob_pi_command_help + ' ' + t().ob_pi_merge_help : t().ob_command_help + ' ' + t().ob_merge_help)));
       ex.append(commands, guide);
       container.appendChild(ex);
     }

@@ -1286,6 +1286,8 @@ renderOnboarding(d);
 assert(host.textContent.includes('Observation off for this project'));
 assert(host.textContent.includes('first line only prints hook settings'));
 assert(host.textContent.includes('activity recording for this project'));
+assert(host.textContent.includes('merge the printed settings') && host.textContent.includes('planning, implementation or testing'));
+assert(host.find(e=>e.tag==='a' && e.href==='#agent-hud-ai-setup').length && host.find(e=>e.id==='agent-hud-ai-setup').length);
 assert(host.textContent.includes('○ Check live activity'));
 await host.find(e => e.textContent === 'Copy connection commands')[0].onclick();
 assert.strictEqual(copied, "env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'");

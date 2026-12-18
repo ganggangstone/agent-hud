@@ -49,7 +49,12 @@ function renderOnboarding(data, forceOpen = false){
     line.appendChild(gcEl('span', '', (agent.name || agent.id) + ' · ' + t().ob_hook + ': ' + (agent.id === 'agy' && !data.project ? t().ob_select_project : status) + ' · ' + enabled + (agent.id === 'codex' && agent.hook === 'installed' ? ' · ' + t().ob_codex_trust : '')));
     if(agent.hook !== 'installed' || agent.enabled !== true){
       const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
-      if(command) { line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id)); line.appendChild(gcEl('p', '', data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help)); }
+      if(command) {
+        line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id));
+        line.appendChild(gcEl('p', '', agent.id === 'pi' ? (data.commands[agent.id]?.enable ? t().ob_pi_command_help : t().ob_pi_hook_only_help) : data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help));
+        const merge = gcEl('p', '', (agent.id === 'pi' ? t().ob_pi_merge_help : t().ob_merge_help) + ' ');
+        const link = gcEl('a', '', t().ob_merge_link); link.href = '#agent-hud-ai-setup'; merge.appendChild(link); line.appendChild(merge);
+      }
       const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
       guide.target = '_blank'; guide.rel = 'noopener noreferrer'; guide.dataset.obKey = 'guide-' + agent.id; line.appendChild(guide);
     }
@@ -64,7 +69,7 @@ function renderOnboarding(data, forceOpen = false){
   save.onclick = () => { if(save.disabled) return; saveCurrentSwitchesRequest = data.project; saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
   group.appendChild(save);
   if(!data.enabled_skills) group.appendChild(gcEl('p', '', t().ob_no_skills));
-  details.appendChild(copy(t().ob_ai, t().ob_prompt, 'ai'));
+  const aiSetup = copy(t().ob_ai, t().ob_prompt, 'ai'); aiSetup.id = 'agent-hud-ai-setup'; details.appendChild(aiSetup);
   const mcp = gcEl('p', '', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
   const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/' + (lang === 'ko' ? 'GUIDE.ko.md#mcp로-에이전트-연결' : 'GUIDE.md#connect-an-agent-with-mcp'); link.target = '_blank'; link.rel = 'noopener noreferrer';
   link.dataset.obKey = 'mcp'; mcp.appendChild(link); details.appendChild(mcp); wrapper.appendChild(details); host.appendChild(wrapper);
