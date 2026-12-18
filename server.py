@@ -10,7 +10,7 @@ import json, os, re, shlex, urllib.request, http.server, socketserver, threading
 from collections import deque
 from contextlib import contextmanager, nullcontext
 from typing import Literal
-import copy, hashlib, stat, tempfile
+import copy, difflib, hashlib, stat, tempfile
 import fcntl
 
 HOME = os.path.expanduser("~")
@@ -3784,6 +3784,21 @@ def _agy_public_preview(preview):
     plan = public["plan"]
     plan.pop("previous", None)
     for item in plan["files"]:
+        before, after = item.get("before"), item.get("after")
+        if not item.get("blocked") and before != after:
+            a, b = (before or "").splitlines(), (after or "").splitlines()
+            item["diff"] = list(difflib.unified_diff(a, b, fromfile="before", tofile="after",
+                                                     n=max(len(a), len(b)), lineterm=""))
+            def text_format(text):
+                if text is None:
+                    return None
+                crlf = text.count("\r\n")
+                lf = text.count("\n") - crlf
+                return {"line_endings": "mixed" if crlf and lf else "CRLF" if crlf else "LF" if lf else "none",
+                        "final_newline": text.endswith("\n")}
+            item["diff_format"] = {"before": text_format(before), "after": text_format(after)}
+            if not item["diff"]:
+                item["diff"] = ["--- before", "+++ after"]
         item.pop("before", None)
         item.pop("after", None)
         item.pop("record", None)

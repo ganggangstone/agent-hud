@@ -446,6 +446,7 @@ function agyApprovalDialog(result, scope){
     const dialog = el('div', 'agy-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
     const heading = el('h2', '', t().agy_preview_title); dialog.appendChild(heading);
     dialog.appendChild(el('p', '', t().agy_scope_help));
+    dialog.appendChild(el('p', '', t().agy_restore_help));
     const checks = [], approvals = {}, plans = scope === 'repo' ? Object.entries(result.previews || {}) : [[result.preview?.project || result.recovery?.project, {ok: result.ok, preview: result.preview, error: result.error, recovery: result.recovery}]];
     dialog.appendChild(el('p', '', plans.some(([, entry]) => !entry.ok && entry.recovery) ? t().agy_final_recovery : t().agy_final_step));
     let eligible = 0;
@@ -468,6 +469,18 @@ function agyApprovalDialog(result, scope){
         if(file.blocked){ blocked = true; row.appendChild(el('p', 'agy-warning', agyReason(file.blocked))); }
         else {
           if(!file.recovery) row.appendChild(el('p', '', `${t().agy_exclude_key}: ${JSON.stringify(file.current)} → ${JSON.stringify(file.value)}`));
+          if(file.diff?.length){
+            const details = el('details', 'agy-diff');
+            details.appendChild(el('summary', '', t().agy_diff_title));
+            const fmt = value => !value ? t().agy_file_absent : `${value.line_endings} · ${value.final_newline ? t().agy_final_newline : t().agy_no_final_newline}`;
+            if(file.diff_format) details.appendChild(el('p', '', `${t().agy_format_label}: ${fmt(file.diff_format.before)} → ${fmt(file.diff_format.after)}`));
+            const pre = el('pre', 'agy-diff-lines');
+            for(const line of file.diff){
+              const cls = line.startsWith('+') && !line.startsWith('+++') ? 'agy-diff-add' : line.startsWith('-') && !line.startsWith('---') ? 'agy-diff-remove' : '';
+              pre.appendChild(el('span', cls, line));
+            }
+            details.appendChild(pre); row.appendChild(details);
+          }
           if(file.created) row.appendChild(el('p', '', t().agy_new_file));
           if(file.git_exclude_note) row.appendChild(el('p', '', agyReason(file.git_exclude_note)));
           if(preview.affected_worktrees?.[file.path]?.length) row.appendChild(el('p', '', `${t().agy_worktrees}: ${preview.affected_worktrees[file.path].join(', ')}`));

@@ -112,6 +112,22 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertFalse(Path(self.hud.SETS_FILE + ".restore").exists())
 
+    def test_public_preview_shows_entire_json_diff_and_line_format(self):
+        # B2 단계 5·9: 팀 파일 승인 전에 다른 키와 전체 변경, 줄바꿈을 확인한다.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.skills.parent.mkdir(parents=True)
+        original = b'{\r\n    "other": 1,\r\n    "exclude": ["user"]\r\n}'
+        self.skills.write_bytes(original)
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_public_preview(self.hud._agy_group_preview(str(self.project), "work"))
+        file = preview["plan"]["files"][0]
+        diff = '\n'.join(file["diff"])
+        self.assertIn('"other": 1', diff)
+        self.assertIn('-    "exclude": ["user"]', diff)
+        self.assertIn('+    "outside"', diff)
+        self.assertEqual(file["diff_format"]["before"], {"line_endings": "CRLF", "final_newline": False})
+        self.assertEqual(self.skills.read_bytes(), original)
+
     def test_unapproved_mcp_returns_preview_without_adding_excludes(self):
         # design-A §3: old MCP requests keep Claude behavior and return a plan,
         # without writing new agy settings until explicit user approval.

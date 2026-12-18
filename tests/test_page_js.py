@@ -1434,19 +1434,21 @@ class El {
   find(fn, out=[]){for(const x of this.children){if(fn(x))out.push(x); x.find(fn,out)} return out}
 }
 const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
-const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', agy_added:'Added', agy_new_file:'New file',
+const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
   agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
   agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_skipped_blocked:'agy skipped; Claude can still apply', agy_same_name:'All copies would be hidden; HUD leaves this name visible', agy_worktrees:'Affected worktrees', agy_recovery_note:'Recovery needed', agy_ownership_recovery_note:'Ownership will be relinquished and files remain unchanged', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
 const t = () => text;
 """ + function + r"""
 (async () => {
-  const file = path => ({path, current:[], value:['x'], added:['x'], reasons:[], tracked_approval_required:true, approval_required:true});
+  const file = path => ({path, current:[], value:['x'], added:['x'], reasons:[], diff:['--- before','+++ after',' "other": 1','- old','+ new'], diff_format:{before:{line_endings:'CRLF',final_newline:false},after:{line_endings:'LF',final_newline:true}}, tracked_approval_required:true, approval_required:true});
   const result = {ok:true, preview:{project:'/p', fingerprint:'hash', plan:{files:[file('one'),file('two')]}, affected_worktrees:{one:['/p','/other']}, conflicts:[{name:'same',selected:'/selected',sources:['/outside']}], agy_plugins:{candidates:[],warnings:[]}}};
   const pending = agyApprovalDialog(result, 'project');
   const root = document.body.children[0];
   const apply = root.find(x=>x.tag==='button' && x.textContent==='Apply')[0];
   const boxes = root.find(x=>x.tag==='input');
   assert(root.textContent.includes(text.agy_tracked_warning));
+  assert(root.find(x=>x.tag==='details').length === 2 && root.textContent.includes('"other": 1') && root.textContent.includes('CRLF · no final newline'));
+  assert(root.find(x=>x.className==='agy-diff-add')[0].textContent === '+ new' && root.find(x=>x.className==='agy-diff-remove')[0].textContent === '- old');
   assert(!root.textContent.includes('Added:'));
   assert(root.textContent.includes('/p, /other') && root.textContent.includes('/selected, /outside') && root.textContent.includes(text.agy_same_name));
   assert.strictEqual(apply.disabled,true); boxes[0].checked=true; boxes[0].onchange(); assert.strictEqual(apply.disabled,true);
