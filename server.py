@@ -3560,7 +3560,7 @@ def _agy_exclude_finalize_locked(project_dir):
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
 
 
-def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False, locked=False, defer_commit=False):
+def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False, locked=False, defer_commit=False, authorization_fingerprint=None):
     """Apply an unchanged plan only after overall and tracked-file approval."""
     try:
         with (nullcontext() if locked else _group_transaction()):
@@ -3586,7 +3586,8 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                     else:
                         owned.pop(item["path"], None)
             record["agy_pending"] = {"previous": plan["previous"], "writes": writes,
-                                     "identity": plan["identity"], "next": owned}
+                                     "identity": plan["identity"], "next": owned,
+                                     "fingerprint": authorization_fingerprint}
             write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
             try:
                 for item in writes:
@@ -3863,6 +3864,8 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         project_dir = os.path.abspath(project_dir)
         pending = _agy_restore_read().get(project_dir, {}).get("agy_pending")
         if pending:
+            if not fingerprint or pending.get("fingerprint") != fingerprint:
+                return False, "agy recovery required; original approval needed"
             ok, error = _agy_exclude_recover_locked(project_dir)
             if not ok:
                 return False, "agy recovery required: " + error
@@ -3879,7 +3882,7 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
         ok, error = _agy_exclude_apply(plan, approved=True, approved_paths=approved_paths,
-                                       locked=True, defer_commit=True)
+                                       locked=True, defer_commit=True, authorization_fingerprint=fingerprint)
         if not ok:
             return False, error
         try:
@@ -3892,6 +3895,15 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         assignment = read_json(SETS_FILE, {}).get(project_dir)
         if assignment != (name or None):
             return False, "group record verification failed; agy recovery required"
+        if name:
+            status = _task_group_status(project_dir)
+            if status["instructions"] in ("pending", "conflict"):
+                return False, "group instruction verification failed; agy recovery required"
+            if ".claude/skills" in link_dirs(project_dir):
+                rows = collect_skills({"project_dir": project_dir})["rows"]
+                outcome = _group_disk_outcome(project_dir, name, rows)["Claude Code"]
+                if outcome["missing"]:
+                    return False, "group member verification failed; agy recovery required: " + ", ".join(outcome["missing"])
         _agy_exclude_finalize_locked(project_dir)
         return True, ""
     except (OSError, ValueError, KeyError, TypeError) as e:
@@ -3906,7 +3918,16 @@ def assign_set_approved(name, project_dir, fingerprint, approved_paths):
         return False, str(e)
 
 
-def assign_set_repo(name, project_dir, only_group=None):
+def _agy_approval_input(approval, project_dir):
+    if not isinstance(approval, dict) or approval.get("project") != project_dir:
+        raise ValueError("agy approval must name this checkout")
+    fingerprint, files = approval.get("fingerprint"), approval.get("files")
+    if not isinstance(fingerprint, str) or not isinstance(files, list) or any(not isinstance(x, str) for x in files):
+        raise ValueError("agy approval requires fingerprint and file paths")
+    return fingerprint, files
+
+
+def assign_set_repo(name, project_dir, only_group=None, agy_approvals=None):
     """같은 저장소의 현재 체크아웃만 순서대로 적용한다. 해제(name 이 빈 값)에 only_group 을 주면 그 그룹이 적용된
     체크아웃만 풀고, 다른 그룹을 쓰는 체크아웃은 건너뛴다(결과의 skipped 에 그 그룹 이름)."""
     results = {}
@@ -3931,7 +3952,11 @@ def assign_set_repo(name, project_dir, only_group=None):
                     if not name and only_group and current not in ("", only_group):
                         results[path] = {"ok": True, "error": "", "skipped": current}
                         continue
-                    ok, error = _assign_set(name, path)
+                    if agy_approvals is None:
+                        ok, error = _assign_set(name, path)
+                    else:
+                        fingerprint, files = _agy_approval_input(agy_approvals.get(path), path)
+                        ok, error = _agy_group_assign_locked(name, path, fingerprint, files)
                 except (OSError, ValueError) as e:
                     ok, error = False, str(e)
                 results[path] = {"ok": ok, "error": error}
@@ -4530,13 +4555,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(group, str) or scope not in ("project", "repo") or not (
                     from_group is None or isinstance(from_group, str)):
                 return self._api_error("bad request")
+            approval = payload.get("agy_approval")
             if scope == "repo":
-                return self._send_json(assign_set_repo(group, project, from_group))
+                approvals = payload.get("agy_approvals")
+                if approvals is not None and not isinstance(approvals, dict):
+                    return self._api_error("bad agy approvals")
+                return self._send_json(assign_set_repo(group, project, from_group, approvals))
             try:
                 preview = _agy_public_preview(_agy_group_preview(project, group))
             except (OSError, ValueError) as e:
                 preview = {"error": str(e)}
-            ok, err = assign_set(group, project)
+            if approval is None:
+                ok, err = assign_set(group, project)
+            else:
+                try:
+                    fingerprint, files = _agy_approval_input(approval, project)
+                    ok, err = assign_set_approved(group, project, fingerprint, files)
+                except ValueError as e:
+                    return self._api_error(str(e))
             return self._send_json({"ok": ok, "error": err, "agy_preview": preview})
         elif route == "/api/claudeconnect":
             ok, err = connect_claude(project, bool(payload.get("keep")))
@@ -4620,8 +4656,8 @@ def cli_groups(args=()):
     return 0
 
 
-def cli_apply_repo(group, project_dir):
-    result = assign_set_repo(group, os.path.abspath(project_dir))
+def cli_apply_repo(group, project_dir, approvals=None):
+    result = assign_set_repo(group, os.path.abspath(project_dir), agy_approvals=approvals)
     if result["ok"]:
         print(f'워크트리 {len(result["results"])}곳에 반영했습니다. 새 세션에서 확인하세요.')
         for path in result["results"] if group else ():
@@ -4638,7 +4674,7 @@ def cli_apply_repo(group, project_dir):
     return 1
 
 
-def cli_apply(group, project_dir):
+def cli_apply(group, project_dir, agy_fingerprint=None, approved_paths=()):
     """그룹을 폴더에 적용한다. 서버가 떠 있지 않아도 된다 -- 같은 함수를 직접 부른다."""
     project_dir = os.path.abspath(project_dir)
     if not os.path.isdir(project_dir):
@@ -4653,7 +4689,10 @@ def cli_apply(group, project_dir):
     except (OSError, ValueError) as e:
         preview = {"error": str(e)}
     register_project(project_dir)      # 대시보드 목록에도 올려둔다
-    ok, err = assign_set(group, project_dir)
+    if agy_fingerprint is None:
+        ok, err = assign_set(group, project_dir)
+    else:
+        ok, err = assign_set_approved(group, project_dir, agy_fingerprint, approved_paths)
     if not ok:
         print(f"적용하지 못했습니다: {err}", file=sys.stderr)
         return 1
@@ -4771,7 +4810,7 @@ def _mcp_agent_commands(project, wanted):
     return {"agent_commands": commands, "agent_commands_note": AGY_BASIS} if commands else {}
 
 
-def _mcp_set_active_task_group(project, task_group):
+def _mcp_set_active_task_group(project, task_group, agy_approval=None):
     with _group_transaction():
         project = _registered_task_project(project)
         if task_group == "":
@@ -4780,7 +4819,11 @@ def _mcp_set_active_task_group(project, task_group):
             preview = _agy_public_preview(_agy_group_preview(project, task_group or ""))
         except (OSError, ValueError) as e:
             preview = {"error": str(e)}
-        ok, error = _assign_set("" if task_group is None else task_group, project)
+        if agy_approval is None:
+            ok, error = _assign_set("" if task_group is None else task_group, project)
+        else:
+            fingerprint, files = _agy_approval_input(agy_approval, project)
+            ok, error = _agy_group_assign_locked(task_group or "", project, fingerprint, files)
         result = _task_group_status(project)
         return {**result, "ok": ok, "error": error or result["error"], "agy_preview": preview,
                 "next_session": "Start a new agent session in this project to verify the effective instructions and skills.",
@@ -4844,11 +4887,12 @@ def cli_mcp():
         return _mcp_get_active_task_group(project)
 
     @mcp.tool()
-    def set_active_task_group(project: str, task_group: str | None) -> dict:
-        """On user request, change a registered absolute project path's Task Group. Pass null to deactivate it.
-        The agy_preview is read-only. Show it to the user and obtain their approval before any agy change;
-        this tool currently does not write agy settings."""
-        return _mcp_set_active_task_group(project, task_group)
+    def set_active_task_group(project: str, task_group: str | None, agy_approval: dict | None = None) -> dict:
+        """Change a registered project's Task Group; pass null to deactivate.
+        Show the agy_preview to the user and obtain their approval before passing agy_approval.
+        Approval must contain project, fingerprint, and files (each approved tracked file path).
+        Without agy_approval, agy settings are not changed."""
+        return _mcp_set_active_task_group(project, task_group, agy_approval)
 
     mcp.run(transport="stdio")
     return 0
@@ -4963,6 +5007,7 @@ agent-hud groups               Task Group 목록
 agent-hud groups save <이름> [폴더]  현재 스위치를 Task Group으로 저장
 agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
+agent-hud apply <이름|--off> [폴더] --agy-fingerprint <지문> --approve-agy-files [파일...]  승인 적용
 agent-hud apply <이름|--off> --repo [폴더]  같은 저장소의 현재 워크트리에 적용 또는 해제
 agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
 agent-hud worktrees [폴더]      같은 저장소의 worktree와 스킬 파일 상태
@@ -4999,13 +5044,38 @@ def main():
             print(USAGE, file=sys.stderr)
             sys.exit(1)
         group = "" if rest[0] == "--off" else rest[0]
-        if rest[1:2] == ["--repo"]:
-            if len(rest) > 3:
-                print(USAGE, file=sys.stderr)
-                sys.exit(2)
-            sys.exit(cli_apply_repo(group, rest[2] if len(rest) == 3 else os.getcwd()))
-        target = rest[1] if len(rest) > 1 else os.getcwd()
-        sys.exit(cli_apply(group, target))
+        args, repo, fingerprint, files, approvals = rest[1:], False, None, [], None
+        positional = []
+        try:
+            while args:
+                arg, args = args[0], args[1:]
+                if arg == "--repo":
+                    repo = True
+                elif arg == "--agy-fingerprint":
+                    fingerprint, args = args[0], args[1:]
+                elif arg == "--agy-approvals-json":
+                    approvals, args = json.loads(args[0]), args[1:]
+                    if not isinstance(approvals, dict):
+                        raise ValueError("approvals must be an object")
+                elif arg == "--approve-agy-files":
+                    while args and not args[0].startswith("--"):
+                        files.append(args[0])
+                        args = args[1:]
+                elif arg.startswith("--"):
+                    raise ValueError("unknown option")
+                else:
+                    positional.append(arg)
+            if len(positional) > 1 or (repo and fingerprint is not None) or (not repo and approvals is not None):
+                raise ValueError("invalid arguments")
+            target = positional[0] if positional else os.getcwd()
+            if repo:
+                sys.exit(cli_apply_repo(group, target, approvals))
+            if files and fingerprint is None:
+                raise ValueError("agy fingerprint required")
+            sys.exit(cli_apply(group, target, fingerprint, files))
+        except (IndexError, ValueError, json.JSONDecodeError):
+            print(USAGE, file=sys.stderr)
+            sys.exit(2)
     # 모르는 인자로 서버를 띄우면 확인용 명령이 끝나지 않는다
     if argv and argv[0] != "open" and not (argv[0] == "--register" and len(argv) > 1):
         print(USAGE, file=sys.stderr)

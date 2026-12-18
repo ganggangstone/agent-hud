@@ -285,6 +285,76 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
 
+    def test_approved_mcp_requires_tracked_file_approval(self):
+        # isol decision and design-A §3: an approved tracked file needs its own check.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{}\n')
+        self.run_git("add", ".agents/skills.json")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        approval = {"project": str(self.project), "fingerprint": preview["fingerprint"], "files": []}
+        result = self.hud._mcp_set_active_task_group(str(self.project), "work", approval)
+        self.assertFalse(result["ok"])
+        self.assertEqual(self.skills.read_text(), '{}\n')
+        approval["files"] = [".agents/skills.json"]
+        result = self.hud._mcp_set_active_task_group(str(self.project), "work", approval)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
+    def test_approved_cli_applies_the_preview(self):
+        # design-A §3: CLI writes only with the explicitly approved plan fingerprint.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        with redirect_stdout(io.StringIO()):
+            result = self.hud.cli_apply("work", str(self.project), preview["fingerprint"], [])
+        self.assertEqual(result, 0)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
+    def test_repo_approved_results_are_independent_per_checkout(self):
+        # design-A §4: one failed checkout must not roll back a successful checkout.
+        self.run_git("config", "user.name", "Test")
+        self.run_git("config", "user.email", "test@example.invalid")
+        self.make(self.project / "README", "test\n")
+        self.run_git("add", "README")
+        self.run_git("commit", "-qm", "base")
+        other = self.project.parent / "other"
+        self.run_git("worktree", "add", "--detach", str(other))
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        first = self.hud._agy_group_preview(str(self.project), "work")
+        approvals = {str(self.project): {"project": str(self.project), "fingerprint": first["fingerprint"], "files": []},
+                     str(other): {"project": str(other), "fingerprint": "stale", "files": []}}
+        result = self.hud.assign_set_repo("work", str(self.project), agy_approvals=approvals)
+        self.assertTrue(result["results"][str(self.project)]["ok"], result)
+        self.assertFalse(result["results"][str(other)]["ok"], result)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+        self.assertFalse((other / ".agents/skills.json").exists())
+
+    def test_activate_api_applies_approved_checkout_plan(self):
+        # design-A §3: only the previewed checkout and fingerprint authorize writes.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        approval = {"project": str(self.project), "fingerprint": preview["fingerprint"], "files": []}
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/activate"
+                payload = {"project": str(self.project), "group": "work", "agy_approval": approval}
+                request = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                                 headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as response:
+                    result = json.load(response)
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()
