@@ -1456,6 +1456,21 @@ def _scan_codex_bundled(found, project_dir=None):
     cache = os.path.join(home, "plugins", "cache")
     settings = _codex_config().get("plugins")
     settings = settings if isinstance(settings, dict) else {}
+    try:
+        import tomllib
+        repo = git_repository(project_dir) if project_dir else None
+        user = _codex_config()
+        trusted = repo and user.get("projects", {}).get(repo["root"], {}).get("trust_level") == "trusted"
+        text = _regular_file_text(_project_file_path(project_dir, ".codex/config.toml")) if trusted else None
+        overrides = tomllib.loads(text or "").get("plugins", {})
+        if isinstance(overrides, dict):
+            settings = copy.deepcopy(settings)
+            for name, value in overrides.items():
+                if isinstance(value, dict) and isinstance(value.get("enabled"), bool):
+                    settings[name] = {**(settings.get(name) if isinstance(settings.get(name), dict) else {}),
+                                      "enabled": value["enabled"]}
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
     for market in sorted(os.listdir(cache)) if os.path.isdir(cache) else []:
         plugins = os.path.join(cache, market)
         for plugin in sorted(os.listdir(plugins)) if os.path.isdir(plugins) else []:

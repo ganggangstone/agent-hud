@@ -408,6 +408,27 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertFalse((self.project / '.agents/skills.json').exists())
         self.assertFalse(self.config.exists())
 
+    def test_r4_project_plugin_settings_change_skill_inventory_and_command(self):
+        # R4 / remeasure-A3: trusted project plugin settings override user settings.
+        codex = Path(os.environ['CODEX_HOME'])
+        for name in ('on', 'off'):
+            skill = codex / f'plugins/cache/mkt/{name}/1/skills/{name}-skill/SKILL.md'
+            skill.parent.mkdir(parents=True)
+            skill.write_text(f'---\nname: {name}-skill\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[plugins."on@mkt"]\nenabled=true\n[plugins."off@mkt"]\nenabled=false\n')
+        self.config.parent.mkdir()
+        self.config.write_text('[plugins."on@mkt"]\nenabled=false\n[plugins."off@mkt"]\nenabled=true\n')
+        names = self.hud._skill_root_index(str(self.project))
+        self.assertNotIn('on:on-skill', names)
+        self.assertIn('off:off-skill', names)
+        command = self.hud._codex_command(str(self.project), {'skills': [], 'plugins': []})
+        self.assertNotIn('on-skill', command)
+        self.assertIn('off-skill', command)
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="untrusted"\n[plugins."on@mkt"]\nenabled=true\n[plugins."off@mkt"]\nenabled=false\n')
+        names = self.hud._skill_root_index(str(self.project))
+        self.assertIn('on:on-skill', names)
+        self.assertNotIn('off:off-skill', names)
+
     def test_r2_collect_groups_preserves_recovery_after_git_reinit(self):
         # R2/D3: reading after a new checkout identity preserves recovery and file bytes.
         Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
