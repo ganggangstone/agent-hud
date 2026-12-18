@@ -463,6 +463,7 @@ function agyApprovalDialog(result, scope){
       const files = preview.plan?.files || [];
       let blocked = files.some(file => file.blocked);
       if(blocked) box.appendChild(el('p', 'agy-warning', t().agy_skipped_blocked));
+      if(!preview.recovery && !blocked && !files.some(file => file.approval_required)) box.appendChild(el('p', '', t().agy_no_file_changes));
       for(const file of files){
         const row = el('div', 'agy-file');
         row.appendChild(el('strong', '', file.path));
