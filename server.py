@@ -3780,6 +3780,41 @@ def activity_module():
     return cli
 
 
+
+def onboarding_state(project, projects, groups, activity):
+    """Inspect only: reuse the activity panel; do not open or migrate its store."""
+    import glob
+    paths = {
+        "claude": [os.path.join(HOME, ".claude", "settings.json")],
+        "codex": [os.path.join(HOME, ".codex", "hooks.json")],
+        "agy": [],
+    }
+    if project in projects:
+        paths["claude"] += glob.glob(os.path.join(project, ".claude", "settings*.json"))
+        paths["agy"].append(os.path.join(project, ".agents", "hooks.json"))
+    agents = []
+    for provider, folder in (("claude", ".claude"), ("codex", ".codex"), ("agy", ".gemini")):
+        if not (shutil.which(provider) or os.path.isdir(os.path.join(HOME, folder))):
+            continue
+        found, unreadable = False, not paths[provider]
+        for path in paths[provider]:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    content = f.read()
+                # Hook commands can use either the installed executable or server.py.
+                found |= bool(re.search(r"(?:agent-hud|server\.py)[^\n]*activity ingest\s+" + provider, content))
+            except FileNotFoundError:
+                pass
+            except (OSError, UnicodeError):
+                unreadable = True
+        hook = "installed" if found else "unknown" if unreadable else "missing"
+        agents.append({"id": provider, "hook": hook,
+                       "enabled": None if activity.get("unavailable") or not activity.get("registered")
+                       else provider in activity.get("enabled", [])})
+    return {"agents": agents, "project_count": len(projects),
+            "sessions": bool(activity.get("sessions")), "group_count": len(groups.get("groups", [])),
+            "commands": activity.get("commands", {}), "project": project if project in projects else ""}
+
 _BARE_WORKTREES = {}
 
 
@@ -3821,7 +3856,8 @@ def build_state(project_dir=None):
     board["worktrees"] = [{"path": row["path"], "branch": row["branch"]}
                           for row in rows or [] if row.get("available")]
     panels.append(board)
-    return {"ts": time.time(), "proc": proc_usage(), "panels": panels}
+    return {"ts": time.time(), "proc": proc_usage(), "panels": panels,
+            "onboarding": onboarding_state(project, projects, groups, activity)}
 
 
 # 화면(HTML·CSS·JS)은 hud_activity/page/ 에 기능별 파일로 나눠 둔다. 시작할 때 page.html 의

@@ -1240,6 +1240,50 @@ document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute 
     assert "wtbDropToasts()" in clear, "프로젝트를 바꿀 때 승인 대기 토스트를 지우지 않는다"
 
 
+def check_onboarding(js):
+    """처음 시작: 언어, 상태, 복사 및 접기 결과를 DOM으로 확인한다."""
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    code = js[js.index("let onboardingOpen ="):js.index("let stateRequest =")]
+    script = r"""
+const assert = require('assert');
+class El {
+  constructor(tag){ this.tag = tag; this.children = []; this._text = ''; }
+  appendChild(c){ this.children.push(c); return c; }
+  append(...cs){ cs.forEach(c => this.appendChild(c)); }
+  replaceChildren(){ this.children = []; }
+  set textContent(v){ this._text = String(v); }
+  get textContent(){ return this._text + this.children.map(c => c.textContent).join(''); }
+  find(pred){ return [...(pred(this) ? [this] : []), ...this.children.flatMap(c => c.find(pred))]; }
+}
+const host = new El('host'), dataStore = {};
+const document = {getElementById: () => host};
+const localStorage = {getItem: k => dataStore[k] || null, setItem: (k,v) => dataStore[k] = v, removeItem: k => delete dataStore[k]};
+let copied = ''; const navigator = {clipboard: {writeText: async v => copied = v}};
+const window = {prompt(){ throw Error('unexpected prompt'); }};
+function gcEl(tag, cls, text){ const e = new El(tag); e.className = cls; if(text) e.textContent = text; return e; }
+let lang = 'en'; const t = () => T[lang];
+let lastState = {panels: [{files: [], sync_project: '/p'}]}, saveFormRequest;
+const selectTab = () => {}, rerender = () => {};
+""" + table + code + r"""
+(async () => {
+const d = {agents:[{id:'claude', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', commands:{claude:{enable:'test-command'}}};
+renderOnboarding(d);
+assert(host.textContent.includes('Observation off for this project'));
+assert(host.textContent.includes('○ Check live activity'));
+await host.find(e => e.textContent === 'Copy connection commands')[0].onclick();
+assert.strictEqual(copied, 'test-command');
+lang = 'ko'; renderOnboarding(d);
+assert(host.textContent.includes('이 프로젝트에서 관측 꺼짐'));
+assert(host.textContent.includes('○ 라이브 현황 확인'));
+d.agents[0].enabled = true; d.sessions = true; d.group_count = 1;
+renderOnboarding(d); assert.strictEqual(host.children[0].open, false);
+host.find(e => e.textContent === '닫기')[0].onclick(); assert.strictEqual(host.children.length, 0);
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"처음 시작 DOM 검사 실패:\n{result.stderr}"
+
+
 def check_tab_click(js):
     """탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문이 바로 그려진다(#49).
     그룹 -> 스킬 -> 지침 순서로 누르고, 응답이 안 온 상태에서 본문을 본다."""
@@ -1262,7 +1306,7 @@ let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
 const renderTopBar = () => {}, renderTabs = () => {}, renderHeadline = () => {}, renderUpdate = () => {}, renderOldService = () => {};
-const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {}, wtbToastApprovals = () => {};
+const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {}, wtbToastApprovals = () => {}, renderOnboarding = () => {};
 const TITLES = ['Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
 const state = {ts: 1, proc: {}, panels: TITLES.map(title => ({title, project_dir: '/p'}))};
 let hold = null;
@@ -1325,6 +1369,7 @@ def main():
     check_group_follow_up(max(blocks, key=len))
     check_groups_cards(max(blocks, key=len))
     check_overview(max(blocks, key=len))
+    check_onboarding(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
     check_worktree_board(max(blocks, key=len))
     check_type_scale()

@@ -96,8 +96,8 @@ function renderTokens(c, tk, agents){
   c.appendChild(box);
 }
 const fmtTime = ts => new Date(ts*1000).toLocaleDateString(undefined,{month:'2-digit',day:'2-digit'}) + ' ' + new Date(ts*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
-const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills', Worktrees: 'title_worktrees' };
-const TABS = ['Activity', 'Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups', 'Worktrees'];
+const TITLE_MAP = { Activity: 'title_activity', Groups: 'title_groups', 'Instructions & agents (read-only)': 'title_instructions', 'Skills (who can see them)': 'title_skills', Worktrees: 'title_worktrees', Settings: 'ob_settings' };
+const TABS = ['Activity', 'Skills (who can see them)', 'Instructions & agents (read-only)', 'Groups', 'Worktrees', 'Settings'];
 // ?tab= 이 있으면 그걸 쓴다. 특정 탭을 링크로 걸거나 캡처할 때 필요하다.
 let activeTab = new URLSearchParams(location.search).get('tab') || localStorage.getItem('agent-hud-tab') || TABS[0];
 if(activeTab === 'Overview') activeTab = 'Activity';

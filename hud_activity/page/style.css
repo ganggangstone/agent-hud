@@ -393,3 +393,9 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .ov-i{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
 .ov-i.ok{background:var(--on)}
 .activity-commands{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+
+.onboarding { margin-bottom: 16px; padding: 16px; }
+.onboarding summary { cursor: pointer; font-weight: 700; }
+.ob-step { margin: 16px 0; }
+.ob-step p { margin: 6px 0; }
+.ob-agent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
