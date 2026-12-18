@@ -171,8 +171,8 @@ class AgyExcludeTest(unittest.TestCase):
         remaining = json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)]["agy"]
         self.assertEqual(remaining, saved)
 
-    def test_group_application_recovers_interrupted_agy_first(self):
-        # decision 1: a later group action recovers an interrupted agy write first.
+    def test_group_application_reports_interrupted_agy_without_writing(self):
+        # latest decision 2: a later unapproved operation only reports pending recovery.
         plan = self.plan()
         replace = self.hud._replace_text
         def stop(path, text):
@@ -184,10 +184,13 @@ class AgyExcludeTest(unittest.TestCase):
                 self.apply(plan, approved=True)
         self.assertTrue(self.skills.exists())
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        before = self.skills.read_bytes()
+        self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "required")
         ok, error = self.hud.assign_set("work", str(self.project))
-        self.assertTrue(ok, error)
-        self.assertFalse(self.skills.exists())
-        self.assertNotIn("agy_pending", json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)])
+        self.assertFalse(ok)
+        self.assertIn("recovery required", error)
+        self.assertEqual(self.skills.read_bytes(), before)
+        self.assertIn("agy_pending", json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)])
 
     def test_group_application_stops_when_recovery_conflicts(self):
         # decision 1: pending recovery blocks the next group operation.

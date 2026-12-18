@@ -3615,9 +3615,8 @@ def _assign_set(name, project_dir):
     if name and name not in sets:
         return False, "unknown set"
     try:
-        recovered, recovery_error = _agy_exclude_recover_locked(project_dir)
-        if not recovered:
-            return False, "agy recovery required: " + recovery_error
+        if _agy_restore_read().get(project_dir, {}).get("agy_pending"):
+            return False, "agy recovery required"
     except (OSError, ValueError) as e:
         return False, "agy recovery required: " + str(e)
     restore_file = SETS_FILE + ".restore"
@@ -4607,6 +4606,7 @@ def _task_group_status(project, entry=None):
         definition = "current" if record.get("hash") == _group_definition_hash(
             entry, _expand_group(project, entry)["aliased"]) else "stale"
     return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
+            "agy_recovery": "required" if saved.get("agy_pending") else "none",
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",
             "error": error}
 
