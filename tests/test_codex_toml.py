@@ -579,7 +579,7 @@ class CodexTomlPatchTest(unittest.TestCase):
         Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': ['plug@mkt']}}))
         base = self.hud._agy_group_preview(str(self.project), 'work')
         self.assertEqual(base['codex']['protected'], ['plug@mkt'])
-        self.assertEqual(self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])[0]['plugin'], 'missing')
+        self.assertEqual(self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])[0]['plugin'], 'approval')
         reviewed = self.hud._agy_group_preview(str(self.project), 'work', ['plug@mkt'])
         self.assertNotEqual(base['fingerprint'], reviewed['fingerprint'])
         self.assertFalse(self.hud.assign_set_approved('work', str(self.project), base['fingerprint'], [], ['plug@mkt'])[0])
@@ -588,8 +588,8 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(ok, error)
         self.assertTrue(tomllib.loads(self.config.read_text())['plugins']['plug@mkt']['enabled'])
         again = self.hud._agy_group_preview(str(self.project), 'work')
-        self.assertFalse(again['codex']['plan']['files'][0]['approval_required'])
-        self.assertEqual(self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])[0]['plugin'], 'auto')
+        self.assertTrue(again['codex']['plan']['files'][0]['approval_required'])
+        self.assertEqual(self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])[0]['plugin'], 'approval')
         off = self.hud._agy_group_preview(str(self.project), '')
         self.assertTrue(self.hud.assign_set_approved('', str(self.project), off['fingerprint'], [])[0])
         self.assertFalse(self.config.exists())
@@ -819,6 +819,35 @@ class CodexTomlPatchTest(unittest.TestCase):
             finally:
                 server.shutdown(); thread.join()
         self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], [])
+    def test_r1_global_enabled_does_not_create_project_override(self):
+        # R1 / isol decision: a user-enabled plugin needs no project true.
+        codex = Path(os.environ['CODEX_HOME'])
+        manifest = codex / 'plugins/cache/mkt/plug/1/.codex-plugin/plugin.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text('{"name":"plug"}')
+        (codex / 'config.toml').write_text('[plugins."plug@mkt"]\nenabled=true\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': ['plug@mkt']}}))
+        preview = self.hud._codex_group_preview(str(self.project), 'work')
+        self.assertNotIn(json.dumps(['plugins', 'plug@mkt', 'enabled']), preview['plan']['desired'])
+        self.assertFalse(preview['plan']['files'][0]['approval_required'])
+
+    def test_r1_previously_approved_override_requires_new_approval_after_global_off(self):
+        # R1: a later user-off setting is protected even if HUD once wrote true.
+        codex = Path(os.environ['CODEX_HOME'])
+        manifest = codex / 'plugins/cache/mkt/plug/1/.codex-plugin/plugin.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text('{"name":"plug"}')
+        config = codex / 'config.toml'
+        config.write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[plugins."plug@mkt"]\nenabled=false\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': ['plug@mkt']}}))
+        preview = self.hud._agy_group_preview(str(self.project), 'work', ['plug@mkt'])
+        ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [], ['plug@mkt'])
+        self.assertTrue(ok, error)
+        again = self.hud._codex_group_preview(str(self.project), 'work')
+        self.assertEqual(again['protected'], ['plug@mkt'])
+        cells, _ = self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])
+        self.assertEqual(cells['plugin'], 'approval')
+
     def test_preview_lists_confirmed_local_candidates_and_protects_user_off(self):
         # design-A §§1,3 and isol decision: user-off remains off unless that ID is explicitly selected for activation.
         codex = Path(os.environ['CODEX_HOME'])

@@ -4086,7 +4086,6 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                 selected_builtin.append(item["name"])
     desired, protected = {}, []
     accepted = set(approved_enable)
-    previous_keys = _agy_restore_read().get(project_dir, {}).get("codex", {}).get(".codex/config.toml", {}).get("owned", {})
     if accepted - set(selection or ()) or accepted - set(supported):
         raise ValueError("explicit approval must name a selected supported Codex plugin")
     if name and selection is not None:
@@ -4096,11 +4095,9 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                 continue
             selected = identifier in selection
             if selected and candidate["user_enabled"] is False and identifier not in accepted:
-                key = json.dumps(["plugins", identifier, "enabled"])
-                if candidate["project_enabled"] is True and previous_keys.get(key, {}).get("wrote") is True:
-                    desired[key] = True  # Preserve a still-present, explicitly approved earlier write.
-                    continue
                 protected.append(identifier)
+                continue
+            if selected and candidate["user_enabled"] is True:
                 continue
             if not selected and candidate["user_enabled"] is False:
                 # An existing project true is handled by the file plan below.
@@ -5436,10 +5433,12 @@ def _codex_group_cells(project_dir, group, entry):
             plugin = "unmanaged"
     else:
         candidates = preview["inventory"]["candidates"]
-        protected_missing = any(c["id"] in preview["protected"] and c["project_enabled"] is not True for c in candidates)
+        protected_missing = bool(preview["protected"])
         missing = bool(preview["inventory"]["not_found"] or
                        set(selection) & set(preview["inventory"]["unsupported"]) or protected_missing)
         plugin = state("plugins", candidates or selection, missing)
+        if protected_missing and not item.get("blocked") and preview["trust"] == "trusted":
+            plugin = "approval"
         if preview["inventory"]["unsupported"] and plugin in ("auto", "done", "none"):
             plugin = "partial" if preview["inventory"]["supported"] else "unsupported"
     return {"bundled": bundled, "plugin": plugin}, {"protected": preview["protected"], "trust": preview["trust"], "blocked": item.get("blocked"),
