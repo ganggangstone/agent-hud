@@ -325,6 +325,7 @@ def collect_groups(ctx):
             "assigned": gname == assigned,
             "instructions": entry.get("instructions", ""),
             "agy_plugins": entry.get("agy_plugins"),
+            "confirm_claude_managed": ".claude/skills" in link_dirs(project_dir),
             "confirm_excluded_skills": sorted(loose_for_confirmation - set(flat["skills"])),
             "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
             # 지금 설치돼 있지 않은 구성원도 보여서 그룹에서 뺄 수 있게 한다

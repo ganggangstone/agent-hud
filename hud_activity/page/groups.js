@@ -188,6 +188,7 @@ function groupConfirm(g, project){
     on.filter(m => m.kind === 'skill').length, !!g.instructions,
     plugins.filter(m => m.split).map(m => t().group_split_count(m.name, m.skills.filter(s => s.mode !== 'exclude' && !s.missing).length)).join(', '))
     + '\n\n' + t().confirm_skill_modes(modes.always.join(', ') || '-', modes.manual.join(', ') || '-', modes.exclude.join(', ') || '-')
+    + (g.confirm_claude_managed === false ? '\n' + t().confirm_claude_unmanaged : '')
     + (gone.length ? '\n\n' + t().assign_confirm_gone(gone.join(', ')) : '');
 }
 function groupAddSelect(p, g){
