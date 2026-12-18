@@ -4177,6 +4177,8 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
             if not ok:
                 return False, "agy recovery required: " + error
             if error.startswith("already complete"):
+                if pending.get("target_group") != name:
+                    return False, f"{pending.get('target_group') or 'OFF'} completed; {name or 'OFF'}: preview again"
                 return True, error.removeprefix("already complete").removeprefix(": ")
             return False, "agy recovered; preview again"
         _agy_group_preflight(name, project_dir)

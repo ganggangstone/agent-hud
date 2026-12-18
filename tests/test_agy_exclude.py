@@ -407,6 +407,20 @@ class AgyExcludeTest(unittest.TestCase):
         fresh = self.hud._agy_group_preview(str(self.project), "work")
         self.assertTrue(self.hud.assign_set_approved("work", str(self.project), fresh["fingerprint"], [])[0])
 
+    def test_recovery_of_committed_other_group_requires_new_preview(self):
+        # gap D1: completing A is not a successful request to switch to B.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"A": {"skills": [], "plugins": []}, "B": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "A")
+        with patch.object(self.hud, "_agy_exclude_finalize_locked", side_effect=SystemExit("interrupted")):
+            with self.assertRaises(SystemExit):
+                self.hud.assign_set_approved("A", str(self.project), preview["fingerprint"], [])
+        ok, error = self.hud.assign_set_approved("B", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("A", error)
+        self.assertIn("preview again", error)
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "A")
+
     def test_switch_removes_only_owned_names_from_first_group(self):
         # design-A §§1–2: changing groups releases HUD-owned names that enter
         # the new group, without disturbing a pre-existing user exclusion.
