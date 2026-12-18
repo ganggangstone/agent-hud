@@ -4372,7 +4372,7 @@ def _group_preview_summary(preview):
     selected = set(flat['skills'])
     sources = skill_sources(project)
     skill_count = sum(1 for name in entry.get('skills', [])
-                      if (flat['sources'].get(name) or sources.get(name)))
+                      if name in selected and (flat['sources'].get(name) or sources.get(name)))
     managed = '.claude/skills' in link_dirs(project)
     changed = bool(_override_drift(project, entry)) if managed else False
     codex = preview.get('codex', {})

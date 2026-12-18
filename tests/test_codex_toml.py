@@ -59,6 +59,8 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(before, {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (home / '.agents').rglob('*') if p.is_file()})
         self.assertFalse((self.project / '.agents/skills.json').exists())
         self.assertFalse(Path(self.hud.SETS_FILE + '.restore').exists())
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': ['keep'], 'excluded': ['keep'], 'sources': {'keep': str(source)}, 'plugins': []}}))
+        self.assertEqual(self.hud._group_preview_summary(self.hud._agy_group_preview(str(self.project), 'work'))['claude']['skills'], 0)
 
     def test_group_preview_summary_http_does_not_write(self):
         # User request: the real preview endpoint leaves project and recovery bytes untouched.
