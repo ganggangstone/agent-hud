@@ -2825,6 +2825,8 @@ def _write_git_excludes(project_dir, restore, previous_restore=None):
                 rule = _group_excludes(project, [rel])
                 if rule and rule[0] in record.get("agy_excludes", []) and _agy_git_rule_safe(project, rel, restore):
                     lines.add(rule[0])
+    if not lines and not previously_owned:
+        return
     path = os.path.join(repo["common_dir"], "info", "exclude")
     # 상위 폴더(info)가 다른 저장소를 가리키는 링크면 그쪽 파일에 쓰게 되므로 막는다
     if os.path.realpath(path) != os.path.join(repo["common_dir"], "info", "exclude"):

@@ -639,6 +639,26 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertNotIn("/.agents/skills.json\n", info.read_text())
 
+    def test_symlink_git_exclude_is_ignored_when_no_rule_changes(self):
+        # gap D8: an unrelated symlink must not prevent approved tracked-file writes.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{}\n')
+        self.run_git("add", ".agents/skills.json")
+        target = self.project.parent / "user-exclude"
+        target.write_text("user-rule\n")
+        info = self.project / ".git/info/exclude"
+        info.unlink()
+        info.symlink_to(target)
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        first = self.hud._agy_group_preview(str(self.project), "work")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), first["fingerprint"], [".agents/skills.json"])
+        self.assertTrue(ok, error)
+        off = self.hud._agy_group_preview(str(self.project), "")
+        ok, error = self.hud.assign_set_approved("", str(self.project), off["fingerprint"], [".agents/skills.json"])
+        self.assertTrue(ok, error)
+        self.assertEqual(self.skills.read_bytes(), b'{}\n')
+        self.assertEqual(target.read_text(), "user-rule\n")
+
     def test_existing_untracked_file_is_not_automatically_ignored(self):
         # design-A §3: an existing user file must remain a Git candidate.
         self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
