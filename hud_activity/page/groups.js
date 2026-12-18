@@ -223,6 +223,12 @@ function groupAddSelect(p, g){
   return sel;
 }
 async function editAgyPlugins(group){
+  return editAgentPlugins(group, 'agy');
+}
+async function editCodexPlugins(group){
+  return editAgentPlugins(group, 'codex');
+}
+async function editAgentPlugins(group, agent){
   let result;
   try { result = await postJSON('/api/agy-preview', {project: currentProjectDir, group: group.name}); }
   catch(error){ alert(t().group_update_failed + error); return; }
@@ -230,27 +236,30 @@ async function editAgyPlugins(group){
   const el = (tag, cls, text) => { const x = document.createElement(tag); if(cls) x.className = cls; if(text !== undefined) x.textContent = text; return x; };
   const overlay = el('div', 'agy-overlay'), dialog = el('div', 'agy-dialog');
   dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
-  dialog.appendChild(el('h2', '', t().agy_plugins_title));
-  const label = el('label', 'agy-approval'), unmanaged = el('input'); unmanaged.type = 'checkbox'; unmanaged.checked = group.agy_plugins == null;
-  label.append(unmanaged, document.createTextNode(' ' + t().agy_plugins_unmanaged)); dialog.appendChild(label);
-  dialog.appendChild(el('p', '', t().agy_plugins_empty));
-  const candidates = result.preview.agy_plugins?.candidates || [];
-  const names = [...new Set([...candidates.map(x => x.name), ...(group.agy_plugins || [])])].sort();
+  const field = agent + '_plugins', prefix = agent + '_plugins_';
+  dialog.appendChild(el('h2', '', t()[prefix + 'title']));
+  const label = el('label', 'agy-approval'), unmanaged = el('input'); unmanaged.type = 'checkbox'; unmanaged.checked = group[field] == null;
+  label.append(unmanaged, document.createTextNode(' ' + t()[prefix + 'unmanaged'])); dialog.appendChild(label);
+  dialog.appendChild(el('p', '', t()[prefix + 'empty']));
+  const candidates = agent === 'codex' ? result.preview.codex?.inventory?.candidates || [] : result.preview.agy_plugins?.candidates || [];
+  const id = item => agent === 'codex' ? item.id : item.name;
+  const names = [...new Set([...candidates.map(id), ...(group[field] || [])])].sort();
   const choices = names.map(name => {
-    const row = el('label', 'agy-approval'), cb = el('input'); cb.type = 'checkbox'; cb.checked = (group.agy_plugins || []).includes(name);
-    const disabled = candidates.some(item => item.name === name && item.disabled);
-    row.append(cb, document.createTextNode(' ' + name + (disabled ? ` · ${t().agy_global_off}` : ''))); dialog.appendChild(row);
+    const row = el('label', 'agy-approval'), cb = el('input'); cb.type = 'checkbox'; cb.checked = (group[field] || []).includes(name);
+    const candidate = candidates.find(item => id(item) === name);
+    const disabled = candidate && (agent === 'codex' ? candidate.user_enabled === false : candidate.disabled);
+    row.append(cb, document.createTextNode(' ' + name + (disabled ? ` · ${t().agy_global_off}` : '') + (candidate?.reason ? ` · ${agyReason(candidate.reason)}` : ''))); dialog.appendChild(row);
     return {name, cb};
   });
   const update = () => { for(const choice of choices) choice.cb.disabled = unmanaged.checked; };
   unmanaged.onchange = update; update();
-  for(const warning of result.preview.agy_plugins?.warnings || []) dialog.appendChild(el('p', 'agy-warning', agyReason(warning)));
+  for(const warning of (agent === 'codex' ? result.preview.codex?.warnings : result.preview.agy_plugins?.warnings) || []) dialog.appendChild(el('p', 'agy-warning', agyReason(warning)));
   const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), save = el('button', 'gc-b p', t().agy_plugins_save);
   cancel.type = save.type = 'button'; cancel.onclick = () => overlay.remove();
   save.onclick = async () => {
     const selection = unmanaged.checked ? null : choices.filter(x => x.cb.checked).map(x => x.name);
     try {
-      const response = await postJSON('/api/group', {action: 'agy_plugins', group: group.name, agy_plugins: selection, project: currentProjectDir});
+      const response = await postJSON('/api/group', {action: field, group: group.name, [field]: selection, project: currentProjectDir});
       if(!response.ok){ alert(t().group_update_failed + (response.error || t().error)); return; }
       overlay.remove(); await tick();
     } catch(error){ alert(t().group_update_failed + error); }
@@ -276,7 +285,9 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   };
   const editAgy = gcEl('button', 'gc-b', t().agy_plugins_edit); editAgy.type = 'button';
   editAgy.onclick = () => editAgyPlugins(g);
-  btns.append(edit, editAgy, apply);
+  const editCodex = gcEl('button', 'gc-b', t().codex_plugins_edit); editCodex.type = 'button';
+  editCodex.onclick = () => editCodexPlugins(g);
+  btns.append(edit, editAgy, editCodex, apply);
   if(repoCount) btns.appendChild(groupWorktreeMenu(p, g, repoCount, worktrees));
   head.appendChild(btns);
   card.appendChild(head);
@@ -318,7 +329,7 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
 // agy 실측 버전은 서버의 AGY_VERSIONS를 사용한다(대화형 화면은 미확인).
 function groupAgentLines(g){
   if(!g.cells) return null;
-  const names = {visible: t().group_cell_visible, exclude: t().group_cell_exclude, manual: t().group_cell_manual, plugin: t().group_cell_plugin};
+  const names = {visible: t().group_cell_visible, exclude: t().group_cell_exclude, bundled: t().group_cell_bundled, manual: t().group_cell_manual, plugin: t().group_cell_plugin};
   const tips = {
     cmd: {Codex: t().group_tip_codex_cmd, Antigravity: t().group_tip_agy_cmd}, unsupported: t().group_tip_none,
     unmanaged: t().group_tip_unmanaged, stale: t().group_tip_stale, missing: t().group_tip_missing,
@@ -346,6 +357,11 @@ function groupAgentLines(g){
   for(const item of g.agy_detail?.unhideable || []){
     note.appendChild(gcEl('div', 'gc-miss', `${t().agy_unhideable} · ${item.name} · ${item.path} · ${t()[item.reason === 'cli_global' ? 'agy_cli_global' : 'agy_plugin_skill']}`));
   }
+  for(const name of g.codex_detail?.protected || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_protected}`));
+  if(g.codex_detail?.blocked) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${g.codex_detail.path} · ${agyReason(g.codex_detail.blocked)}`));
+  for(const name of g.codex_detail?.not_found || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_plugin_missing}`));
+  for(const name of g.codex_detail?.unsupported || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_plugin_unverified}`));
+  for(const item of g.codex_detail?.remaining_builtin || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${item.name} · ${item.path} · ${t().codex_builtin_remaining}`));
   note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `agy ${g.agy_versions}` : ''}`));
   return note;
 }

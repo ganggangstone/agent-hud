@@ -638,8 +638,8 @@ assert.strictEqual(pill(named(c, 'dev')).textContent, T.en.group_applied_here);
 assert.strictEqual(pill(named(c, 'misc')).textContent, T.en.setup_saved);
 assert.strictEqual(pill(named(c, 'video')), undefined);
 // 단추 구성: 적용 중 = 지침 편집·적용 해제·워크트리, 아니면 적용(1차)
-assert.deepStrictEqual(btnTexts(named(c, 'dev')), [T.en.group_edit_instructions, T.en.agy_plugins_edit, T.en.set_clear, T.en.group_worktrees_btn(2)]);
-assert.deepStrictEqual(btnTexts(named(c, 'video')), [T.en.group_edit_instructions, T.en.agy_plugins_edit, T.en.set_apply, T.en.group_worktrees_btn(2)]);
+assert.deepStrictEqual(btnTexts(named(c, 'dev')), [T.en.group_edit_instructions, T.en.agy_plugins_edit, T.en.codex_plugins_edit, T.en.set_clear, T.en.group_worktrees_btn(2)]);
+assert.deepStrictEqual(btnTexts(named(c, 'video')), [T.en.group_edit_instructions, T.en.agy_plugins_edit, T.en.codex_plugins_edit, T.en.set_apply, T.en.group_worktrees_btn(2)]);
 assert(byText(named(c, 'video'), T.en.set_apply).className.includes(' p'));
 // 상태 알약 변형
 for(const [status, key] of [[{definition: 'stale', instructions: 'applied'}, 'group_pill_stale'], [{definition: 'unknown'}, 'group_definition_unknown'],
@@ -1442,7 +1442,7 @@ class El {
   find(fn, out=[]){for(const x of this.children){if(fn(x))out.push(x); x.find(fn,out)} return out}
 }
 const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
-const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', codex_settings_change:'Codex settings', codex_trust_warning:'Trust needed', codex_protected:'User disabled', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
+const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', codex_settings_change:'Codex settings', codex_trust_warning:'Trust needed', codex_enable_choice:'User disabled', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
   agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
   agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_no_file_changes:'No Antigravity files change', agy_skipped_blocked:'agy skipped; Claude can still apply', agy_same_name:'All copies would be hidden; HUD leaves this name visible', agy_worktrees:'Affected worktrees', agy_recovery_note:'Recovery needed', agy_ownership_recovery_note:'Ownership will be relinquished and files remain unchanged', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
 const t = () => text;
@@ -1484,12 +1484,24 @@ const t = () => text;
   assert(noChangesRoot.textContent.includes('No Antigravity files change') && !noChangesApply.disabled);
   noChangesApply.onclick(); assert.deepStrictEqual(await noChanges,{agy_approval:{project:'/p',fingerprint:'none',files:[]}});
   const codexFile = {...file('.codex/config.toml'), agent:'codex', current:[{key:['skills','bundled','enabled'],before:true,after:false}], value:[{key:['skills','bundled','enabled'],before:true,after:false}]};
-  const mixed = agyApprovalDialog({ok:true,preview:{project:'/p',fingerprint:'mixed',codex:{trust:'unknown',protected:['plug@m']},plan:{files:[{path:'broken',blocked:'broken'},codexFile]}}},'project');
+  const protectedCodex={trust:'unknown',selection:['plug@m'],approved_enable:[],inventory:{candidates:[{id:'plug@m',user_enabled:false,reason:''}]}};
+  const mixed = agyApprovalDialog({ok:true,preview:{project:'/p',fingerprint:'mixed',codex:protectedCodex,plan:{files:[{path:'broken',blocked:'broken'},codexFile]}}},'project');
   const mixedRoot=document.body.children[5], mixedApply=mixedRoot.find(x=>x.tag==='button'&&x.textContent==='Apply')[0], mixedBox=mixedRoot.find(x=>x.tag==='input')[0];
   assert(mixedRoot.textContent.includes('Codex settings') && mixedRoot.textContent.includes('Trust needed') && mixedRoot.textContent.includes('User disabled'));
   assert(mixedRoot.textContent.includes('"value":true') && mixedRoot.textContent.includes('"value":false'));
+  assert.strictEqual(mixedRoot.find(x=>x.tag==='input')[1].checked,false);
   assert.strictEqual(mixedApply.disabled,true); mixedBox.checked=true; mixedBox.onchange(); mixedApply.onclick();
   assert.deepStrictEqual(await mixed,{agy_approval:{project:'/p',fingerprint:'mixed',files:['.codex/config.toml']}});
+  const choose = agyApprovalDialog({ok:true,preview:{project:'/p',fingerprint:'mixed',codex:protectedCodex,plan:{files:[]}}},'project');
+  const chooseBox=document.body.children[6].find(x=>x.tag==='input')[0];
+  assert.strictEqual(chooseBox.checked,false); chooseBox.checked=true; chooseBox.onchange();
+  assert.deepStrictEqual(await choose,{repreview:{project:'/p',enabled:['plug@m']}});
+  const reviewed = agyApprovalDialog({ok:true,preview:{project:'/p',fingerprint:'new',codex:{...protectedCodex,approved_enable:['plug@m']},plan:{files:[codexFile]}}},'project');
+  const reviewedRoot=document.body.children[7], reviewedBoxes=reviewedRoot.find(x=>x.tag==='input');
+  const reviewedApply=reviewedRoot.find(x=>x.tag==='button'&&x.textContent==='Apply')[0];
+  assert.strictEqual(reviewedBoxes[1].checked,true); assert.strictEqual(reviewedApply.disabled,true);
+  reviewedBoxes[0].checked=true; reviewedBoxes[0].onchange(); reviewedApply.onclick();
+  assert.deepStrictEqual(await reviewed,{agy_approval:{project:'/p',fingerprint:'new',files:['.codex/config.toml'],codex_enable:['plug@m']}});
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
@@ -1506,10 +1518,10 @@ set textContent(x){this._text=String(x)} get textContent(){return this._text+thi
 appendChild(x){this.children.push(x);return x} append(...xs){this.children.push(...xs)} setAttribute(){} focus(){} remove(){}
 find(fn,out=[]){for(const x of this.children){if(fn(x))out.push(x);x.find(fn,out)}return out}}
 const document={body:new El('body'),createElement:t=>new El(t),createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
-const text={agy_plugins_title:'Plugins',agy_plugins_unmanaged:'Unmanaged',agy_plugins_empty:'Clear all',agy_global_off:'Off',
+const text={agy_plugins_title:'Plugins',agy_plugins_unmanaged:'Unmanaged',agy_plugins_empty:'Clear all',codex_plugins_title:'Codex plugins',codex_plugins_unmanaged:'Unmanaged Codex',codex_plugins_empty:'Clear Codex',agy_global_off:'Off',
   agy_cancel:'Cancel',agy_plugins_save:'Save',group_update_failed:'Failed',error:'Error'};
 const t=()=>text; let currentProjectDir='/p', sent=null; const alert=()=>{}; const tick=async()=>{};
-const postJSON=async(path,data)=>{if(path==='/api/agy-preview')return {ok:true,preview:{agy_plugins:{candidates:[{name:'plug',disabled:false}],warnings:[]}}};sent=data;return {ok:true}};
+const postJSON=async(path,data)=>{if(path==='/api/agy-preview')return {ok:true,preview:{agy_plugins:{candidates:[{name:'plug',disabled:false}],warnings:[]},codex:{inventory:{candidates:[{id:'plug@m',user_enabled:false,reason:''}]},warnings:[]}}};sent=data;return {ok:true}};
 """ + function + r"""
 (async()=>{
   await editAgyPlugins({name:'work',agy_plugins:null});
@@ -1518,6 +1530,12 @@ const postJSON=async(path,data)=>{if(path==='/api/agy-preview')return {ok:true,p
   inputs[0].checked=false; inputs[0].onchange(); assert.strictEqual(inputs[1].disabled,false);
   await root.find(x=>x.tag==='button'&&x.textContent==='Save')[0].onclick();
   assert.deepStrictEqual(sent.agy_plugins,[]);
+  await editCodexPlugins({name:'work',codex_plugins:null});
+  const cx=document.body.children[1], cxInputs=cx.find(x=>x.tag==='input');
+  assert.strictEqual(cxInputs[0].checked,true); assert.strictEqual(cxInputs[1].disabled,true);
+  cxInputs[0].checked=false; cxInputs[0].onchange(); cxInputs[1].checked=true;
+  await cx.find(x=>x.tag==='button'&&x.textContent==='Save')[0].onclick();
+  assert.deepStrictEqual(sent.codex_plugins,['plug@m']);
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)

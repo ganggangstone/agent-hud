@@ -434,7 +434,13 @@ function agyReason(reason){
     ['duplicate exclude values', 'agy_duplicate'], ['custom plugin paths require discovery', 'agy_custom_plugins'],
     ['사용자 파일이 있어 자동으로 숨기지 않습니다', 'agy_git_user'],
     ['미추적 파일을 자동으로 숨기지 않습니다', 'agy_git_visible'],
-    ['공용 Git 제외는 다른 워크트리에도 적용됩니다', 'agy_git_shared']];
+    ['공용 Git 제외는 다른 워크트리에도 적용됩니다', 'agy_git_shared'],
+    ['remote plugin unverified', 'codex_remote_reason'], ['installation not confirmed', 'codex_install_reason'],
+    ['multiple or missing cached versions', 'codex_versions_reason'], ['invalid user enabled value', 'codex_invalid_reason'],
+    ['unverified plugin manifest', 'codex_manifest_reason'], ['invalid TOML', 'codex_invalid_toml'],
+    ['Codex settings remain:', 'codex_remaining'], ['agy exclusions remain:', 'agy_remaining'],
+    ['For approval and release, apply this group again in HUD and approve OFF, or run agent-hud apply with an empty group and the preview fingerprint using --agy-fingerprint and --approve-agy-files for tracked files.', 'settings_release_help'],
+    ['bundled skills not yet available for inspection', 'codex_bundled_reason']];
   for(const [phrase, key] of phrases) if(reason.includes(phrase)) return reason.replace(phrase, t()[key]);
   return reason;
 }
@@ -503,9 +509,23 @@ function agyApprovalDialog(result, scope){
       for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
       for(const item of preview.agy_plugins?.candidates || []) if(item.disabled) box.appendChild(el('p', 'agy-warning', `${item.name}: ${t().agy_global_off}`));
       if(preview.codex?.trust && preview.codex.trust !== 'trusted') box.appendChild(el('p', 'agy-warning', t().codex_trust_warning));
-      for(const name of preview.codex?.protected || []) box.appendChild(el('p', 'agy-warning', `${name}: ${t().codex_protected}`));
-      for(const warning of preview.codex?.warnings || []) box.appendChild(el('p', 'agy-warning', warning));
-      approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []}; eligible++;
+      const selectedCodex = new Set(preview.codex?.selection || []);
+      const enabledCodex = new Set(preview.codex?.approved_enable || []);
+      for(const item of preview.codex?.inventory?.candidates || []){
+        if(item.user_enabled !== false || item.reason || !selectedCodex.has(item.id)) continue;
+        if(item.project_enabled === true && !(preview.codex?.protected || []).includes(item.id) && !enabledCodex.has(item.id)) continue;
+        const label = el('label', 'agy-approval'), cb = el('input'); cb.type = 'checkbox'; cb.checked = enabledCodex.has(item.id);
+        label.append(cb, document.createTextNode(` ${item.id}: ${t().codex_enable_choice}`));
+        cb.onchange = () => {
+          if(cb.checked) enabledCodex.add(item.id); else enabledCodex.delete(item.id);
+          overlay.remove(); resolve({repreview:{project:path, enabled:[...enabledCodex].sort()}});
+        };
+        box.appendChild(label);
+      }
+      for(const warning of preview.codex?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
+      approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []};
+      if(enabledCodex.size) approvals[path].codex_enable = [...enabledCodex].sort();
+      eligible++;
       dialog.appendChild(box);
     }
     const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', t().set_apply);
@@ -525,20 +545,26 @@ async function assignSet(name, btn, scope, fromGroup){
   polling = false; btn.classList.add('busy'); btn.textContent = t().agy_loading;
   const project = currentProjectDir;
   try{
-    const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup});
-    if(!preview.ok && scope !== 'repo' && !preview.recovery){ alert(t().assign_failed + (preview.error || t().error)); return; }
-    const approved = await agyApprovalDialog(preview, scope);
-    if(!approved) return;
+    const codexEnables = {}; let approved;
+    while(true){
+      btn.textContent = t().agy_loading;
+      const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup, codex_enables:codexEnables});
+      if(!preview.ok && scope !== 'repo' && !preview.recovery){ alert(t().assign_failed + (preview.error || t().error)); return; }
+      approved = await agyApprovalDialog(preview, scope);
+      if(!approved) return;
+      if(!approved.repreview) break;
+      codexEnables[approved.repreview.project] = approved.repreview.enabled;
+    }
     const d = await postJSON('/api/activate', {group: name, project, scope, from_group: fromGroup, ...approved});
     if(scope === 'repo'){
       const rows = Object.entries(d.results || {});
       const failed = rows.filter(([, result]) => !result.ok);
       const skipped = rows.filter(([, result]) => result.skipped);
       const warnings = rows.filter(([, result]) => result.ok && result.error);
-      if(d.ok) alert([t().group_repo_done(rows.length - skipped.length), ...skipped.map(([path, result]) => t().group_repo_skipped(path, result.skipped)), ...warnings.map(([path, result]) => `${path} — ${result.error}`)].join('\n'));
+      if(d.ok) alert([t().group_repo_done(rows.length - skipped.length), ...skipped.map(([path, result]) => t().group_repo_skipped(path, result.skipped)), ...warnings.map(([path, result]) => `${path} — ${agyReason(result.error)}`)].join('\n'));
       else alert([d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error);
     } else if(!d.ok) alert(t().assign_failed + (d.error || t().error));
-    else if(d.error) alert(d.error);
+    else if(d.error) alert(agyReason(d.error));
   } catch(e){ alert(t().assign_failed + e); }
   finally { polling = true; btn.classList.remove('busy'); await tick(); }
 }

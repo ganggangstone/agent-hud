@@ -53,7 +53,8 @@ def main():
         assert st["cells"]["Claude Code"] == {"visible": "auto", "exclude": "auto", "manual": "none", "plugin": "none"}, st["cells"]
         assert st["agy_command"] == f"cd {shlex.quote(proj)} && agy --add-dir {shlex.quote(os.path.dirname(source))}", st["agy_command"]
         assert all(st["cells"][a]["manual"] == "unsupported" for a in ("Codex", "Antigravity"))
-        assert st["cells"]["Codex"]["plugin"] == "unsupported" and st["cells"]["Antigravity"]["plugin"] == "unmanaged"
+        # design-A §1: a group with no Codex/agy plugin selection does not manage them.
+        assert st["cells"]["Codex"]["plugin"] == "unmanaged" and st["cells"]["Antigravity"]["plugin"] == "unmanaged"
         assert st["cells"]["Antigravity"]["exclude"] == "none" and st["cells"]["Codex"]["exclude"] == "none"
 
         # 카드·CLI(apply·groups)·MCP(get·set)가 같은 값을 쓴다: 같은 폴더의 같은 명령을 어디서든 얻는다

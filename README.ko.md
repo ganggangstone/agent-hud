@@ -227,16 +227,16 @@ Task Group 카드는 에이전트마다 칸별로 지금 디스크 상태를 보
 | | 그룹 스킬이 보임 | 그룹 밖 스킬이 숨음 | 이름 칠 때만 | 플러그인 켜기·끄기 |
 |---|---|---|---|---|
 | Claude Code | 자동 | 자동 | 자동 | 자동 |
-| Codex | 프로젝트 `.agents/skills`의 링크로 보임 | 실행 명령 필요(`codex -c`) | HUD에서 미적용 | HUD에서 미적용 |
+| Codex | 프로젝트 `.agents/skills`의 링크로 보임 | 승인 후 내장 전체 숨김 가능, 개별 전역 스킬은 실행 명령 필요(`codex -c`) | HUD에서 미적용 | 플러그인을 선택하고 승인하면 프로젝트 `.codex/config.toml`에 설정을 씀 |
 | Antigravity | 프로젝트 안 링크로 보이며, 밖을 가리키면 `agy --add-dir`가 필요할 수 있음 | 승인 뒤 프로젝트 `.agents/skills.json`에 제외 이름을 씀 | HUD에서 미적용 | agy 플러그인을 선택하고 승인하면 프로젝트 `.agents/plugins.json`에 제외 이름을 씀 |
 | Cursor, Copilot | 스킬을 읽는다 | Agent HUD로는 꺼지지 않는다 | – | – |
 
 「HUD에서 미적용」은 Agent HUD가 아직 그 설정을 쓰지 않는다는 뜻이다. 그 CLI의 자체 설정으로는 되는 칸이 있다(아래).
 
 적용한 Task Group 아래에 Task Group에 없는데 계속 읽히는 스킬을 에이전트별로 보여준다.
-Codex는 프로젝트 설정으로 전역 스킬을 끌 수 없어, 그 실행에서만 끄는 `codex -c ...` 명령을 복사하는 버튼을 함께 둔다. `-c`와 `-p`는 사용자의 기존 규칙에 합쳐지고, 충돌하면 `-c`가 이긴다(codex-cli 0.177.4 실측). 그래서 명령에는 아직 켜져 있는 그룹 밖 스킬을 끄는 규칙만 적는다.
+Codex는 프로젝트 설정으로 개별 전역 스킬을 끌 수 없어, 그 실행에서만 끄는 `codex -c ...` 명령을 복사하는 버튼을 함께 둔다. `-c`와 `-p`는 사용자의 기존 규칙에 합쳐지고, 충돌하면 `-c`가 이긴다(codex-cli 0.177.4 실측). 그래서 명령에는 아직 켜져 있는 그룹 밖 스킬을 끄는 규칙만 적는다.
 Antigravity는 그룹 링크가 작업 폴더 밖을 가리키면 `agy --add-dir <링크 대상의 부모 폴더> ...` 명령을 복사하는 버튼을 둔다. Agent HUD는 명령을 복사만 하고 실행하지 않으며, 터미널의 `agent-hud apply`·`apply --repo`·`groups`와 MCP의 `get_active_task_group`·`set_active_task_group`도 같은 명령을 준다.
-Codex 집계에는 Codex 플러그인과 내장 스킬도 들어간다.
+Codex 집계에는 Codex 플러그인과 내장 스킬도 들어간다. HUD는 승인 뒤 확인된 로컬 플러그인 설정과 그룹에서 내장이 필요하지 않을 때 내장 스킬 설정을 `.codex/config.toml`에 쓴다. Codex는 신뢰한 프로젝트에서만 이 설정을 적용한다. 사용자 설정에서 꺼 둔 플러그인은 미리보기에서 해당 항목을 명시적으로 켜지 않으면 보호하며, 추적 파일은 파일별 승인이 필요하다. 해제하면 HUD가 쓴 값만 되돌린다. 원격 플러그인과 플러그인의 앱·MCP 효과는 확인하지 않았다.
 
 Agent HUD가 하지 않는 일과 각 CLI가 자체 설정으로 할 수 있는 일은 다르다. Codex 0.177.4는 신뢰한 프로젝트의 `.codex/config.toml`로 플러그인(`[plugins."이름@마켓"] enabled`)과 내장 스킬 전체(`[skills.bundled] enabled = false`)를 끌 수 있고, 스킬 하나는 실행 인자(`-p`, `-c`)로만 끌 수 있다. Antigravity 1.5.32는 프로젝트 `.agents/skills.json`의 최상위 `exclude`로 전역(`~/.gemini/config/skills`, `~/.agents/skills`)·내장·프로젝트 스킬을, `.agents/plugins.json`의 최상위 `exclude`로 플러그인을 모델 목록에서 뺀다(`~/.gemini/antigravity-cli/skills`의 스킬과 플러그인 속 스킬 하나는 빠지지 않았다). 머리말 `disable-model-invocation`은 Antigravity가 따른다. Agent HUD는 미리보기와 승인 뒤 이 프로젝트 제외 설정을 쓰고, 그룹을 풀 때 HUD가 넣은 항목만 되돌린다. Git 추적 파일은 파일별 승인이 필요하다. `entries`·`inherits`로 추가한 플러그인 경로가 있으면 플러그인 쓰기를 막고 이유를 표시한다. 위 제외 효과는 agy 1.5.32·1.6.0의 `agy acp`로 확인했으며 대화형 화면은 확인하지 않았다.
 

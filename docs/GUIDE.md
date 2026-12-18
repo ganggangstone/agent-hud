@@ -6,7 +6,7 @@ Evidence labels: **[measured]** run directly, **[docs]** official documentation,
 
 ## Start here
 
-HUD writes the skill and plugin switches for Claude Code. Groups can also add skill links in project folders and apply work-specific instructions for Codex and Claude Code.
+HUD writes the skill and plugin switches for Claude Code. Groups also add skill links and instructions; after review and approval they can write project settings for Codex and Antigravity.
 
 - **Switches** (Always, Only when you type /name, Excluded) write Claude Code's `skillOverrides` only.
 - **Groups** switch Claude Code plugins and skills, place skill links in `.claude/skills` and `.agents/skills`, and apply optional Markdown instructions.
@@ -18,12 +18,14 @@ HUD writes the skill and plugin switches for Claude Code. Groups can also add sk
 | Agent | Turn a skill off from HUD | Add a skill with a group link | Instruction totals |
 |---|---|---|---|
 | Claude Code | Yes [measured] | Yes [measured] | Yes, including parent folders, `.claude/CLAUDE.md`, rules, the `AGENTS.md` fallback, `claudeMdExcludes` and `@` imports [measured] |
-| Codex | No. Skills it disabled itself are read and shown. The CLI can: run arguments `-p`/`-c` for one skill, project `config.toml` for plugins and built-in skills [measured, 0.177.4] | Yes (`.agents/skills`) [docs] | Yes. Per folder from the Git root, with fallback names and the size limit [measured]. An empty `AGENTS.override.md` blocks `AGENTS.md` in the same folder [measured] |
+| Codex | After approval, HUD can hide all built-in skills when none is needed by the group and switch confirmed local plugins via project `.codex/config.toml`; an individual skill needs `-p`/`-c` [measured, 0.177.4] | Yes (`.agents/skills`) [docs] | Yes. Per folder from the Git root, with fallback names and the size limit [measured]. An empty `AGENTS.override.md` blocks `AGENTS.md` in the same folder [measured] |
 | Antigravity | For skills outside an applied group, after preview and approval, using project `.agents/skills.json` exclusions; tracked files need individual approval [agy 1.5.32 and 1.6.0, ACP] | Yes (`.agents/skills`) [docs], but a link pointing outside the working folder is read only when agy is started with `--add-dir <parent of the link target>`; HUD shows a command to copy [measured with `agy acp`, interactive UI unchecked] | Yes. Instructions in the start folder and `always_on` rules [measured], global instructions and rules [docs] |
 | Cursor | No | Yes, but it also reads global folders, so it cannot be split per project [docs] | Partial. Root `AGENTS.md` only [unverified: rule file totals, [#35](../../../issues/35)] |
 | Copilot | No | Yes, but it also reads global folders, so it cannot be split per project [docs] | Partial. `.github/copilot-instructions.md` and root `AGENTS.md` only [unverified: [#35](../../../issues/35)] |
 
 **Related documents:** documents mentioned by path or link in an instruction file appear under that file in the Instructions tab (folded into one row when there are more than three). They are read only when needed, so they are not in the startup totals. They are found automatically from the text and may be wrong, and only `.md`, `.mdc` and `.txt` files inside the instruction file's folder or the project are shown.
+
+Codex applies project settings only in trusted projects. Tracked files require individual approval; clearing the group restores HUD-owned values. A plugin disabled in user settings stays off unless you explicitly select it for enabling in the preview. Remote plugins and plugin app and MCP effects are unverified.
 
 For explicitly selected agy plugins, HUD also writes approved exclusions in `.agents/plugins.json` and restores only its own entries. CLI-global skills and individual plugin skills are not hidden by skill-name exclusions. Additional plugin paths from `entries` or `inherits` block plugin writes, and the interactive TUI has not been checked.
 
@@ -33,7 +35,7 @@ For explicitly selected agy plugins, HUD also writes approved exclusions in `.ag
 
 | What you try | What happens | Do this instead |
 |---|---|---|
-| Turn off a Codex skill with a switch | It stays on: HUD does not write Codex settings | Use Codex's own run arguments (`-p`/`-c`; the project `config.toml` ignores `skills.config`), or remove the project link |
+| Turn off a Codex skill with a switch | It stays on: the individual skill switch writes Claude Code settings only | Use Codex's own run arguments (`-p`/`-c`; the project `config.toml` ignores `skills.config`), or remove the project link |
 | Turn off Codex instructions with `claudeMdExcludes` | Codex does not read this setting | Adjust Codex's own file layout |
 | Turn off one skill inside a plugin | Not possible. `permissions.deny` does not reduce tokens either [measured] | Turn off the whole plugin |
 | Tick "let other agents use it" when `.agents/skills` is a linked folder | The write is blocked, as a safeguard [measured] | Use a real folder with per-skill links |
@@ -109,7 +111,7 @@ File changed after approval: `$CODEX_HOME/config.toml` or `~/.codex/config.toml`
 
 MCP is optional. Install the SDK in a dedicated Python environment and point the client to the same data folder the dashboard uses. Run the installed copy of `server.py` so both use the same version.
 
-MCP returns an agy change preview but cannot approve or write agy settings. The user can review and approve those changes in the HUD or with the CLI.
+MCP returns an agy and Codex change preview but cannot approve or write those settings. Review and approve changes in the HUD or CLI; use the HUD to explicitly enable a plugin disabled in user settings.
 
 ```bash
 python3 -m venv ~/.agent-hud-mcp

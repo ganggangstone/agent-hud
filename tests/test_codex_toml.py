@@ -569,6 +569,113 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertFalse(tomllib.loads(self.config.read_text())['skills']['bundled']['enabled'])
         self.assertFalse((other / '.codex/config.toml').exists())
 
+    def test_user_off_requires_explicit_selection_and_new_preview(self):
+        # isol decision, design-A §§1,3: user-off is protected unless this item is explicitly reviewed.
+        codex = Path(os.environ['CODEX_HOME'])
+        manifest = codex / 'plugins/cache/mkt/plug/1/.codex-plugin/plugin.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text('{"name":"plug"}')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[plugins."plug@mkt"]\nenabled=false\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': ['plug@mkt']}}))
+        base = self.hud._agy_group_preview(str(self.project), 'work')
+        self.assertEqual(base['codex']['protected'], ['plug@mkt'])
+        self.assertEqual(self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])[0]['plugin'], 'missing')
+        reviewed = self.hud._agy_group_preview(str(self.project), 'work', ['plug@mkt'])
+        self.assertNotEqual(base['fingerprint'], reviewed['fingerprint'])
+        self.assertFalse(self.hud.assign_set_approved('work', str(self.project), base['fingerprint'], [], ['plug@mkt'])[0])
+        self.assertFalse(self.config.exists())
+        ok, error = self.hud.assign_set_approved('work', str(self.project), reviewed['fingerprint'], [], ['plug@mkt'])
+        self.assertTrue(ok, error)
+        self.assertTrue(tomllib.loads(self.config.read_text())['plugins']['plug@mkt']['enabled'])
+        again = self.hud._agy_group_preview(str(self.project), 'work')
+        self.assertFalse(again['codex']['plan']['files'][0]['approval_required'])
+        self.assertEqual(self.hud._codex_group_cells(str(self.project), 'work', self.hud.read_sets()['work'])[0]['plugin'], 'auto')
+        off = self.hud._agy_group_preview(str(self.project), '')
+        self.assertTrue(self.hud.assign_set_approved('', str(self.project), off['fingerprint'], [])[0])
+        self.assertFalse(self.config.exists())
+        self.assertFalse(tomllib.loads((codex / 'config.toml').read_text())['plugins']['plug@mkt']['enabled'])
+
+    def test_http_user_off_checkbox_plan_is_bound_to_file_approval(self):
+        # isol decision: only checked plugins may override user false, after per-file approval.
+        codex = Path(os.environ['CODEX_HOME'])
+        for name in ('plug', 'other'):
+            manifest = codex / f'plugins/cache/mkt/{name}/1/.codex-plugin/plugin.json'
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({'name': name}))
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[plugins."plug@mkt"]\nenabled=false\n[plugins."other@mkt"]\nenabled=false\n')
+        self.config.parent.mkdir()
+        self.config.write_text('# team\n')
+        subprocess.run(['git', '-C', str(self.project), 'add', '.codex/config.toml'], check=True)
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': ['plug@mkt', 'other@mkt']}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        with socketserver.ThreadingTCPServer(('127.0.0.1', 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+            def post(route, payload):
+                req = urllib.request.Request(f'http://127.0.0.1:{server.server_address[1]}' + route,
+                                             data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req) as response:
+                    return json.load(response)
+            try:
+                args = {'project': str(self.project), 'group': 'work'}
+                initial = post('/api/agy-preview', args)['preview']
+                self.assertEqual(set(initial['codex']['protected']), {'plug@mkt', 'other@mkt'})
+                reviewed = post('/api/agy-preview', {**args, 'codex_enables': {str(self.project): ['plug@mkt']}})['preview']
+                item = next(x for x in reviewed['plan']['files'] if x['path'] == '.codex/config.toml')
+                self.assertTrue(item['tracked_approval_required'])
+                self.assertTrue(any(line.startswith('+') and 'true' in line for line in item['diff']))
+                approval = {'project': str(self.project), 'fingerprint': reviewed['fingerprint'], 'files': [], 'codex_enable': ['plug@mkt']}
+                self.assertFalse(post('/api/activate', {**args, 'agy_approval': approval})['ok'])
+                self.assertEqual(self.config.read_text(), '# team\n')
+                approval['files'] = ['.codex/config.toml']
+                self.assertTrue(post('/api/activate', {**args, 'agy_approval': approval})['ok'])
+                result = tomllib.loads(self.config.read_text())
+                self.assertTrue(result['plugins']['plug@mkt']['enabled'])
+                self.assertNotIn('other@mkt', result['plugins'])
+            finally:
+                server.shutdown(); thread.join()
+
+    def test_codex_cells_follow_trust_approval_disk_and_recovery(self):
+        # design-A §6: read-only status reflects the effect and HUD ownership.
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        user = codex / 'config.toml'
+        user.write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': []},
+                                                       'saved': {'skills': [], 'plugins': [], 'codex_plugins': []}}))
+        entry = self.hud.read_sets()['work']
+        cell = lambda: self.hud._codex_group_cells(str(self.project), 'work', entry)[0]
+        self.assertEqual(cell(), {'bundled': 'approval', 'plugin': 'none'})
+        self.assertFalse(self.config.exists())
+        user.write_text(f'[projects."{self.project}"]\ntrust_level="untrusted"\n')
+        self.assertEqual(cell()['bundled'], 'trust')
+        user.write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(cell()['bundled'], 'auto')
+        saved_cells, _ = self.hud._codex_group_cells(str(self.project), 'saved', self.hud.read_sets()['saved'])
+        self.assertEqual(saved_cells['bundled'], 'done')  # Same disk result, owned by another active group.
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        status = self.hud._agent_status_here(str(self.project))
+        self.assertEqual(status['cells']['Codex']['bundled'], 'auto')
+        self.assertIn('Codex: 내장 스킬 숨김 자동 적용', '\n'.join(self.hud._agent_command_lines(status)))
+        self.assertEqual(self.hud._mcp_get_active_task_group(str(self.project))['agent_cells'], status['cells'])
+        state = self.hud.build_state(str(self.project))
+        card = next(group for panel in state['panels'] if 'groups' in panel for group in panel['groups'] if group['name'] == 'work')
+        self.assertEqual(card['cells'], status['cells'])
+        self.config.write_text('[skills.bundled]\nenabled=true\n')
+        self.assertEqual(cell()['bundled'], 'missing')
+        self.config.write_text('[broken\n')
+        cells, detail = self.hud._codex_group_cells(str(self.project), 'work', entry)
+        self.assertEqual(cells['bundled'], 'missing')
+        self.assertIn('.codex/config.toml', detail['blocked'])
+        record = self.hud._agy_restore_read()
+        record[str(self.project)]['agy_pending'] = {'identity': self.hud._checkout_identity(str(self.project)), 'writes': [], 'previous': {}, 'next': {}}
+        self.hud.write_json(self.hud.SETS_FILE + '.restore', record)
+        self.assertEqual(cell()['bundled'], 'recovery')
+
     def test_release_preserves_user_edits_and_drops_ownership(self):
         # design-A §2: user changes after HUD writes are preserved on release.
         self.config.parent.mkdir()
@@ -600,7 +707,9 @@ class CodexTomlPatchTest(unittest.TestCase):
         before = self.config.read_bytes()
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
         self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
-        self.assertTrue(self.hud.assign_set("", str(self.project))[0])
+        ok, notice = self.hud.assign_set("", str(self.project))
+        self.assertTrue(ok)
+        self.assertIn('Codex settings remain: .codex/config.toml', notice)  # design-A §3: unapproved OFF keeps the file.
         self.assertEqual(self.config.read_bytes(), before)
         self.assertTrue(self.hud._agy_restore_read().get(str(self.project), {}).get("codex"))
 

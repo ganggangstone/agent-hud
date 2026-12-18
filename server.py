@@ -4049,6 +4049,10 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                         if os.path.isdir(os.path.join(base, v)) and not os.path.islink(os.path.join(base, v))]
             configured = identifier in user_plugins and isinstance(user_plugins[identifier], dict)
             enabled = user_plugins.get(identifier, {}).get("enabled") if configured else None
+            try:
+                project_enabled = project_config.get("plugins", {}).get(identifier, {}).get("enabled")
+            except AttributeError:
+                project_enabled = None
             valid_enabled = enabled is None or isinstance(enabled, bool)
             reason = "remote plugin unverified" if remote else "installation not confirmed" if not configured else "multiple or missing cached versions" if len(versions) != 1 else "invalid user enabled value" if not valid_enabled else ""
             manifest = os.path.join(versions[0], ".codex-plugin", "plugin.json") if len(versions) == 1 else ""
@@ -4063,7 +4067,7 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                 except (OSError, ValueError) as exc:
                     reason = "unverified plugin manifest: " + str(exc)
             candidates.append({"id": identifier, "path": base, "user_enabled": enabled, "reason": reason,
-                               "manifest_digest": manifest_digest})
+                               "project_enabled": project_enabled, "manifest_digest": manifest_digest})
             (unsupported if reason else supported).append(identifier)
     bundled = os.path.join(home, "skills", ".system")
     found = {}
@@ -4082,6 +4086,7 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                 selected_builtin.append(item["name"])
     desired, protected = {}, []
     accepted = set(approved_enable)
+    previous_keys = _agy_restore_read().get(project_dir, {}).get("codex", {}).get(".codex/config.toml", {}).get("owned", {})
     if accepted - set(selection or ()) or accepted - set(supported):
         raise ValueError("explicit approval must name a selected supported Codex plugin")
     if name and selection is not None:
@@ -4091,6 +4096,10 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                 continue
             selected = identifier in selection
             if selected and candidate["user_enabled"] is False and identifier not in accepted:
+                key = json.dumps(["plugins", identifier, "enabled"])
+                if candidate["project_enabled"] is True and previous_keys.get(key, {}).get("wrote") is True:
+                    desired[key] = True  # Preserve a still-present, explicitly approved earlier write.
+                    continue
                 protected.append(identifier)
                 continue
             if not selected and candidate["user_enabled"] is False:
@@ -4116,10 +4125,11 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
     if builtin_status == "unknown":
         warnings.append(f"{bundled}: bundled skills not yet available for inspection")
     result = {"project": project_dir, "group_name": name, "definition": entry,
-              "trust": trust, "selection": selection, "protected": sorted(protected), "user_config_digest": user_digest,
+              "trust": trust, "selection": selection, "protected": sorted(protected), "approved_enable": sorted(accepted), "user_config_digest": user_digest,
               "inventory": {"supported": sorted(supported), "unsupported": sorted(unsupported), "not_found": missing_ids, "candidates": candidates,
                             "other_effects": "plugin app and MCP effects unverified"},
-              "builtin": {"candidates": builtin, "selected": sorted(set(selected_builtin)), "user_disabled": user_bundled_off, "status": builtin_status},
+              "builtin": {"candidates": builtin, "selected": sorted(set(selected_builtin)), "user_disabled": user_bundled_off,
+                          "project_enabled": project_bundled, "status": builtin_status},
               "warnings": warnings, "plan": plan}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -4235,7 +4245,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             "inventory": copy.deepcopy(inventory), "previous": copy.deepcopy(saved), "files": files, "kinds": kinds}
 
 
-def _agy_group_preview(project_dir, name):
+def _agy_group_preview(project_dir, name, approved_enable=()):
     """Build a read-only plan using current group definition and skill sources."""
     project_dir = os.path.abspath(project_dir)
     if _group_identity_changes(project_dir, _agy_restore_read().get(project_dir, {})):
@@ -4302,8 +4312,10 @@ def _agy_group_preview(project_dir, name):
               "sources": discovered, "conflicts": conflicts, "affected_worktrees": affected_worktrees,
               "plan": engine}
     try:
-        result["codex"] = _codex_group_preview(project_dir, name)
+        result["codex"] = _codex_group_preview(project_dir, name, approved_enable)
     except (OSError, ValueError, TypeError) as exc:
+        if approved_enable:
+            raise
         result["codex"] = {"project": project_dir, "group_name": name,
                            "plan": {"files": [{"path": ".codex/config.toml", "blocked": str(exc),
                                                "approval_required": False}]}}
@@ -4860,9 +4872,13 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
             return False, verify_error
     if not errors and not name and not agy_inflight:
         remaining_agy = sorted(restore.get(project_dir, {}).get("agy", {}))
-        if remaining_agy:
-            return True, ("agy exclusions remain: " + ", ".join(remaining_agy) +
-                          ". For approval and release, apply this group again in HUD and approve OFF, "
+        remaining_codex = sorted(restore.get(project_dir, {}).get("codex", {}))
+        if remaining_agy or remaining_codex:
+            notice = ("agy exclusions remain: " + ", ".join(remaining_agy) + ". ") if remaining_agy else ""
+            if remaining_codex:
+                notice += "Codex settings remain: " + ", ".join(remaining_codex) + ". "
+            return True, (notice +
+                          "For approval and release, apply this group again in HUD and approve OFF, "
                           "or run agent-hud apply with an empty group and the preview fingerprint "
                           "using --agy-fingerprint and --approve-agy-files for tracked files.")
     return (not errors), ("partly applied: " + "; ".join(errors))[:300] if errors else ""
@@ -4958,7 +4974,7 @@ def _agy_verify_group(project_dir, name):
     return ""
 
 
-def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
+def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths, codex_enable=()):
     """Apply an explicitly approved preview within the existing group lock."""
     try:
         project_dir = os.path.abspath(project_dir)
@@ -4999,7 +5015,7 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
                 return True, error.removeprefix("already complete").removeprefix(": ")
             return False, "agy recovered; preview again"
         _agy_group_preflight(name, project_dir)
-        preview = _agy_group_preview(project_dir, name)
+        preview = _agy_group_preview(project_dir, name, codex_enable)
         if not isinstance(fingerprint, str) or preview["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
         candidates = [("agy", preview["plan"]), ("codex", preview["codex"]["plan"])]
@@ -5013,13 +5029,13 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         if any(item.get("tracked_approval_required") and item["path"] not in approved_paths
                for plan in plans for item in plan["files"]):
             return False, "tracked file approval required"
-        if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
+        if _agy_group_preview(project_dir, name, codex_enable)["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
         if not plans:
             ok, error = _assign_set(name, project_dir, atomic=True)
             return (True, "; ".join(blocked)) if ok else (False, error)
         codex_expected = preview["codex"].get("fingerprint")
-        recheck_codex = (lambda: _codex_group_preview(project_dir, name, allow_pending=True)["fingerprint"] == codex_expected) if codex_expected else None
+        recheck_codex = (lambda: _codex_group_preview(project_dir, name, codex_enable, allow_pending=True)["fingerprint"] == codex_expected) if codex_expected else None
         ok, error = _group_apply_agent_plans(plans, approved_paths, fingerprint, name, recheck_codex=recheck_codex)
         if not ok:
             return False, error
@@ -5048,10 +5064,10 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         return False, str(e)
 
 
-def assign_set_approved(name, project_dir, fingerprint, approved_paths):
+def assign_set_approved(name, project_dir, fingerprint, approved_paths, codex_enable=()):
     try:
         with _group_transaction():
-            return _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths)
+            return _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths, codex_enable)
     except (OSError, ValueError) as e:
         return False, str(e)
 
@@ -5060,9 +5076,10 @@ def _agy_approval_input(approval, project_dir):
     if not isinstance(approval, dict) or approval.get("project") != project_dir:
         raise ValueError("agy approval must name this checkout")
     fingerprint, files = approval.get("fingerprint"), approval.get("files")
-    if not isinstance(fingerprint, str) or not isinstance(files, list) or any(not isinstance(x, str) for x in files):
+    enabled = approval.get("codex_enable", [])
+    if not isinstance(fingerprint, str) or not isinstance(files, list) or any(not isinstance(x, str) for x in files) or not isinstance(enabled, list) or any(not isinstance(x, str) for x in enabled):
         raise ValueError("agy approval requires fingerprint and file paths")
-    return fingerprint, files
+    return fingerprint, files, enabled
 
 
 def assign_set_repo(name, project_dir, only_group=None, agy_approvals=None):
@@ -5099,8 +5116,8 @@ def assign_set_repo(name, project_dir, only_group=None, agy_approvals=None):
                         ok, error = _assign_set(name, path)
                     else:
                         preview = None
-                        fingerprint, files = _agy_approval_input(agy_approvals.get(path), path)
-                        ok, error = _agy_group_assign_locked(name, path, fingerprint, files)
+                        fingerprint, files, enabled = _agy_approval_input(agy_approvals.get(path), path)
+                        ok, error = _agy_group_assign_locked(name, path, fingerprint, files, enabled)
                 except (OSError, ValueError) as e:
                     ok, error = False, str(e)
                 results[path] = {"ok": ok, "error": error}
@@ -5247,7 +5264,7 @@ def _group_disk_outcome(project_dir, group, rows):
     return results
 
 
-AGENT_CELLS = ("visible", "exclude", "manual", "plugin")   # 그룹 스킬 보임, 그룹 밖 숨김, 이름 칠 때만, 플러그인 켜기·끄기
+AGENT_CELLS = ("visible", "exclude", "bundled", "manual", "plugin")
 AGY_VERSIONS = "1.5.32·1.6.0"
 AGY_BASIS = f"Antigravity 판정은 agy {AGY_VERSIONS}에서 agy acp로 확인한 결과입니다(대화형 화면은 확인하지 않았습니다)."
 
@@ -5363,6 +5380,73 @@ def _agy_group_cells(project_dir, group, entry):
     return cells, detail
 
 
+def _codex_group_cells(project_dir, group, entry):
+    """Report actual project effects without claiming ownership on a read."""
+    saved = read_json(SETS_FILE + ".restore", {}).get(project_dir, {})
+    assigned = read_json(SETS_FILE, {}).get(project_dir) == group
+    if saved.get("agy_pending") or _group_identity_changes(project_dir, saved):
+        return {"bundled": "recovery", "plugin": "recovery"}, {"error": "recovery required"}
+    try:
+        preview = _codex_group_preview(project_dir, group)
+    except (OSError, ValueError, TypeError) as exc:
+        return {"bundled": "missing", "plugin": "missing"}, {"error": str(exc)}
+    item = preview["plan"]["files"][0]
+    owned = preview["plan"]["previous"].get(".codex/config.toml", {}).get("owned", {})
+    changes = item.get("current", [])
+
+    def changed(section):
+        return any(c["key"][0] == section for c in changes)
+
+    def has_owned(section):
+        return any(json.loads(key)[0] == section for key in owned)
+
+    def state(section, targets, unavailable=False):
+        if item.get("blocked"):
+            return "missing"
+        if unavailable:
+            return "missing"
+        if not targets and not has_owned(section):
+            return "none"
+        if preview["trust"] != "trusted":
+            return "trust"
+        if changed(section):
+            if any(json.dumps(c["key"]) in owned and c["before"] != owned[json.dumps(c["key"])]["wrote"]
+                   for c in changes if c["key"][0] == section):
+                return "missing"
+            return "stale" if assigned and has_owned(section) else "approval"
+        return "auto" if assigned and has_owned(section) else "done"
+
+    builtin = preview["builtin"]
+    needed = builtin["selected"]
+    built_missing = bool(needed and (builtin["project_enabled"] is False or
+                         builtin["user_disabled"] and builtin["project_enabled"] is not True))
+    bundled = state("skills", builtin["candidates"] or needed, built_missing)
+    if builtin["status"] == "unknown" and bundled == "none":
+        bundled = "unknown"
+    remaining = [item for item in builtin["candidates"] if item["name"] not in needed] if needed else []
+    if remaining and bundled in ("auto", "done", "none"):
+        bundled = "partial"
+    selection = preview["selection"]
+    if selection is None:
+        if item.get("blocked"):
+            plugin = "missing" if has_owned("plugins") else "unmanaged"
+        elif changed("plugins"):
+            plugin = "stale" if assigned else "approval"
+        else:
+            plugin = "unmanaged"
+    else:
+        candidates = preview["inventory"]["candidates"]
+        protected_missing = any(c["id"] in preview["protected"] and c["project_enabled"] is not True for c in candidates)
+        missing = bool(preview["inventory"]["not_found"] or
+                       set(selection) & set(preview["inventory"]["unsupported"]) or protected_missing)
+        plugin = state("plugins", candidates or selection, missing)
+        if preview["inventory"]["unsupported"] and plugin in ("auto", "done", "none"):
+            plugin = "partial" if preview["inventory"]["supported"] else "unsupported"
+    return {"bundled": bundled, "plugin": plugin}, {"protected": preview["protected"], "trust": preview["trust"], "blocked": item.get("blocked"),
+            "warnings": preview["warnings"], "not_found": preview["inventory"]["not_found"],
+            "unsupported": preview["inventory"]["unsupported"], "remaining_builtin": remaining, "path": ".codex/config.toml"}
+
+
 def _group_agent_status(project_dir, group, rows):
     """한 체크아웃에서 이 그룹이 에이전트마다 칸별로 어떻게 되는지와 필요한 실행 명령 두 개. 카드·CLI·MCP 가 같은 값을 쓴다.
     칸 상태: auto(Agent HUD 가 적용) · done(이미 충족) · none(대상 없음) · missing(누락, 다시 적용)
@@ -5371,7 +5455,8 @@ def _group_agent_status(project_dir, group, rows):
     outcome = _group_disk_outcome(project_dir, group, rows)
     flat = _expand_group(project_dir, entry)
     managed = ".claude/skills" in link_dirs(project_dir)       # 아니면 Claude Code 설정(플러그인·스킬 스위치)을 쓰지 않는다
-    stale = _task_group_status(project_dir, entry=entry)["definition"] == "stale"
+    assigned = read_json(SETS_FILE, {}).get(project_dir) == group
+    stale = assigned and _task_group_status(project_dir, entry=entry)["definition"] == "stale"
     codex_cmd, codex_hits = _codex_command(project_dir, entry, detail=True)
     cc, cx, agy = outcome["Claude Code"], outcome["Codex"], outcome["Antigravity"]
 
@@ -5382,6 +5467,7 @@ def _group_agent_status(project_dir, group, rows):
     manual = set(flat["manual"])
     plugins = known_plugin_names()
     agy_cells, agy_detail = _agy_group_cells(project_dir, group, entry)
+    codex_cells, codex_detail = _codex_group_cells(project_dir, group, entry)
     cells = {
         "Claude Code": {
             "visible": "unmanaged" if not managed else visible(cc),
@@ -5391,12 +5477,12 @@ def _group_agent_status(project_dir, group, rows):
             "plugin": "unmanaged" if not managed else "none" if not plugins else
                       "missing" if plugins & set(cc["missing"]) else "auto"},
         "Codex": {"visible": visible(cx), "exclude": "cmd" if codex_cmd else "none" if not codex_hits else "done",
-                  "manual": "unsupported", "plugin": "unsupported"},
+                  "bundled": codex_cells["bundled"], "manual": "unsupported", "plugin": codex_cells["plugin"]},
         "Antigravity": {"visible": visible(agy), "exclude": agy_cells["exclude"], "manual": "unsupported", "plugin": agy_cells["plugin"]},
     }
     if stale:
-        cells = {a: {c: v if v in ("unsupported", "recovery", "unmanaged") else "stale" for c, v in row.items()} for a, row in cells.items()}
-    return {"disk_outcome": outcome, "cells": cells, "agy_detail": agy_detail, "agy_versions": AGY_VERSIONS,
+        cells = {a: {c: v if v in ("unsupported", "recovery", "unmanaged", "trust") else "stale" for c, v in row.items()} for a, row in cells.items()}
+    return {"disk_outcome": outcome, "cells": cells, "agy_detail": agy_detail, "codex_detail": codex_detail, "agy_versions": AGY_VERSIONS,
             "codex_command": "" if stale else codex_cmd,
             "agy_command": "" if stale else _agy_command(project_dir, agy["add_dirs"])}
 
@@ -5414,11 +5500,14 @@ def _agent_command_lines(status):
     lines = []
     if status:
         labels = {"auto": "자동 적용", "done": "이미 충족", "none": "대상 없음", "missing": "누락", "partial": "일부 적용", "unknown": "확인 불가",
-                  "approval": "적용 승인 필요", "stale": "다시 적용 필요", "recovery": "복구 필요",
+                  "approval": "적용 승인 필요", "stale": "다시 적용 필요", "recovery": "복구 필요", "trust": "프로젝트 신뢰 확인 필요",
                   "unmanaged": "이 폴더에서 관리 안 함", "unsupported": "HUD에서 미적용"}
         agy = status["cells"]["Antigravity"]
         lines.append("Antigravity: 그룹 밖 스킬 숨김 " + labels.get(agy["exclude"], agy["exclude"]) +
                      " · 플러그인 켜기·끄기 " + labels.get(agy["plugin"], agy["plugin"]))
+        codex = status["cells"]["Codex"]
+        lines.append("Codex: 내장 스킬 숨김 " + labels.get(codex["bundled"], codex["bundled"]) +
+                     " · 플러그인 켜기·끄기 " + labels.get(codex["plugin"], codex["plugin"]))
         for item in status.get("agy_detail", {}).get("unhideable", []):
             reason = "CLI 전역 스킬" if item["reason"] == "cli_global" else "플러그인 속 스킬"
             lines.append(f"Antigravity: 숨길 수 없음 · {item['name']} · {item['path']} · {reason}")
@@ -5835,8 +5924,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._api_error("bad request")
             try:
                 scope = payload.get("scope", "project")
+                enables = payload.get("codex_enables", {})
+                if not isinstance(enables, dict) or any(not isinstance(k, str) or not isinstance(v, list) or
+                        any(not isinstance(x, str) for x in v) for k, v in enables.items()):
+                    return self._api_error("bad Codex selections")
                 if scope == "project":
-                    return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group))})
+                    return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group, enables.get(project, [])))})
                 if scope != "repo":
                     return self._api_error("bad request")
                 repo = git_repository(project)
@@ -5859,7 +5952,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         if not group and from_group and current not in ("", from_group):
                             previews[path] = {"ok": True, "skipped": current}
                             continue
-                        previews[path] = {"ok": True, "preview": _agy_public_preview(_agy_group_preview(path, group))}
+                        previews[path] = {"ok": True, "preview": _agy_public_preview(_agy_group_preview(path, group, enables.get(path, [])))}
                     except (OSError, ValueError) as exc:
                         previews[path] = {"ok": False, "error": str(exc), "recovery": _agy_recovery_public(path)}
                 return self._send_json({"ok": all(item["ok"] for item in previews.values()), "previews": previews})
@@ -5886,8 +5979,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ok, err = assign_set(group, project)
             else:
                 try:
-                    fingerprint, files = _agy_approval_input(approval, project)
-                    ok, err = assign_set_approved(group, project, fingerprint, files)
+                    fingerprint, files, enabled = _agy_approval_input(approval, project)
+                    ok, err = assign_set_approved(group, project, fingerprint, files, enabled)
                 except ValueError as e:
                     return self._api_error(str(e))
             return self._send_json({"ok": ok, "error": err, "agy_preview": preview})
@@ -5999,7 +6092,7 @@ def cli_apply_repo(group, project_dir, approvals=None):
         if approvals is None:
             for path, item in result["results"].items():
                 if "agy_preview" in item:
-                    print(f"[{path}] agy 변경 미리보기 (승인 전):")
+                    print(f"[{path}] agy·Codex 변경 미리보기 (승인 전):")
                     print(json.dumps(item["agy_preview"], ensure_ascii=False, indent=2))
         for path in result["results"] if group else ():
             lines = _agent_command_lines(_agent_status_here(path))
@@ -6042,7 +6135,7 @@ def cli_apply(group, project_dir, agy_fingerprint=None, approved_paths=()):
     what = f'"{group}" 적용' if group else "적용 해제"
     print(f"{what} — {project_dir}")
     print("작업 지침과 플러그인 변경은 새 세션에서 확인하세요.")
-    print("agy 변경 미리보기 (승인 전):")
+    print("agy·Codex 변경 미리보기 (승인 전):")
     print(json.dumps(preview, ensure_ascii=False, indent=2))
     for line in _agent_command_lines(_agent_status_here(project_dir) if group else None):
         print(line)
@@ -6159,7 +6252,7 @@ def _mcp_agent_commands(project, wanted):
     status = _agent_status_here(project) if wanted else None
     commands = {name: status[key] for name, key in (("Codex", "codex_command"), ("Antigravity", "agy_command"))
                 if status and status[key]}
-    result = {"agent_cells": status["cells"], "agy_detail": status["agy_detail"], "agy_versions": AGY_VERSIONS} if status else {}
+    result = {"agent_cells": status["cells"], "agy_detail": status["agy_detail"], "codex_detail": status["codex_detail"], "agy_versions": AGY_VERSIONS} if status else {}
     if commands:
         result.update(agent_commands=commands, agent_commands_note=AGY_BASIS)
     return result
@@ -6243,7 +6336,7 @@ def cli_mcp():
     @mcp.tool()
     def set_active_task_group(project: str, task_group: str | None) -> dict:
         """Change a registered project's Task Group; pass null to deactivate.
-        agy_preview is read-only; agy settings require user approval through the HUD or CLI.
+        agy_preview includes agy and Codex plans and is read-only; settings require user approval through the HUD or CLI.
         Show the plan to the user and obtain approval before they use either route."""
         return _mcp_set_active_task_group(project, task_group)
 
