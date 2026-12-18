@@ -506,6 +506,19 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(self.hud._group_definition_hash(self.hud.read_sets()["work"]), original)
         self.assertFalse(self.hud.modify_group("agy_plugins", "work", ["dup", "dup"])[0])
 
+    def test_switch_from_managed_plugins_to_unmanaged_restores_owned_only(self):
+        # gap D6: null stops management after releasing the previous group's exclusions.
+        self.make(self.home / ".gemini/config/plugins/zzplug/plugin.json", '{"name":"zzplug"}')
+        self.make(self.plugins, '{"exclude":["user-plugin"]}')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"managed": {"skills": [], "plugins": [], "agy_plugins": []},
+                                                       "unmanaged": {"skills": [], "plugins": [], "agy_plugins": None}}))
+        first = self.hud._agy_group_preview(str(self.project), "managed")
+        self.assertTrue(self.hud.assign_set_approved("managed", str(self.project), first["fingerprint"], [])[0])
+        self.assertEqual(json.loads(self.plugins.read_text())["exclude"], ["user-plugin", "zzplug"])
+        second = self.hud._agy_group_preview(str(self.project), "unmanaged")
+        self.assertTrue(self.hud.assign_set_approved("unmanaged", str(self.project), second["fingerprint"], [])[0])
+        self.assertEqual(json.loads(self.plugins.read_text())["exclude"], ["user-plugin"])
+
     def test_agy_plugin_acp_exclusion_restore_and_global_disabled(self):
         # design-A §§1,7: explicit [] disables plugin skill and rule until OFF;
         # globally disabled remains disabled even when the group selects it.

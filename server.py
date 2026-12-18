@@ -3621,7 +3621,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                 raise ValueError(f"{rel}: invalid group selection")
             ambiguous = set(group.get("ambiguous_skills", [])) if kind == "skills" else set()
             wanted = set(selection or [])
-            targets = set(candidates) - wanted - ambiguous if selection is not None else set(owned) & set(values)
+            targets = set(candidates) - wanted - ambiguous if selection is not None else set()
             paths_by_name = inventory.get("skill_paths" if kind == "skills" else "plugin_paths", {})
             user_paths = [rule for rule in values if rule not in owned and "/" in rule]
             covered_paths = {name for name in targets if paths_by_name.get(name) and
@@ -3718,7 +3718,7 @@ def _agy_group_preview(project_dir, name):
                                   for key in {item["name"] for item in plugins}},
                  "disabled_plugins": sorted({item["name"] for item in plugins if item["disabled"]})}
     previous = _agy_restore_read().get(project_dir, {}).get("agy", {})
-    manage_plugins = selection is not None and (bool(name) or AGY_EXCLUDE_FILES["plugins"] in previous)
+    manage_plugins = (selection is not None and bool(name)) or AGY_EXCLUDE_FILES["plugins"] in previous
     kinds = ["skills", "plugins"] if manage_plugins else ["skills"]
     engine = _agy_exclude_plan(project_dir, group, inventory, kinds=kinds)
     affected_worktrees = {}
