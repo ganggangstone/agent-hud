@@ -281,7 +281,7 @@ worktree에만 실행하고, 이미 있던 checkout과 대상에만 있는 스�
 | Cursor | 없음 | – | 머리말 `disable-model-invocation: true` (파일을 고쳐야 함) |
 | Copilot (VS Code) | 없음. 머리말 `disable-model-invocation: true` + `user-invocable: false`를 같이 두면 "disabled" | 파일 단위 | 머리말 `disable-model-invocation: true` |
 | Gemini CLI | `/skills disable <이름> --scope workspace` | 작업 폴더 가능. 어느 파일의 어느 키에 쓰는지는 문서에 없음. 이 맥의 후속 CLI `agy`에서는 `/skills`가 목록만 보여 주고 끄는 하위 명령이 없다(2026-10-27 직접 확인) | 없음 |
-| Antigravity | HUD는 쓰지 않음. 프로젝트 `.agents/skills.json` 최상위 `exclude`가 전역(`~/.gemini/config/skills`, `~/.agents/skills`)·내장·프로젝트 스킬을 모델 목록에서 뺐다(2026-12-17 agy 1.5.32 `agy acp` 실측. `~/.gemini/antigravity-cli/skills`와 플러그인 속 스킬은 안 빠짐) | 프로젝트 가능 | 머리말 `disable-model-invocation: true`가 모델 목록에서 빼고 `/` 목록에는 남김(같은 실측) |
+| Antigravity | HUD가 승인 뒤 프로젝트 `.agents/skills.json` 최상위 `exclude`를 쓰고 HUD 항목만 되돌린다. 이 설정은 전역(`~/.gemini/config/skills`, `~/.agents/skills`)·내장·프로젝트 스킬을 모델 목록에서 뺐다(2026-12-17 agy 1.5.32 `agy acp` 실측. `~/.gemini/antigravity-cli/skills`와 플러그인 속 스킬은 안 빠짐) | 프로젝트 가능 | 머리말 `disable-model-invocation: true`가 모델 목록에서 빼고 `/` 목록에는 남김(같은 실측) |
 
 출처: learn.chatgpt.com/docs/build-skills와 codex/config-file/config-reference, cursor.com/docs/context/skills,
 code.visualstudio.com/docs/agent-customization/agent-skills(2026-10-21판), geminicli.com/docs/cli/skills와
@@ -289,7 +289,7 @@ reference/commands, antigravity.google/docs/skills. 그래서 Agent HUD의 스�
 도구가 똑같이 하는 일은 스킬 폴더를 훑는 것 하나라서 **스킬을 프로젝트 스킬 폴더에 넣고 빼는 방식만 모든
 도구에서 통한다.** Gemini CLI의 작업 폴더 설정과 Codex의 프로젝트 `config.toml`은 실제로 어디에 무엇을 쓰는지
 직접 돌려 봤다. 당시에는 Codex는 프로젝트 설정에서 안 듣고, `agy`에는 끄는 명령이 없어 둘 다 스위치를 달 수 없다고 봤다.
-2026-12-17 실측(codex-cli 0.177.4, agy 1.5.32)으로는 Codex가 신뢰한 프로젝트의 `[plugins]`·`[skills.bundled]`를 듣고(스킬 하나는 여전히 실행 인자 `-p`/`-c`만), agy는 `.agents/skills.json` 최상위 `exclude`를 듣는다. HUD가 아직 쓰지 않을 뿐이다. 같은 실측에서 Codex의 `-c`와 `-p`는 사용자의 기존 `skills.config` 규칙을 지우지 않고 합쳤고 `-c`가 가장 우선했다(2026-12-18, 0.177.4).
+2026-12-17 실측(codex-cli 0.177.4, agy 1.5.32)으로는 Codex가 신뢰한 프로젝트의 `[plugins]`·`[skills.bundled]`를 듣고(스킬 하나는 여전히 실행 인자 `-p`/`-c`만), agy는 `.agents/skills.json` 최상위 `exclude`를 듣는다. HUD는 승인 후 이 파일과 플러그인용 `.agents/plugins.json`을 쓰며, 추적 파일은 파일별 승인을 받고 HUD가 넣은 항목만 되돌린다. `entries`·`inherits`로 추가한 플러그인 경로가 있으면 플러그인 쓰기를 막는다. agy 1.5.32·1.6.0의 `agy acp`로 스킬 및 플러그인 제외를 확인했고 대화형 TUI는 확인하지 않았다. 같은 실측에서 Codex의 `-c`와 `-p`는 사용자의 기존 `skills.config` 규칙을 지우지 않고 합쳤고 `-c`가 가장 우선했다(2026-12-18, 0.177.4).
 
 **도구마다 따로 코드를 두지 않는다.** 도구별로 다른 것은 경로 문자열 하나뿐이므로 표 한 줄이면 된다
 (`SKILL_ROOTS_PROJECT`). 도구마다 코드를 따로 두면 그 사본들이 나중에 서로 달라진다.
