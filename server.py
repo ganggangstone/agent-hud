@@ -2980,6 +2980,26 @@ def _codex_only_owned_toml(path, record):
         return False
 
 
+def _group_pending_agents(pending):
+    """Read the agent bundle and the pre-upgrade single-agent journal."""
+    if not pending:
+        return {}
+    if "agents" in pending:
+        agents = pending["agents"]
+        if not isinstance(agents, dict) or not agents or set(agents) - {"agy", "codex"}:
+            raise ValueError("invalid pending agent records")
+        return agents
+    namespace = pending.get("namespace", "agy")
+    if namespace not in ("agy", "codex"):
+        raise ValueError("invalid pending agent")
+    return {namespace: pending}
+
+
+def _group_pending_writes(pending):
+    agents = _group_pending_agents(pending)
+    return [item for namespace in ("agy", "codex") for item in agents.get(namespace, {}).get("writes", [])]
+
+
 def _agy_git_rule_check(project_dir, rel, restore):
     repo = git_repository(project_dir)
     identity = _checkout_identity(project_dir)
@@ -3013,8 +3033,9 @@ def _agy_git_rule_check(project_dir, rel, restore):
         namespace = "codex" if rel == ".codex/config.toml" else "agy"
         owned = entry.get(namespace, {})
         pending = entry.get("agy_pending") or {}
-        if pending and pending.get("namespace", "agy") == namespace:
-            owned = pending.get("next", owned)
+        agent_pending = _group_pending_agents(pending).get(namespace)
+        if agent_pending:
+            owned = agent_pending.get("next", owned)
         record = owned.get(rel)
         only_owned = _codex_only_owned_toml if namespace == "codex" else _agy_only_owned_json
         if _agy_git_state(checkout, rel)["tracked"] or not only_owned(path, record):
@@ -3045,7 +3066,8 @@ def _write_git_excludes(project_dir, restore, previous_restore=None):
             previously_owned.update(record.get("exclude_dirty_owned", []))
             previously_owned.update(record.get("agy_excludes", []))
             previously_owned.update(record.get("codex_excludes", []))
-            previously_owned.update((record.get("agy_pending") or {}).get("next_excludes", []))
+            for item in _group_pending_agents(record.get("agy_pending")).values():
+                previously_owned.update(item.get("next_excludes", []))
     for project, record in restore.items():
         # 옮긴 체크아웃은 옛 경로가 없어도 gitdir 가 있으면 아직 쓰는 줄이다
         alive = os.path.isdir(project) or os.path.isdir(record.get("gitdir") or "")
@@ -3054,8 +3076,9 @@ def _write_git_excludes(project_dir, restore, previous_restore=None):
             pending = record.get("agy_pending") or {}
             for namespace in ("agy", "codex"):
                 owned = record.get(namespace, {})
-                if pending and pending.get("namespace", "agy") == namespace:
-                    owned = pending.get("next", owned)
+                agent_pending = _group_pending_agents(pending).get(namespace)
+                if agent_pending:
+                    owned = agent_pending.get("next", owned)
                 for rel in owned:
                     rule = _group_excludes(project, [rel])
                     if rule and rule[0] in record.get(namespace + "_excludes", []) and _agy_git_rule_safe(project, rel, restore):
@@ -4315,7 +4338,7 @@ def _agy_pending_group_complete(project_dir, pending, record):
     if read_json(SETS_FILE, {}).get(project_dir) != (target or None):
         return False
     try:
-        for item in pending["writes"]:
+        for item in _group_pending_writes(pending):
             if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
                 return False
         if not target:
@@ -4344,32 +4367,35 @@ def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
     if finalize_committed and "target_group" in pending and _agy_pending_group_complete(project_dir, pending, record):
         warning = _agy_exclude_finalize_locked(project_dir)
         return True, "already complete" + (": " + warning if warning else "")
+    agents = _group_pending_agents(pending)
     errors = []
-    for item in reversed(pending["writes"]):
-        try:
-            path = _project_file_path(project_dir, item["path"])
-            current = _regular_file_text(path)
-            if current == item["before"]:
-                continue
-            if current != item["after"]:
-                raise ValueError("changed during recovery")
-            _replace_text(path, item["before"], new_mode=0o666)
-        except (OSError, ValueError) as e:
-            errors.append(f"{item['path']}: {e}")
+    for namespace in ("codex", "agy"):
+        for item in reversed(agents.get(namespace, {}).get("writes", [])):
+            try:
+                path = _project_file_path(project_dir, item["path"])
+                current = _regular_file_text(path)
+                if current == item["before"]:
+                    continue
+                if current != item["after"]:
+                    raise ValueError("changed during recovery")
+                _replace_text(path, item["before"], new_mode=0o666)
+            except (OSError, ValueError) as e:
+                errors.append(f"{item['path']}: {e}")
     if errors:
         return False, "; ".join(errors)
     before_restore = copy.deepcopy(restore)
-    namespace = pending.get("namespace", "agy")
-    if pending["previous"]:
-        record[namespace] = pending["previous"]
-    else:
-        record.pop(namespace, None)
+    for namespace, agent in agents.items():
+        if agent["previous"]:
+            record[namespace] = agent["previous"]
+        else:
+            record.pop(namespace, None)
     record.pop("agy_pending", None)
     if not record:
         restore.pop(project_dir, None)
+    codex = agents.get("codex", {})
     old_rules = record.get("codex_excludes", [])
-    new_rules = pending.get("next_excludes", [])
-    if namespace == "agy" or ((old_rules or new_rules) and (pending.get("writes") or old_rules != new_rules)):
+    new_rules = codex.get("next_excludes", [])
+    if "agy" in agents or ((old_rules or new_rules) and (codex.get("writes") or old_rules != new_rules)):
         _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
     return True, ""
@@ -4384,41 +4410,44 @@ def _agy_exclude_finalize_locked(project_dir):
     restore = _agy_restore_read()
     record = restore[project_dir]
     pending = record["agy_pending"]
-    namespace = pending.get("namespace", "agy")
-    for item in pending["writes"]:
+    agents = _group_pending_agents(pending)
+    for item in _group_pending_writes(pending):
         if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
             raise ValueError(f"{item['path']}: write verification failed")
-    next_excludes = set(pending.get("next_excludes", []))
-    warnings = []
-    for rel in pending["next"]:
-        rules = _group_excludes(project_dir, [rel])
-        if rules and rules[0] in next_excludes:
-            safe, reason = _agy_git_rule_check(project_dir, rel, restore)
-            if not safe:
-                next_excludes.discard(rules[0])
-                warnings.append(reason)
     before_restore = copy.deepcopy(restore)
-    if pending["next"]:
-        record[namespace] = pending["next"]
-    else:
-        record.pop(namespace, None)
-    exclude_key = namespace + "_excludes"
-    if next_excludes:
-        record[exclude_key] = sorted(next_excludes)
-    else:
-        record.pop(exclude_key, None)
+    warnings = []
+    for namespace, agent in agents.items():
+        next_excludes = set(agent.get("next_excludes", []))
+        for rel in agent["next"]:
+            rules = _group_excludes(project_dir, [rel])
+            if rules and rules[0] in next_excludes:
+                safe, reason = _agy_git_rule_check(project_dir, rel, restore)
+                if not safe:
+                    next_excludes.discard(rules[0])
+                    warnings.append(reason)
+        if agent["next"]:
+            record[namespace] = agent["next"]
+        else:
+            record.pop(namespace, None)
+        exclude_key = namespace + "_excludes"
+        if next_excludes:
+            record[exclude_key] = sorted(next_excludes)
+        else:
+            record.pop(exclude_key, None)
     record.pop("agy_pending")
     if not record:
         restore.pop(project_dir)
+    codex = agents.get("codex", {})
     old_rules = before_restore.get(project_dir, {}).get("codex_excludes", [])
-    if namespace == "agy" or ((old_rules or next_excludes) and (pending.get("writes") or old_rules != sorted(next_excludes))):
+    new_rules = restore.get(project_dir, {}).get("codex_excludes", [])
+    if "agy" in agents or ((old_rules or new_rules) and (codex.get("writes") or old_rules != new_rules)):
         _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
-    if namespace == "agy" and any(item.get("dir_created") for item in pending.get("previous", {}).values()):
+    if any(item.get("dir_created") for item in agents.get("agy", {}).get("previous", {}).values()):
         try:
             os.rmdir(_project_file_path(project_dir, ".agents"))
         except (OSError, ValueError):
-            pass  # A non-empty, absent, user-owned or inaccessible directory stays intact.
+            pass
     return "; ".join(warnings)
 
 
@@ -4456,12 +4485,10 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
             next_excludes = {rule for rel in untouched for rule in _group_excludes(project, [rel])
                              if rule in record.get(namespace + "_excludes", [])}
             next_excludes.update(item["git_exclude"] for item in plan["files"] if item.get("git_exclude"))
-            record["agy_pending"] = {"previous": plan["previous"], "writes": writes,
-                                     "identity": plan["identity"], "next": owned,
-                                     "next_excludes": sorted(next_excludes),
-                                     "fingerprint": authorization_fingerprint}
-            if namespace != "agy":
-                record["agy_pending"]["namespace"] = namespace
+            agent = {"previous": plan["previous"], "writes": writes, "next": owned,
+                     "next_excludes": sorted(next_excludes), "stage": "prepared"}
+            record["agy_pending"] = {"id": os.urandom(16).hex(), "identity": plan["identity"],
+                                     "agents": {namespace: agent}, "fingerprint": authorization_fingerprint}
             if target_group is not None:
                 record["agy_pending"]["target_group"] = target_group
             write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
@@ -4474,6 +4501,8 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                 for item in writes:
                     if _regular_file_text(_project_file_path(project, item["path"])) != item["after"]:
                         raise ValueError(f"{item['path']}: write verification failed")
+                agent["stage"] = "written"
+                write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
                 warning = _agy_exclude_finalize_locked(project) if not defer_commit else ""
                 return (False, "; ".join(blocked)) if blocked else (True, warning)
             except (OSError, ValueError) as e:
@@ -4823,7 +4852,7 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
             if not fingerprint or pending.get("fingerprint") != fingerprint:
                 return False, "agy recovery required; original approval needed"
             if any(_agy_git_state(project_dir, item["path"])["tracked"] and item["path"] not in approved_paths
-                   for item in pending.get("writes", [])):
+                   for item in _group_pending_writes(pending)):
                 return False, "tracked file approval required for recovery"
             ok, error = _agy_exclude_recover_locked(project_dir)
             if not ok:
@@ -5522,7 +5551,7 @@ def _agy_recovery_public(project):
         pending = _agy_restore_read().get(os.path.abspath(project), {}).get("agy_pending")
         if pending and pending.get("fingerprint"):
             return {"project": os.path.abspath(project), "fingerprint": pending["fingerprint"],
-                    "paths": [item["path"] for item in pending.get("writes", [])]}
+                    "paths": [item["path"] for item in _group_pending_writes(pending)]}
         return _agy_identity_recovery_plan(project)
     except (OSError, ValueError, TypeError, KeyError):
         pass
@@ -5910,7 +5939,7 @@ def _task_group_status(project, entry=None):
     return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
             "agy_recovery": "required" if saved.get("agy_pending") or _agy_identity_changed(project, saved) else "none",
             "agy_recovery_fingerprint": (saved.get("agy_pending") or {}).get("fingerprint"),
-            "agy_recovery_paths": [item.get("path") for item in (saved.get("agy_pending") or {}).get("writes", [])],
+            "agy_recovery_paths": [item.get("path") for item in _group_pending_writes(saved.get("agy_pending"))],
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",
             "error": error}
 

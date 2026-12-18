@@ -232,6 +232,32 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(self.hud._agy_exclude_recover(str(self.project))[0])
         self.assertFalse(self.config.exists())
 
+    def test_combined_pending_recovery_restores_both_files_and_legacy_works(self):
+        # isol 3b decision: one journal restores Codex then agy; old journals remain readable.
+        agy = self.project / '.agents/skills.json'
+        agy.parent.mkdir()
+        agy.write_text('{"exclude": ["outer"]}\n')
+        self.config.parent.mkdir()
+        self.config.write_text('[skills.bundled]\nenabled=false\n')
+        agents = {
+            'agy': {'previous': {}, 'next': {}, 'next_excludes': [], 'stage': 'written', 'writes': [
+                {'path': '.agents/skills.json', 'before': None, 'after': agy.read_text()}]},
+            'codex': {'previous': {}, 'next': {}, 'next_excludes': [], 'stage': 'written', 'writes': [
+                {'path': '.codex/config.toml', 'before': None, 'after': self.config.read_text()}]},
+        }
+        journal = {'id': 'test', 'identity': self.hud._checkout_identity(str(self.project)), 'agents': agents}
+        self.hud.write_json(self.hud.SETS_FILE + '.restore', {str(self.project): {'agy_pending': journal}})
+        self.assertEqual(set(self.hud._group_pending_writes(journal)[i]['path'] for i in range(2)),
+                         {'.agents/skills.json', '.codex/config.toml'})
+        self.assertTrue(self.hud._agy_exclude_recover(str(self.project))[0])
+        self.assertFalse(agy.exists())
+        self.assertFalse(self.config.exists())
+        agy.write_text('{"exclude": ["outer"]}\n')
+        legacy = dict(agents['agy'], identity=self.hud._checkout_identity(str(self.project)))
+        self.hud.write_json(self.hud.SETS_FILE + '.restore', {str(self.project): {'agy_pending': legacy}})
+        self.assertTrue(self.hud._agy_exclude_recover(str(self.project))[0])
+        self.assertFalse(agy.exists())
+
     def test_release_preserves_user_edits_and_drops_ownership(self):
         # design-A §2: user changes after HUD writes are preserved on release.
         self.config.parent.mkdir()
