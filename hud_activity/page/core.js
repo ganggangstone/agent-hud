@@ -509,6 +509,7 @@ function agyApprovalDialog(result, scope, stopping = false){
       for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
       for(const item of preview.agy_plugins?.candidates || []) if(item.disabled) box.appendChild(el('p', 'agy-warning', `${item.name}: ${t().agy_global_off}`));
       if(preview.codex?.trust && preview.codex.trust !== 'trusted') box.appendChild(el('p', 'agy-warning', t().codex_trust_warning));
+      for(const path of preview.codex?.ancestor_configs || []) box.appendChild(el('p', 'agy-warning', `${path} · ${t().codex_ancestor_warning}`));
       const selectedCodex = new Set(preview.codex?.selection || []);
       const enabledCodex = new Set(preview.codex?.approved_enable || []);
       for(const item of preview.codex?.inventory?.candidates || []){

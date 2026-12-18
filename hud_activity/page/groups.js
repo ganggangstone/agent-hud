@@ -362,6 +362,7 @@ function groupAgentLines(g){
     note.appendChild(gcEl('div', 'gc-miss', `${t().agy_unhideable} · ${item.name} · ${item.path} · ${t()[item.reason === 'cli_global' ? 'agy_cli_global' : 'agy_plugin_skill']}`));
   }
   for(const name of g.codex_detail?.protected || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_protected}`));
+  for(const path of g.codex_detail?.ancestor_configs || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${path} · ${t().codex_ancestor_warning}`));
   if(g.codex_detail?.blocked) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${g.codex_detail.path} · ${agyReason(g.codex_detail.blocked)}`));
   for(const name of g.codex_detail?.not_found || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_plugin_missing}`));
   for(const name of g.codex_detail?.unsupported || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_plugin_unverified}`));

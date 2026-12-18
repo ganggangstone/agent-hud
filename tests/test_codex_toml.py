@@ -408,6 +408,19 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertFalse((self.project / '.agents/skills.json').exists())
         self.assertFalse(self.config.exists())
 
+    def test_r6_preview_reports_parent_config_without_writing(self):
+        # R6 minimum: warn that inherited settings were not evaluated.
+        child = self.project / 'child'
+        child.mkdir()
+        self.config.parent.mkdir()
+        self.config.write_text('[skills.bundled]\nenabled=false\n')
+        before = self.config.read_bytes()
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        preview = self.hud._codex_group_preview(str(child), 'work')
+        self.assertEqual(preview['ancestor_configs'], [str(self.config)])
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertFalse((child / '.codex/config.toml').exists())
+
     def test_r5_worktree_inherits_main_repository_trust(self):
         # R5: Codex trusts linked worktrees when their main repository is trusted.
         subprocess.run(['git', '-C', str(self.project), 'config', 'user.name', 'Test'], check=True)

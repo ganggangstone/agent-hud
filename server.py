@@ -4028,6 +4028,17 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
     """Inspect only locally confirmed Codex plugins and bundled skills."""
     import tomllib
     project_dir = os.path.abspath(project_dir)
+    repo = git_repository(project_dir)
+    boundary = os.path.realpath(repo['root']) if repo else os.path.realpath(project_dir)
+    parent = os.path.dirname(os.path.realpath(project_dir))
+    ancestors = []
+    while parent != os.path.dirname(parent) and os.path.commonpath([boundary, parent]) == boundary:
+        candidate = os.path.join(parent, '.codex', 'config.toml')
+        if os.path.isfile(candidate):
+            ancestors.append(candidate)
+        if parent == boundary:
+            break
+        parent = os.path.dirname(parent)
     entries = read_sets()
     if name and name not in entries:
         raise ValueError("unknown set")
@@ -4158,7 +4169,7 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
                             "other_effects": "plugin app and MCP effects unverified"},
               "builtin": {"candidates": builtin, "selected": sorted(set(selected_builtin)), "user_disabled": user_bundled_off,
                           "project_enabled": project_bundled, "status": builtin_status},
-              "warnings": warnings, "plan": plan}
+              "warnings": warnings, "ancestor_configs": ancestors, "plan": plan}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     return result
@@ -5475,6 +5486,7 @@ def _codex_group_cells(project_dir, group, entry):
         if preview["inventory"]["unsupported"] and plugin in ("auto", "done", "none"):
             plugin = "partial" if preview["inventory"]["supported"] else "unsupported"
     return {"bundled": bundled, "plugin": plugin}, {"protected": preview["protected"], "trust": preview["trust"], "blocked": item.get("blocked"),
+            "ancestor_configs": preview["ancestor_configs"],
             "warnings": preview["warnings"], "not_found": preview["inventory"]["not_found"],
             "unsupported": preview["inventory"]["unsupported"], "remaining_builtin": remaining, "path": ".codex/config.toml"}
 
