@@ -268,6 +268,33 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
 
+    def test_missing_uninstalled_plugin_does_not_fail_approved_apply(self):
+        # gap D2: Claude's original apply ignores plugins that are not installed.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.LINK_DIRS_FILE).write_text(json.dumps({str(self.project): [".claude/skills", ".agents/skills"]}))
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": ["ghost@mkt"]}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "work")
+
+    def test_postwrite_verification_failure_restores_claude_and_agy(self):
+        # gap D2 and decision 1: failed verification restores previous assignment and writes.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.LINK_DIRS_FILE).write_text(json.dumps({str(self.project): [".claude/skills", ".agents/skills"]}))
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"old": {"skills": [], "plugins": []}, "work": {"skills": [], "plugins": [], "instructions": "new instructions"}}))
+        self.assertTrue(self.hud.assign_set("old", str(self.project))[0])
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        with patch.object(self.hud, "_group_disk_outcome", return_value={"Claude Code": {"missing": ["bad-skill"]}}):
+            ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("bad-skill", error)
+        self.assertFalse(self.skills.exists())
+        self.assertFalse((self.project / "AGENTS.md").exists())
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
+        self.assertNotIn("agy_pending", self.hud._agy_restore_read().get(str(self.project), {}))
+
     def test_approved_group_changes_agy_acp_model_list_and_restores(self):
         # design-A §§1,7 and remeasure-A12: approved project name exclusions
         # remove the outside skill from ACP model input until group OFF.
