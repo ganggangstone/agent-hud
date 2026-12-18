@@ -453,6 +453,23 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertIn("preview again", error)
         self.assertFalse(self.skills.exists())
 
+    def test_agy_plugin_selection_round_trips_and_changes_definition_hash(self):
+        # design-A §1: null means unmanaged; [] explicitly selects no plugins.
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        entry = self.hud.read_sets()["work"]
+        original = self.hud._group_definition_hash(entry)
+        self.assertTrue(self.hud.modify_group("agy_plugins", "work", [])[0])
+        empty = self.hud.read_sets()["work"]
+        self.assertEqual(empty["agy_plugins"], [])
+        self.assertNotEqual(self.hud._group_definition_hash(empty), original)
+        self.hud._mcp_edit_task_group("work", "agy_plugins", agy_plugins=["zzplug"])
+        self.assertEqual(self.hud.read_sets()["work"]["agy_plugins"], ["zzplug"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self.hud.cli_groups(["agy-plugins", "work", "null"]), 0)
+        self.assertIsNone(self.hud.read_sets()["work"]["agy_plugins"])
+        self.assertEqual(self.hud._group_definition_hash(self.hud.read_sets()["work"]), original)
+        self.assertFalse(self.hud.modify_group("agy_plugins", "work", ["dup", "dup"])[0])
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()
