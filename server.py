@@ -4173,6 +4173,9 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         if pending:
             if not fingerprint or pending.get("fingerprint") != fingerprint:
                 return False, "agy recovery required; original approval needed"
+            if any(_agy_git_state(project_dir, item["path"])["tracked"] and item["path"] not in approved_paths
+                   for item in pending.get("writes", [])):
+                return False, "tracked file approval required for recovery"
             ok, error = _agy_exclude_recover_locked(project_dir)
             if not ok:
                 return False, "agy recovery required: " + error

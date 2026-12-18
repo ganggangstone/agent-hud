@@ -421,6 +421,26 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertIn("preview again", error)
         self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "A")
 
+    def test_recovery_of_tracked_file_requires_file_approval(self):
+        # gap D11 and isol per-file approval: recovery also needs file approval.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{}\n')
+        self.run_git("add", ".agents/skills.json")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"A": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "A")
+        with patch.object(self.hud, "_assign_set", side_effect=SystemExit("interrupted")):
+            with self.assertRaises(SystemExit):
+                self.hud.assign_set_approved("A", str(self.project), preview["fingerprint"], [".agents/skills.json"])
+        before = self.skills.read_bytes()
+        ok, error = self.hud.assign_set_approved("A", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("approval", error)
+        self.assertEqual(self.skills.read_bytes(), before)
+        ok, error = self.hud.assign_set_approved("A", str(self.project), preview["fingerprint"], [".agents/skills.json"])
+        self.assertFalse(ok)
+        self.assertIn("preview again", error)
+        self.assertEqual(self.skills.read_bytes(), b'{}\n')
+
     def test_switch_removes_only_owned_names_from_first_group(self):
         # design-A §§1–2: changing groups releases HUD-owned names that enter
         # the new group, without disturbing a pre-existing user exclusion.
