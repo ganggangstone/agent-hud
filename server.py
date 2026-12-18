@@ -8,7 +8,7 @@ dashboard UI itself — no code change needed either way.
 """
 import json, os, re, shlex, urllib.request, http.server, socketserver, threading, webbrowser, sys, time, subprocess, shutil, resource, struct, zlib
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Literal
 import copy, hashlib, stat, tempfile
 import fcntl
@@ -3481,9 +3481,10 @@ def _agy_group_preview(project_dir, name):
         if source and any(path != source for path in paths):
             conflicts.append({"name": runtime, "selected": source, "sources": paths})
     group = {"skills": sorted(selected), "ambiguous_skills": [item["name"] for item in conflicts]}
-    inventory = {"skills": sorted({item["name"] for item in candidates})}
+    inventory = {"skills": sorted({item["name"] for item in candidates}) if name else []}
     engine = _agy_exclude_plan(project_dir, group, inventory, kinds=["skills"])
     result = {"project": project_dir, "group_name": name, "definition": entry,
+              "previous_assignment": read_json(SETS_FILE, {}).get(project_dir),
               "selected_sources": selected, "sources": discovered, "conflicts": conflicts,
               "plan": engine}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -3542,10 +3543,27 @@ def _agy_exclude_recover(project_dir):
         return _agy_exclude_recover_locked(project_dir)
 
 
-def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False):
+def _agy_exclude_finalize_locked(project_dir):
+    restore = _agy_restore_read()
+    record = restore[project_dir]
+    pending = record["agy_pending"]
+    for item in pending["writes"]:
+        if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
+            raise ValueError(f"{item['path']}: write verification failed")
+    if pending["next"]:
+        record["agy"] = pending["next"]
+    else:
+        record.pop("agy", None)
+    record.pop("agy_pending")
+    if not record:
+        restore.pop(project_dir)
+    write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+
+
+def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False, locked=False, defer_commit=False):
     """Apply an unchanged plan only after overall and tracked-file approval."""
     try:
-        with _group_transaction():
+        with (nullcontext() if locked else _group_transaction()):
             project = plan["project"]
             if not approved:
                 return False, "approval required"
@@ -3560,7 +3578,15 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
             restore = _agy_restore_read()
             record = restore.setdefault(project, {})
             writes = [{k: item[k] for k in ("path", "before", "after")} for item in plan["files"] if not item.get("blocked") and item["before"] != item["after"]]
-            record["agy_pending"] = {"previous": plan["previous"], "writes": writes, "identity": plan["identity"]}
+            owned = copy.deepcopy(plan["previous"])
+            for item in plan["files"]:
+                if not item.get("blocked"):
+                    if item["record"]["owned"]:
+                        owned[item["path"]] = item["record"]
+                    else:
+                        owned.pop(item["path"], None)
+            record["agy_pending"] = {"previous": plan["previous"], "writes": writes,
+                                     "identity": plan["identity"], "next": owned}
             write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
             try:
                 for item in writes:
@@ -3571,23 +3597,8 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                 for item in writes:
                     if _regular_file_text(_project_file_path(project, item["path"])) != item["after"]:
                         raise ValueError(f"{item['path']}: write verification failed")
-                current = _agy_restore_read()
-                dest = current[project]
-                owned = copy.deepcopy(plan["previous"])
-                for item in plan["files"]:
-                    if not item.get("blocked"):
-                        if item["record"]["owned"]:
-                            owned[item["path"]] = item["record"]
-                        else:
-                            owned.pop(item["path"], None)
-                if owned:
-                    dest["agy"] = owned
-                else:
-                    dest.pop("agy", None)
-                dest.pop("agy_pending", None)
-                if not dest:
-                    current.pop(project, None)
-                write_json(SETS_FILE + ".restore", current, ensure_ascii=False, indent=2)
+                if not defer_commit:
+                    _agy_exclude_finalize_locked(project)
                 return (False, "; ".join(blocked)) if blocked else (True, "")
             except (OSError, ValueError) as e:
                 try:
@@ -3605,7 +3616,7 @@ def _agy_exclude_release(project_dir, approved=False, approved_paths=()):
     return _agy_exclude_apply(plan, approved, approved_paths, partial_release=True)
 
 
-def _assign_set(name, project_dir):
+def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False):
     """세트를 프로젝트에 적용한다. 스킬 링크도 플러그인 on/off도 이 프로젝트에만 걸린다
     (플러그인은 settings.local.json의 enabledPlugins에 쓴다).
     name이 빈 문자열이면 이 프로젝트의 배정을 풀고 플러그인과 스킬 스위치를 적용 전 값으로 되돌린다."""
@@ -3615,7 +3626,7 @@ def _assign_set(name, project_dir):
     if name and name not in sets:
         return False, "unknown set"
     try:
-        if _agy_restore_read().get(project_dir, {}).get("agy_pending"):
+        if not agy_inflight and _agy_restore_read().get(project_dir, {}).get("agy_pending"):
             return False, "agy recovery required"
     except (OSError, ValueError) as e:
         return False, "agy recovery required: " + str(e)
@@ -3777,6 +3788,18 @@ def _assign_set(name, project_dir):
         except (OSError, ValueError) as e:
             saved["exclude_dirty"] = True
             errors.append(f"git exclude: {e}")
+    if errors and atomic:
+        rollback_errors = _rollback_group_files(
+            project_dir, before_links, _group_link_snapshot(project_dir, snapshot_names), pre, changes)
+        if touch_excludes:
+            try:
+                _write_git_excludes(project_dir, before_restore)
+            except (OSError, ValueError) as exc:
+                rollback_errors.append(str(exc))
+        message = "; ".join(errors)
+        if rollback_errors:
+            message += "; rollback incomplete: " + "; ".join(rollback_errors)
+        return False, message[:300]
     if errors:
         saved = restore.setdefault(project_dir, {})
         saved["error"] = ("partly applied: " + "; ".join(errors))[:300]
@@ -3818,6 +3841,69 @@ def _assign_set(name, project_dir):
             error += "; rollback incomplete: " + "; ".join(rollback_errors)
         return False, error[:300]
     return (not errors), ("partly applied: " + "; ".join(errors))[:300] if errors else ""
+
+
+def _agy_group_preflight(name, project_dir):
+    sets = read_sets()
+    if name and name not in sets:
+        raise ValueError("unknown set")
+    entry = sets.get(name, {})
+    flat = _expand_group(project_dir, entry)
+    saved = _agy_restore_read().get(project_dir, {})
+    if flat["conflicts"]:
+        raise ValueError("two skills in this group use the same name")
+    if entry.get("instructions") or entry.get("project_only") or flat["split"]:
+        _check_group_skill_links(project_dir, flat, saved, skill_sources(project_dir), link_dirs(project_dir))
+    _plan_group_instructions(project_dir, entry, saved.get("instructions", {}))
+
+
+def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
+    """Apply an explicitly approved preview within the existing group lock."""
+    try:
+        project_dir = os.path.abspath(project_dir)
+        pending = _agy_restore_read().get(project_dir, {}).get("agy_pending")
+        if pending:
+            ok, error = _agy_exclude_recover_locked(project_dir)
+            if not ok:
+                return False, "agy recovery required: " + error
+            return False, "agy recovered; preview again"
+        _agy_group_preflight(name, project_dir)
+        preview = _agy_group_preview(project_dir, name)
+        if not isinstance(fingerprint, str) or preview["fingerprint"] != fingerprint:
+            return False, "plan changed; preview again"
+        plan = preview["plan"]
+        if any(item.get("blocked") for item in plan["files"]):
+            return False, "; ".join(item["blocked"] for item in plan["files"] if item.get("blocked"))
+        if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
+            return False, "tracked file approval required"
+        if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
+            return False, "plan changed; preview again"
+        ok, error = _agy_exclude_apply(plan, approved=True, approved_paths=approved_paths,
+                                       locked=True, defer_commit=True)
+        if not ok:
+            return False, error
+        try:
+            ok, error = _assign_set(name, project_dir, agy_inflight=True, atomic=True)
+        except (OSError, ValueError) as exc:
+            ok, error = False, str(exc)
+        if not ok:
+            recovered, recovery_error = _agy_exclude_recover_locked(project_dir)
+            return False, error + ("; agy recovery required: " + recovery_error if not recovered else "")
+        assignment = read_json(SETS_FILE, {}).get(project_dir)
+        if assignment != (name or None):
+            return False, "group record verification failed; agy recovery required"
+        _agy_exclude_finalize_locked(project_dir)
+        return True, ""
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return False, str(e)
+
+
+def assign_set_approved(name, project_dir, fingerprint, approved_paths):
+    try:
+        with _group_transaction():
+            return _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths)
+    except (OSError, ValueError) as e:
+        return False, str(e)
 
 
 def assign_set_repo(name, project_dir, only_group=None):

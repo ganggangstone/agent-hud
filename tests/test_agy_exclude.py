@@ -210,6 +210,81 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(Path(self.hud.SETS_FILE).exists())
         self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user"])
 
+    def test_approved_group_apply_off_and_changed_plan(self):
+        # design-A §§3,5: approved unchanged plan applies; OFF returns to start.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+        stale = self.hud._agy_group_preview(str(self.project), "")
+        self.skills.write_text('{"exclude": ["outside", "user"]}')
+        self.assertFalse(self.hud.assign_set_approved("", str(self.project), stale["fingerprint"], [])[0])
+        fresh = self.hud._agy_group_preview(str(self.project), "")
+        ok, error = self.hud.assign_set_approved("", str(self.project), fresh["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user"])
+
+    def test_claude_failure_rolls_back_approved_agy_and_assignment(self):
+        # decision 1: agy precedes Claude; a Claude failure restores agy and old assignment.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"old": {"skills": [], "plugins": []},
+                                                       "work": {"skills": [], "plugins": []}}))
+        self.assertTrue(self.hud.assign_set("old", str(self.project))[0])
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        def fail(name, project, **kwargs):
+            self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+            return False, "injected Claude failure"
+        with patch.object(self.hud, "_assign_set", side_effect=fail):
+            ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("injected Claude failure", error)
+        self.assertFalse(self.skills.exists())
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
+
+    def test_approved_group_changes_agy_acp_model_list_and_restores(self):
+        # design-A §§1,7 and remeasure-A12: approved project name exclusions
+        # remove the outside skill from ACP model input until group OFF.
+        skill = self.home / ".agents/skills/zz-test-outside/SKILL.md"
+        self.make(skill, "---\nname: zz-test-outside\ndescription: test outside\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        probe = "/Users/isol/rnd/agent-hud-parity/2026-12-17-research/scripts/agy_probe.py"
+        def model_names():
+            result = subprocess.run(["python3", probe, "--home", str(self.home), "--cwd", str(self.project)],
+                                    check=True, capture_output=True, text=True, timeout=90)
+            data = json.loads(result.stdout)
+            self.assertEqual(data["main_requests"], 1)
+            return {item[0] for item in data["model"]}
+        self.assertIn("zz-test-outside", model_names())
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertNotIn("zz-test-outside", model_names())
+        preview = self.hud._agy_group_preview(str(self.project), "")
+        ok, error = self.hud.assign_set_approved("", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertIn("zz-test-outside", model_names())
+
+    def test_real_claude_switch_failure_rolls_back_approved_agy(self):
+        # decision 1: a failure in the existing Claude switch write must leave
+        # both agy settings and the previous assignment at their prior values.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"old": {"skills": [], "plugins": []},
+                                                       "work": {"skills": [], "plugins": []}}))
+        self.assertTrue(self.hud.assign_set("old", str(self.project))[0])
+        with patch.object(self.hud, "link_dirs", return_value=[".claude/skills"]), \
+             patch.object(self.hud, "_set_plugins", return_value=(False, "switch failed")):
+            preview = self.hud._agy_group_preview(str(self.project), "work")
+            ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("switch failed", error)
+        self.assertFalse(self.skills.exists())
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()
