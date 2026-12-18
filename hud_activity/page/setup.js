@@ -231,11 +231,16 @@ function renderGroupOutcome(container, group, project){
   const displayedActions = new Set();
   const missingBy = [];
   for(const [agent, check] of Object.entries(outcome)){
-    const bad = check.missing.length || check.instructions === false;
+    const bad = check.missing.length || check.needs_dir?.length || check.instructions === false;
     const el = agentDot(agent, bad ? ' no' : '');
     el.appendChild(document.createTextNode(` ${check.found}/${check.expected}`));
     if(check.instructions !== null) el.appendChild(document.createTextNode(` · ${t().setup_rules} ${t()[check.instructions ? 'disk_instructions_ok' : 'disk_instructions_missing']}`));
     strip.appendChild(el);
+    if(check.needs_dir?.length){
+      const cmd = document.createElement('span'); cmd.className = 'gc-miss';
+      cmd.textContent = `${shortAgent(agent)} ${t().group_state_cmd} · ${check.needs_dir.join(', ')}`;
+      missingBy.push(cmd);
+    }
     if(check.missing.length){
       const missing = document.createElement('span'); missing.className = 'gc-miss';
       missing.textContent = `${shortAgent(agent)} ${t().disk_missing} · ${check.missing.join(', ')}`;
@@ -259,7 +264,8 @@ function renderGroupOutcome(container, group, project){
     if(confirm(groupConfirm(group, project)))
       assignSet(group.name, reapply);
   });
-  const matches = Object.values(outcome).every(check => !check.missing.length && check.instructions !== false);
+  // 확인 요청문은 Codex 와 Claude Code 만 다룬다. 다른 에이전트(agy 의 실행 명령 필요, AGENTS.override.md 의 지침)가 막지 않는다.
+  const matches = ['Claude Code', 'Codex'].every(a => !outcome[a] || (!outcome[a].missing.length && outcome[a].instructions !== false));
   if(matches && status.definition === 'current' && status.last_apply === 'completed'
       && !['pending', 'conflict'].includes(status.instructions)){
     const verify = button(t().disk_verify_copy, async () => {
@@ -274,14 +280,14 @@ function renderGroupOutcome(container, group, project){
       try{ await navigator.clipboard.writeText(group.codex_command); copy.textContent = t().group_codex_copied; }
       catch(e){ window.prompt('', group.codex_command); }
     });
-    copy.title = group.codex_command;
+    copy.title = `${t().group_tip_codex_cmd}\n${group.codex_command}`;
   }
   if(group.agy_command){
     const copy = button(t().group_agy_copy, async () => {
       try{ await navigator.clipboard.writeText(group.agy_command); copy.textContent = t().group_codex_copied; }
       catch(e){ window.prompt('', group.agy_command); }
     });
-    copy.title = group.agy_command;
+    copy.title = `${t().group_tip_agy_cmd}\n${group.agy_command}`;
   }
   container.appendChild(strip);
 }

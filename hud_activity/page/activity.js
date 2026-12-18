@@ -6,8 +6,11 @@ function overviewGroupState(groups){
   if(status?.instructions === 'conflict') return 'group_instructions_conflict';
   if(status?.definition === 'stale') return 'group_definition_stale';
   if(status?.instructions === 'pending') return 'group_instructions_pending';
-  if(Object.values(group?.disk_outcome || {}).some(check => check.missing.length || check.instructions === false))
+  // agy 의 지침(AGENTS.override.md 프로젝트)은 다시 적용해도 고쳐지지 않으므로 개요를 붉게 하지 않는다. 링크 누락과 실행 명령 필요는 본다.
+  const outcome = Object.entries(group?.disk_outcome || {});
+  if(outcome.some(([agent, check]) => check.missing.length || (agent !== 'Antigravity' && check.instructions === false)))
     return 'disk_missing';
+  if(outcome.some(([, check]) => check.needs_dir?.length)) return 'overview_group_cmd';
   return status?.definition === 'current' && status?.last_apply === 'completed'
     ? 'overview_group_applied' : 'group_definition_unknown';
 }

@@ -260,33 +260,31 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   card.appendChild(body);
   return card;
 }
-// 에이전트마다 그룹이 칸별로 어떻게 되는지: 자동 적용 / 실행 명령 필요 / 지원 안 함.
+// 에이전트마다 그룹이 칸별로 어떻게 되는지. 칸 상태는 서버(_group_agent_status)가 정한다:
+// auto 자동 적용 · done 이미 충족 · none 대상 없음 · missing 누락 · cmd 실행 명령 필요 · unmanaged 관리 제외 · stale 다시 적용 필요 · unsupported HUD 미적용.
 // Codex·agy 의 근거: codex-cli 0.177.4, agy 1.5.32 실측(agy 는 agy acp 로만 쟀고 대화형 화면은 미확인).
 function groupAgentLines(g){
-  if(!g.disk_outcome) return null;
-  const AUTO = 'auto', CMD = 'cmd', NONE = 'none';
-  const agyDir = !!g.disk_outcome.Antigravity?.needs_dir?.length;
-  const cells = [  // 그룹 스킬 보임, 그룹 밖 스킬 숨김, 이름 칠 때만, 플러그인 켜기·끄기
-    ['Claude Code', [AUTO, AUTO, AUTO, AUTO], {}],
-    ['Codex', [AUTO, g.codex_command ? CMD : AUTO, NONE, NONE], {1: t().group_tip_codex_cmd}],
-    ['Antigravity', [agyDir ? CMD : AUTO, NONE, NONE, NONE], {0: t().group_tip_agy_cmd}],
-  ];
-  const names = [t().group_cell_visible, t().group_cell_exclude, t().group_cell_manual, t().group_cell_plugin];
-  const states = {[AUTO]: t().group_state_auto, [CMD]: t().group_state_cmd, [NONE]: t().group_state_none};
+  if(!g.cells) return null;
+  const names = {visible: t().group_cell_visible, exclude: t().group_cell_exclude, manual: t().group_cell_manual, plugin: t().group_cell_plugin};
+  const tips = {
+    cmd: {Codex: t().group_tip_codex_cmd, Antigravity: t().group_tip_agy_cmd}, unsupported: t().group_tip_none,
+    unmanaged: t().group_tip_unmanaged, stale: t().group_tip_stale, missing: t().group_tip_missing,
+  };
   const note = gcEl('div', 'gc-note');
   note.appendChild(gcEl('div', '', t().group_agents));
-  for(const [agent, row, tips] of cells){
+  for(const [agent, row] of Object.entries(g.cells)){
     const line = gcEl('div', '');
     line.appendChild(document.createTextNode(`${agent} — `));
-    row.forEach((state, i) => {
+    Object.entries(row).forEach(([cell, state], i) => {
       if(i) line.appendChild(document.createTextNode(' · '));
-      const cell = gcEl('span', '', `${names[i]} ${states[state]}`);
-      if(state === CMD) cell.title = tips[i];
-      else if(state === NONE) cell.title = t().group_tip_none;
-      line.appendChild(cell);
+      const el = gcEl('span', '', `${names[cell]} ${t()['group_state_' + state]}`);
+      const tip = state === 'cmd' ? tips.cmd[agent] : tips[state];
+      if(tip) el.title = tip;
+      line.appendChild(el);
     });
     note.appendChild(line);
   }
+  note.appendChild(gcEl('div', '', t().group_agents_basis));
   return note;
 }
 function renderGroupsTab(c, p, d, sp){

@@ -605,6 +605,9 @@ const sp = {worktrees: {can_apply: true, task_group: 'dev', rows: [{available: t
 const cur = {name: 'dev', assigned: true, instructions: 'x', members, status: {definition: 'current', last_apply: 'completed', instructions: 'applied'},
   disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true}, Codex: {found: 2, expected: 3, missing: ['draft'], instructions: false}},
   setup_actions: {outline: {kind: 'compare', source: '/a/outline', alternatives: ['/c/outline']}}, codex_command: 'codex -c x',
+  cells: {'Claude Code': {visible: 'auto', exclude: 'auto', manual: 'auto', plugin: 'auto'},
+    Codex: {visible: 'missing', exclude: 'cmd', manual: 'unsupported', plugin: 'unsupported'},
+    Antigravity: {visible: 'auto', exclude: 'unsupported', manual: 'unsupported', plugin: 'unsupported'}},
   still_visible: {Codex: ['a', 'b', 'c', 'd', 'e', 'f', 'g']}};
 const stale = {name: 'video', assigned: false, members: [], status: null};
 const saved = {name: 'misc', assigned: false, members: [], status: null};
@@ -740,17 +743,31 @@ const disk = card0.find(e => e.className === 'gc-disk')[0];
 assert(disk.textContent.includes('Claude Code 3/3') && disk.textContent.includes('Codex 2/3') && disk.textContent.includes('draft'));
 assert(byText(disk, T.en.group_reapply) && byText(disk, T.en.group_codex_copy) && !byText(disk, T.en.disk_verify_copy));
 assert.strictEqual(named(c, 'video').find(e => e.className === 'gc-disk').length, 0);
-// 카드의 에이전트별 줄: 칸마다 자동 적용 / 실행 명령 필요 / 지원 안 함 (Codex 는 명령이 있을 때, agy 는 밖을 가리키는 링크가 있을 때만 「실행 명령 필요」)
+// 카드의 에이전트별 줄: 칸 상태는 서버가 정해 보낸 값 그대로 문구가 된다. 기대 문구는 사용자가 겪는 결과에서 만들었다:
+// 파일이 없어졌는데 「자동 적용」이면 거짓이고, 조치할 것이 없으면 「이미 충족」, 대상이 없으면 「대상 없음」, Agent HUD 가 안 쓰는 칸은 「HUD에서 미적용」이다.
 const cell = (card, agent) => card.find(e => e.tag === 'div' && e.textContent.startsWith(agent + ' — '))[0].textContent;
 const T_ = T.en, row_ = (v, x, m, p) => `${T_.group_cell_visible} ${v} · ${T_.group_cell_exclude} ${x} · ${T_.group_cell_manual} ${m} · ${T_.group_cell_plugin} ${p}`;
-assert.strictEqual(cell(card0, 'Claude Code'), 'Claude Code — ' + row_('automatic', 'automatic', 'automatic', 'automatic'));
-assert.strictEqual(cell(card0, 'Codex'), 'Codex — ' + row_('automatic', 'needs a launch command', 'not supported', 'not supported'));
-assert.strictEqual(cell(card0, 'Antigravity'), 'Antigravity — ' + row_('automatic', 'not supported', 'not supported', 'not supported'));
+const S_ = k => T_['group_state_' + k];
+assert.strictEqual(cell(card0, 'Claude Code'), 'Claude Code — ' + row_(S_('auto'), S_('auto'), S_('auto'), S_('auto')));
+assert.strictEqual(cell(card0, 'Codex'), 'Codex — ' + row_(S_('missing'), S_('cmd'), S_('unsupported'), S_('unsupported')));   // 누락을 「자동 적용」으로 덮지 않는다
+assert.strictEqual(cell(card0, 'Antigravity'), 'Antigravity — ' + row_(S_('auto'), S_('unsupported'), S_('unsupported'), S_('unsupported')));
+assert(card0.textContent.includes(T_.group_agents_basis), 'agy 근거 범위와 「HUD에서 미적용」의 뜻을 카드 본문에 적는다');
+const cellsOf = over => ({...cur.cells, ...over});
+const mixed = cards(draw([{...cur, cells: cellsOf({
+  'Claude Code': {visible: 'unmanaged', exclude: 'unmanaged', manual: 'none', plugin: 'unmanaged'},
+  Codex: {visible: 'auto', exclude: 'done', manual: 'unsupported', plugin: 'unsupported'},
+  Antigravity: {visible: 'cmd', exclude: 'unsupported', manual: 'unsupported', plugin: 'unsupported'}})}]))[0];
+assert.strictEqual(cell(mixed, 'Claude Code'), 'Claude Code — ' + row_(S_('unmanaged'), S_('unmanaged'), S_('none'), S_('unmanaged')));
+assert.strictEqual(cell(mixed, 'Codex'), 'Codex — ' + row_(S_('auto'), S_('done'), S_('unsupported'), S_('unsupported')));
+assert.strictEqual(cell(mixed, 'Antigravity'), 'Antigravity — ' + row_(S_('cmd'), S_('unsupported'), S_('unsupported'), S_('unsupported')));
 const agyCard = cards(draw([{...cur, codex_command: '', agy_command: 'cd /p && agy --add-dir /a', disk_outcome: {...cur.disk_outcome, Antigravity: {found: 0, expected: 1, missing: [], needs_dir: ['outline'], add_dirs: ['/a'], instructions: true}}}]))[0];
-assert.strictEqual(cell(agyCard, 'Codex'), 'Codex — ' + row_('automatic', 'automatic', 'not supported', 'not supported'));
 assert(!byText(card0, T_.group_agy_copy) && byText(agyCard, T_.group_agy_copy), 'agy 명령 단추는 명령이 있을 때만');
-assert.strictEqual(cell(agyCard, 'Antigravity'), 'Antigravity — ' + row_('needs a launch command', 'not supported', 'not supported', 'not supported'));
 const okCard = cards(draw([{...cur, disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true}}, codex_command: ''}]))[0];
+// 확인 요청문은 Codex·Claude Code 만 다루므로, agy 의 지침 없음·실행 명령 필요가 막지 않는다
+const agyOnly = cards(draw([{...cur, codex_command: '', disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true},
+  Codex: {found: 3, expected: 3, missing: [], instructions: true},
+  Antigravity: {found: 0, expected: 1, missing: [], needs_dir: ['outline'], add_dirs: ['/a'], instructions: false}}}]))[0];
+assert(byText(agyOnly, T.en.disk_verify_copy), 'agy 항목 하나가 Claude·Codex 확인 요청문을 없앴다');
 assert(byText(okCard, T.en.disk_verify_copy) && !byText(okCard, T.en.group_codex_copy));
 // 저장 단추 둘은 같은 동작: 스킬 탭으로 보내고 폼을 열도록 요청한다
 for(const b of [byText(c, T.en.group_snapshot), byText(c.find(e => e.className === 'gc-new')[0], T.en.group_save_now)]){
@@ -819,6 +836,12 @@ assert.strictEqual(overviewGroupState({assigned: 'missing', groups: []}), 'group
 assert.strictEqual(overviewGroupState(panel), 'overview_group_applied');
 group.disk_outcome = {Codex: {missing: ['outline'], instructions: true}};
 assert.strictEqual(overviewGroupState(panel), 'disk_missing');
+// 기존에 적용된 그룹이 바깥을 가리키는 링크만 있으면(agy 의 needs_dir) 개요도 「적용됨」이 아니라 실행 명령 필요를 보인다
+group.disk_outcome = {Antigravity: {missing: [], needs_dir: ['outline'], instructions: true}};
+assert.strictEqual(overviewGroupState(panel), 'overview_group_cmd');
+// AGENTS.override.md 프로젝트에서 agy 지침만 안 닿는 것은 다시 적용해도 안 고쳐지므로 개요를 붉게 하지 않는다
+group.disk_outcome = {Antigravity: {missing: [], needs_dir: [], instructions: false}};
+assert.strictEqual(overviewGroupState(panel), 'overview_group_applied');
 delete group.disk_outcome;
 status.definition = 'stale';
 assert.strictEqual(overviewGroupState(panel), 'group_definition_stale');
