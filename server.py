@@ -3658,6 +3658,11 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                 ("exclude" in data) != ("exclude" in _agy_json_object(before, rel)) else before)
             if before is None and not out:
                 after = None
+            original_text = previous.get("original_text", before)
+            if (not new_owned and isinstance(original_text, str)
+                    and before == previous.get("last_written_text")
+                    and data == _agy_json_object(original_text, rel)):
+                after = original_text
             state = _agy_git_state(project_dir, rel)
             rules = _group_excludes(project_dir, [rel]) if state["repository"] else []
             git_safe, git_reason = _agy_git_rule_check(project_dir, rel, restore) if rules else (False, "Git 저장소가 아닙니다")
@@ -3674,7 +3679,8 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                           "record": {"path": rel, "key": "exclude",
                                      "before": previous.get("before", AGY_ABSENT if before is None or "exclude" not in _agy_json_object(before, rel) else values),
                                      "wrote": out, "owned": new_owned, "key_created": key_created,
-                                     "file_created": file_created, "identity": identity}})
+                                     "file_created": file_created, "identity": identity,
+                                     "original_text": original_text, "last_written_text": after}})
         except (OSError, ValueError) as e:
             files.append({"path": rel, "blocked": str(e), "approval_required": False})
     return {"project": project_dir, "identity": identity, "group": copy.deepcopy(group),

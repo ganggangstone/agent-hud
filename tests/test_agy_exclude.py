@@ -969,6 +969,19 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertFalse(self.plugins.exists())
 
+    def test_release_restores_original_json_bytes(self):
+        # gap D5: user formatting, CRLF and absence of final newline survive apply/OFF.
+        original = b'{\r\n    "other": 1,\r\n    "exclude": ["user"]\r\n}'
+        self.skills.parent.mkdir(parents=True)
+        self.skills.write_bytes(original)
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        first = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), first["fingerprint"], [])[0])
+        off = self.hud._agy_group_preview(str(self.project), "")
+        self.assertTrue(self.hud.assign_set_approved("", str(self.project), off["fingerprint"], [])[0])
+        self.assertEqual(self.skills.read_bytes(), original)
+
     def test_tracked_file_requires_separate_approval(self):
         # isol decision, design-A §3: each tracked file requires explicit approval.
         self.make(self.skills, '{"exclude": ["user"], "other": 1}\n')
