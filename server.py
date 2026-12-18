@@ -932,6 +932,186 @@ def _codex_config():
         return {}
 
 
+def _codex_toml_patch(text, path, value):
+    """Edit one Codex boolean without reserializing other TOML or whitespace.
+
+    This is a text primitive only: callers must still plan ownership, approval,
+    atomic replacement and recovery before applying its result to disk.
+    """
+    try:
+        import tomllib
+        from tomllib import _parser as parser
+    except ImportError as exc:
+        raise ValueError("TOML editing requires Python 3.11 or later") from exc
+    if not isinstance(text, str) or not isinstance(path, tuple) or not path or any(not isinstance(x, str) for x in path):
+        raise ValueError("invalid TOML edit")
+    absent = value == AGY_ABSENT
+    if not absent and not isinstance(value, bool):
+        raise ValueError("Codex enabled must be a boolean")
+    try:
+        original = tomllib.loads(text)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"invalid TOML: {exc}") from exc
+    expected = copy.deepcopy(original)
+    current = expected
+    for component in path[:-1]:
+        if component not in current:
+            if absent:
+                return text
+            current[component] = {}
+        current = current[component]
+        if not isinstance(current, dict):
+            raise ValueError("TOML path is not a table: " + ".".join(path))
+    if path[-1] in current and not isinstance(current[path[-1]], bool):
+        raise ValueError("TOML enabled is not a boolean: " + ".".join(path))
+    if absent:
+        if path[-1] not in current:
+            return text
+        del current[path[-1]]
+    else:
+        if current.get(path[-1], AGY_ABSENT) == value:
+            return text
+        current[path[-1]] = value
+
+    # tomllib normalizes CRLF internally.  Keep a mapping back to the original
+    # source so a small edit never rewrites line endings or unrelated strings.
+    chars, offsets, i = [], [0], 0
+    while i < len(text):
+        if text.startswith("\r\n", i):
+            chars.append("\n"); i += 2
+        else:
+            chars.append(text[i]); i += 1
+        offsets.append(i)
+    src = "".join(chars)
+    nodes, inline_tables, tables = {}, {}, []
+    ws = parser.TOML_WS
+
+    def skip_inline(pos):
+        # Inline comments/newlines exist in newer TOML; the parser knows both.
+        return parser.skip_comments_and_array_ws(src, pos)
+
+    def scan_inline(pos, prefix):
+        start = pos
+        pos = skip_inline(pos + 1)
+        pairs = []
+        while pos < len(src) and src[pos] != "}":
+            pair_start = pos
+            key_end, key = parser.parse_key(src, pos)
+            if src[key_end:key_end + 1] != "=":
+                raise ValueError("unsupported inline TOML assignment")
+            value_start = parser.skip_chars(src, key_end + 1, ws)
+            value_end, parsed = parser.parse_value(src, value_start, float)
+            full = prefix + key
+            entry = {"value_start": value_start, "value_end": value_end, "pair_start": pair_start,
+                     "pair_end": value_end, "inline": True, "parent": prefix}
+            nodes[full] = entry
+            if src[value_start:value_start + 1] == "{":
+                scan_inline(value_start, full)
+            pos = skip_inline(value_end)
+            comma = pos if src[pos:pos + 1] == "," else None
+            entry["comma_after"] = comma
+            pairs.append(entry)
+            if comma is None:
+                break
+            pos = skip_inline(comma + 1)
+        if src[pos:pos + 1] != "}":
+            raise ValueError("unsupported inline TOML table")
+        for index, pair in enumerate(pairs):
+            pair["previous_comma"] = pairs[index - 1]["comma_after"] if index else None
+            pair["next_start"] = pairs[index + 1]["pair_start"] if index + 1 < len(pairs) else None
+        inline_tables[prefix] = {"open": start, "close": pos, "pairs": pairs}
+
+    pos, header, first_header = 0, (), len(src)
+    while pos < len(src):
+        pos = parser.skip_chars(src, pos, ws)
+        if pos >= len(src):
+            break
+        if src[pos] == "\n":
+            pos += 1; continue
+        if src[pos] == "#":
+            end = src.find("\n", pos)
+            pos = len(src) if end < 0 else end + 1
+            continue
+        if src[pos] == "[":
+            first_header = min(first_header, src.rfind("\n", 0, pos) + 1)
+            array = src.startswith("[[", pos)
+            end, header = parser.parse_key(src, parser.skip_chars(src, pos + (2 if array else 1), ws))
+            suffix = "]]" if array else "]"
+            if not src.startswith(suffix, end):
+                raise ValueError("unsupported TOML table header")
+            header_line = src.rfind("\n", 0, pos) + 1
+            if tables:
+                tables[-1]["end"] = header_line
+            tables.append({"path": header, "end": len(src), "array": array})
+            pos = end + len(suffix)
+        else:
+            pair_start = pos
+            key_end, key = parser.parse_key(src, pos)
+            if src[key_end:key_end + 1] != "=":
+                raise ValueError("unsupported TOML assignment")
+            value_start = parser.skip_chars(src, key_end + 1, ws)
+            value_end, parsed = parser.parse_value(src, value_start, float)
+            full = header + key
+            nodes[full] = {"value_start": value_start, "value_end": value_end,
+                           "pair_start": pair_start, "pair_end": value_end, "inline": False}
+            if src[value_start:value_start + 1] == "{":
+                scan_inline(value_start, full)
+            pos = value_end
+        pos = parser.skip_chars(src, pos, ws)
+        if src[pos:pos + 1] == "#":
+            end = src.find("\n", pos)
+            pos = len(src) if end < 0 else end
+        if pos < len(src) and src[pos] != "\n":
+            raise ValueError("unsupported TOML layout")
+        if pos < len(src):
+            pos += 1
+
+    node = nodes.get(path)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    if node and not absent:
+        start, end, replacement = node["value_start"], node["value_end"], str(value).lower()
+    elif node:
+        if node["inline"]:
+            if node["next_start"] is not None:
+                start, end = node["pair_start"], node["next_start"]
+            elif node["previous_comma"] is not None:
+                start, end = node["previous_comma"], node["pair_end"]
+            else:
+                start, end = node["pair_start"], node["pair_end"]
+            if "#" in src[start:end]:
+                raise ValueError("cannot remove commented inline TOML key safely")
+        else:
+            start = src.rfind("\n", 0, node["pair_start"]) + 1
+            line_end = src.find("\n", node["value_end"])
+            line_end = len(src) if line_end < 0 else line_end + 1
+            if "#" in src[node["value_end"]:line_end]:
+                raise ValueError("cannot remove commented TOML key safely")
+            end = line_end
+        replacement = ""
+    else:
+        inline = max((prefix for prefix in inline_tables if path[:len(prefix)] == prefix), key=len, default=None)
+        if inline is not None:
+            table = inline_tables[inline]
+            start = end = table["pairs"][-1]["pair_end"] if table["pairs"] else table["open"] + 1
+            key = ".".join(json.dumps(part, ensure_ascii=False) for part in path[len(inline):])
+            replacement = (", " if table["pairs"] else "") + key + " = " + str(value).lower()
+        else:
+            candidates = [table for table in tables if not table["array"] and path[:len(table["path"])] == table["path"]]
+            table = max(candidates, key=lambda item: len(item["path"]), default=None)
+            prefix = table["path"] if table else ()
+            start = end = table["end"] if table else first_header
+            key = ".".join(json.dumps(part, ensure_ascii=False) for part in path[len(prefix):])
+            replacement = (newline if start and src[start - 1] != "\n" else "") + key + " = " + str(value).lower() + newline
+    result = text[:offsets[start]] + replacement + text[offsets[end]:]
+    try:
+        actual = tomllib.loads(result)
+    except ValueError as exc:
+        raise ValueError(f"unsupported TOML layout: {exc}") from exc
+    if actual != expected:
+        raise ValueError("TOML edit changed an unplanned value")
+    return result
+
+
 def _codex_byte_limit(config):
     v = config.get("project_doc_max_bytes")
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 32768
