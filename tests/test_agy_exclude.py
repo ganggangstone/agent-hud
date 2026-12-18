@@ -1063,6 +1063,26 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(status["cells"]["Antigravity"]["exclude"], "partial")
         self.assertEqual({item["name"] for item in status["agy_detail"]["unhideable"]}, {"cli-skill", "plug-skill"})
 
+    def test_same_name_conflict_uses_measured_source_priority(self):
+        # gap D12, ACP measurement: project source wins over ~/.agents source.
+        project = self.project / ".agents/skills/shared/SKILL.md"
+        global_skill = self.home / ".agents/skills/shared/SKILL.md"
+        self.make(project, "---\nname: shared\ndescription: project\n---\nproject\n")
+        self.make(global_skill, "---\nname: shared\ndescription: global\n---\nglobal\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": ["shared"],
+            "sources": {"shared": str(project.parent)}, "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(preview["conflicts"])
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        cells = self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]
+        self.assertNotEqual(cells["exclude"], "missing")
+        self.assertNotEqual(cells["visible"], "missing")
+        # Built-in precedence is not covered by the measurement; avoid claiming a winner.
+        self.make(self.home / ".gemini/antigravity-cli/builtin/skills/shared/SKILL.md",
+                  "---\nname: shared\ndescription: builtin\n---\nbuiltin\n")
+        cells = self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]
+        self.assertEqual(cells["exclude"], "unknown")
+
     def test_user_path_exclusion_requires_component_boundary(self):
         # gap D13: a suffix inside a folder name is not the same path.
         md = self.project / ".agents/skills/notother/SKILL.md"

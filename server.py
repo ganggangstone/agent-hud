@@ -3459,6 +3459,7 @@ def _agy_skill_inventory(project_dir):
             name, _ = _frontmatter(row["path"])
             result["excludable" if excludable else "unsupported"].append({
                 "name": name, "path": os.path.realpath(os.path.dirname(row["path"])),
+                "discovery_path": os.path.abspath(os.path.dirname(row["path"])),
                 "skill_file": os.path.realpath(row["path"]),
                 "fingerprint": _agy_skill_digest(row["path"]),
             })
@@ -4527,6 +4528,36 @@ AGY_VERSIONS = "1.5.32·1.6.0"
 AGY_BASIS = f"Antigravity 판정은 agy {AGY_VERSIONS}에서 agy acp로 확인한 결과입니다(대화형 화면은 확인하지 않았습니다)."
 
 
+def _agy_conflict_outcome(project_dir, preview, conflict):
+    roots = [os.path.join(project_dir, ".agents", "skills"),
+             os.path.join(HOME, ".gemini", "config", "skills"),
+             os.path.join(HOME, ".agents", "skills")]
+    candidates = [item for item in preview["sources"]["excludable"] if item["name"] == conflict["name"]]
+    if any(item["name"] == conflict["name"] for item in preview["sources"]["unsupported"]):
+        return "unknown"
+    rules = _agy_project_exclusions(project_dir, AGY_EXCLUDE_FILES["plugins"])
+    for plugin in preview["agy_plugins"]["candidates"]:
+        excluded = any(("/" not in rule and rule == plugin["name"]) or
+                       ("/" in rule and _agy_path_rule_matches(plugin["path"], rule)) for rule in rules)
+        if not plugin["disabled"] and not excluded and any(skill["name"] == conflict["name"] for skill in plugin["skills"]):
+            return "unknown"
+    ranked = []
+    for item in candidates:
+        path = item["discovery_path"]
+        rank = next((i for i, root in enumerate(roots) if path.startswith(root + os.sep)), None)
+        if rank is None:
+            return "unknown"
+        ranked.append((rank, item))
+    if not ranked or not conflict.get("selected"):
+        return "unknown"
+    best = min(rank for rank, _ in ranked)
+    winners = [item for rank, item in ranked if rank == best]
+    if len(winners) != 1:
+        return "unknown"
+    selected_md = os.path.join(conflict["selected"], "SKILL.md")
+    return "chosen" if _same_skill_file(winners[0]["skill_file"], selected_md) else "other"
+
+
 def _agy_group_cells(project_dir, group, entry):
     """Derive the two supported cells from the disk and HUD ownership."""
     saved = read_json(SETS_FILE + ".restore", {}).get(project_dir, {})
@@ -4538,6 +4569,7 @@ def _agy_group_cells(project_dir, group, entry):
         return {"exclude": "missing", "plugin": "missing"}, {"error": str(exc)}
     by_path = {item["path"]: item for item in preview["plan"]["files"]}
     old = preview["plan"]["previous"]
+    conflict_outcomes = [_agy_conflict_outcome(project_dir, preview, conflict) for conflict in preview["conflicts"]]
 
     def state(kind, rel):
         if kind == "plugins" and entry.get("agy_plugins") is None:
@@ -4548,8 +4580,10 @@ def _agy_group_cells(project_dir, group, entry):
         selected = set(preview["plan"]["group"].get("skills" if kind == "skills" else "agy_plugins") or [])
         owned = set(old.get(rel, {}).get("owned", []))
         current = set(item["current"])
-        if kind == "skills" and preview["conflicts"]:
+        if kind == "skills" and "other" in conflict_outcomes:
             return "missing"
+        if kind == "skills" and "unknown" in conflict_outcomes:
+            return "unknown"
         if selected & (current - owned):
             return "missing"
         if kind == "skills" and any(source and any("/" in rule and _agy_path_rule_matches(source, rule) for rule in current - owned)
@@ -4596,7 +4630,7 @@ def _agy_group_cells(project_dir, group, entry):
     detail["missing"] = []
     for kind, rel in AGY_EXCLUDE_FILES.items():
         cell = "exclude" if kind == "skills" else "plugin"
-        if cells[cell] != "missing":
+        if cells[cell] not in ("missing", "unknown"):
             continue
         item = by_path.get(rel, {})
         names = sorted(set(old.get(rel, {}).get("owned", [])) - set(item.get("current", [])))
@@ -4655,7 +4689,7 @@ def _agent_command_lines(status):
     """CLI 가 보여 줄 실행 명령 안내(명령은 복사만 하고 Agent HUD 가 실행하지 않는다)."""
     lines = []
     if status:
-        labels = {"auto": "자동 적용", "done": "이미 충족", "none": "대상 없음", "missing": "누락", "partial": "일부 적용",
+        labels = {"auto": "자동 적용", "done": "이미 충족", "none": "대상 없음", "missing": "누락", "partial": "일부 적용", "unknown": "확인 불가",
                   "approval": "적용 승인 필요", "stale": "다시 적용 필요", "recovery": "복구 필요",
                   "unmanaged": "이 폴더에서 관리 안 함", "unsupported": "HUD에서 미적용"}
         agy = status["cells"]["Antigravity"]
