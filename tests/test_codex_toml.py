@@ -79,6 +79,19 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(public['summary']['agy']['files'], [])
         self.assertIs(public['summary']['claude']['settings_change'], False)
 
+    def test_group_preview_summary_marks_tracked_file(self):
+        # A tracked file that will change is identified for per-file approval.
+        skill = Path(os.environ['HOME']) / '.agents/skills/other/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text('---\nname: other\ndescription: test\n---\nbody\n')
+        config = self.project / '.agents/skills.json'
+        config.parent.mkdir()
+        config.write_text('{}\n')
+        subprocess.run(['git', '-C', str(self.project), 'add', '.agents/skills.json'], check=True)
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        summary = self.hud._group_preview_summary(self.hud._agy_group_preview(str(self.project), 'work'))
+        self.assertEqual(summary['tracked_files'], ['.agents/skills.json'])
+
     def test_group_preview_summary_http_does_not_write(self):
         # User request: the real preview endpoint leaves project and recovery bytes untouched.
         Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))

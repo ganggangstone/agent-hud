@@ -444,19 +444,20 @@ function agyReason(reason){
   for(const [phrase, key] of phrases) if(reason.includes(phrase)) return reason.replace(phrase, t()[key]);
   return reason;
 }
-function agentPreviewSummary(preview){
+function agentPreviewSummary(preview, inReview = false){
   const s = preview?.summary;
   if(!s) return '';
   const cc = s.claude, cx = s.codex, agy = s.agy;
   const change = cc.settings_change === null ? t().summary_check : cc.settings_change ? t().summary_changed : t().summary_unchanged;
   const codexChange = cx.blocked ? t().summary_blocked : cx.changed ? t().summary_codex_keys(cx.keys) : t().summary_unchanged;
+  const tracked = s.tracked_files?.length ? (inReview ? t().summary_tracked_here(s.tracked_files.join(', ')) : t().summary_tracked_next(s.tracked_files.join(', '))) : '';
   if(s.stopping) return [t().summary_stop_title, t().summary_claude_stop,
-    t().summary_codex_stop(codexChange), t().summary_agy_stop(agy.files.length, agy.files.join(', ') || t().summary_unchanged)].join('\n');
-  return [t().summary_title, t().summary_claude(cc.skills, cc.excluded, change),
+    t().summary_codex_stop(codexChange), t().summary_agy_stop(agy.files.length, agy.files.join(', ') || t().summary_unchanged), tracked].filter(Boolean).join('\n');
+  return [t().summary_title, cc.managed === false ? `Claude Code: ${t().group_state_unmanaged} · ${t().summary_unchanged}` : t().summary_claude(cc.skills, cc.excluded, change) + ` · ${t().group_state_auto}`,
     t().summary_codex(codexChange) + (cx.command_required ? ` · ${t().group_state_cmd}` : '') +
       (cx.protected.length ? ` · ${t().summary_protected(cx.protected.length)}` : '') +
       (cx.trust && cx.trust !== 'trusted' ? ` · ${t().codex_trust_warning}` : ''),
-    t().summary_agy(agy.files.length, agy.files.join(', ') || t().summary_unchanged, agy.names.length, agy.names.join(', ') || '-')].join('\n');
+    t().summary_agy(agy.files.length, agy.files.join(', ') || t().summary_unchanged, agy.names.length, agy.names.join(', ') || '-') + (agy.files.length ? ` · ${t().group_state_auto}` : ''), tracked].filter(Boolean).join('\n');
 }
 // Show the server's read-only plan; the confirmation is bound to its fingerprint.
 function agyApprovalDialog(result, scope, stopping = false){
@@ -478,11 +479,11 @@ function agyApprovalDialog(result, scope, stopping = false){
       }
       if(!preview){ box.appendChild(el('p', 'agy-warning', entry.error || t().error)); dialog.appendChild(box); continue; }
       const files = (preview.plan?.files || []).filter(file => file.blocked || file.recovery || file.approval_required);
-      const summary = agentPreviewSummary(preview);
+      const summary = agentPreviewSummary(preview, true);
       if(summary) box.appendChild(el('p', 'agy-summary', summary));
       let blocked = files.some(file => file.blocked);
       if(blocked) box.appendChild(el('p', 'agy-warning', t().agy_skipped_blocked));
-      if(!preview.recovery && !blocked && !files.some(file => file.approval_required)) box.appendChild(el('p', '', t().agy_no_file_changes));
+      if(!preview.recovery && !blocked && !files.some(file => file.approval_required)) box.appendChild(el('p', '', preview.summary?.already_applied && preview.summary.claude.settings_change === false ? t().summary_already_applied : t().agy_no_file_changes));
       for(const file of files){
         const row = el('div', 'agy-file');
         row.appendChild(el('strong', '', file.path));
@@ -517,6 +518,9 @@ function agyApprovalDialog(result, scope, stopping = false){
           }
         }
         box.appendChild(row);
+      }
+      for(const file of preview.plan?.files || []) if(!files.includes(file)){
+        for(const reason of file.reasons || []) box.appendChild(el('p', 'agy-warning', `${file.path}: ${agyReason(reason)}`));
       }
       for(const conflict of preview.conflicts || []) box.appendChild(el('p', 'agy-warning', `${conflict.name}: ${t().agy_same_name} · ${[...new Set([conflict.selected, ...(conflict.sources || [])].filter(Boolean))].join(', ')}`));
       for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));

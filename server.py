@@ -4398,13 +4398,17 @@ def _group_preview_summary(preview):
     codex_file = next(iter(codex.get('plan', {}).get('files', [])), {})
     files = [item for item in preview['plan']['files'] if not item.get('blocked') and item.get('approval_required')]
     names = sorted({name for item in files for name in set(item.get('current', [])) ^ set(item.get('value', []))})
+    tracked = [item['path'] for item in files if item.get('tracked_approval_required')]
+    if codex_file.get('tracked_approval_required'):
+        tracked.append(codex_file['path'])
     return {'stopping': not bool(preview['group_name']),
-            'claude': {'skills': skill_count, 'excluded': len(set(loose_claude_skills(project)) - selected),
+            'already_applied': bool(preview['group_name'] and preview.get('previous_assignment') == preview['group_name']),
+            'claude': {'skills': skill_count, 'excluded': len(set(loose_claude_skills(project)) - selected), 'managed': managed,
                        'settings_change': changed},
             'codex': {'changed': bool(codex_file.get('approval_required')), 'blocked': codex_file.get('blocked'),
                       'keys': len(codex_file.get('current', [])), 'command_required': bool(_codex_command(project, entry)),
                       'protected': codex.get('protected', []), 'trust': codex.get('trust')},
-            'agy': {'files': [item['path'] for item in files], 'names': names}}
+            'agy': {'files': [item['path'] for item in files], 'names': names}, 'tracked_files': tracked}
 
 
 def _agy_public_preview(preview, *, summary=False):

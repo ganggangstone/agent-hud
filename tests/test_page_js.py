@@ -1551,7 +1551,11 @@ def check_summary_languages(js):
     script = table + "\nlet lang='en'; const t=()=>T[lang];\n" + fn + r"""
 const assert=require('assert'); const p={summary:{claude:{skills:2,excluded:1,settings_change:false},codex:{changed:true,keys:3,blocked:null,protected:[],trust:'trusted',command_required:true},agy:{files:['.agents/skills.json'],names:['outside']}}};
 let en=agentPreviewSummary(p); assert(en.includes('Expected') && en.includes('needs a launch command') && en.includes('outside'));
+assert(en.includes('1 file changes') && en.includes(T.en.group_state_auto));
+p.summary.agy.files=['one','two']; p.summary.tracked_files=['one']; en=agentPreviewSummary(p);
+assert(en.includes('2 files change') && en.includes('next screen') && agentPreviewSummary(p,true).includes('approve each below'));
 lang='ko'; let ko=agentPreviewSummary(p); assert(ko.includes('예상') && ko.includes('실행 명령 필요') && ko.includes('outside'));
+assert(ko.includes(T.ko.group_state_auto) && ko.includes('팀이 커밋하는 파일') && ko.includes('다음 창에서'));
 p.summary.stopping=true; let stopKo=agentPreviewSummary(p); assert(stopKo.includes('해제하면') && !stopKo.includes('실행 명령 필요'));
 lang='en'; let stopEn=agentPreviewSummary(p); assert(stopEn.includes('Expected results if you stop') && !stopEn.includes('needs a launch command'));
 """
