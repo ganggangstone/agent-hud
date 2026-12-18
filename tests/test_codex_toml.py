@@ -780,6 +780,18 @@ class CodexTomlPatchTest(unittest.TestCase):
         after_off = names()
         self.assertIn('plug:zz-codex-engine', after_off)
         self.assertIn('imagegen', after_off)
+        # isol decision and remeasure-A3: checked user-off plugin appears, then OFF restores user-off.
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[plugins."plug@mkt"]\nenabled=false\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': ['plug@mkt']}}))
+        self.assertNotIn('plug:zz-codex-engine', names())
+        reviewed = self.hud._agy_group_preview(str(self.project), 'work', ['plug@mkt'])
+        ok, error = self.hud.assign_set_approved('work', str(self.project), reviewed['fingerprint'], [], ['plug@mkt'])
+        self.assertTrue(ok, error)
+        self.assertIn('plug:zz-codex-engine', names())
+        off = self.hud._agy_group_preview(str(self.project), '')
+        ok, error = self.hud.assign_set_approved('', str(self.project), off['fingerprint'], [])
+        self.assertTrue(ok, error)
+        self.assertNotIn('plug:zz-codex-engine', names())
 
     def test_codex_plugin_selection_round_trips_across_group_interfaces(self):
         # design-A §1: null is unmanaged, [] selects none; edits change the definition fingerprint.
