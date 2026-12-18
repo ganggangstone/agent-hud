@@ -1543,6 +1543,19 @@ assert.deepStrictEqual(requests,['/api/agy-preview','/api/activate']); assert(me
     assert result.returncode == 0, result.stderr
 
 
+def check_summary_languages(js):
+    """Both translations display the same plan facts."""
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    fn = js[js.index('function agentPreviewSummary('):js.index('// Show the server', js.index('function agentPreviewSummary('))]
+    script = table + "\nlet lang='en'; const t=()=>T[lang];\n" + fn + r"""
+const assert=require('assert'); const p={summary:{claude:{skills:2,excluded:1,settings_change:false},codex:{changed:true,keys:3,blocked:null,protected:[],trust:'trusted',command_required:true},agy:{files:['.agents/skills.json'],names:['outside']}}};
+let en=agentPreviewSummary(p); assert(en.includes('Expected') && en.includes('needs a launch command') && en.includes('outside'));
+lang='ko'; let ko=agentPreviewSummary(p); assert(ko.includes('예상') && ko.includes('실행 명령 필요') && ko.includes('outside'));
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def check_agy_plugin_editor(js):
     """The UI distinguishes unmanaged plugins from an explicit empty selection."""
     function = js[js.index("async function editAgyPlugins("):js.index("function renderGroupCard(")]
@@ -1637,6 +1650,7 @@ def main():
     check_agy_approval_dialog(max(blocks, key=len))
     check_agy_plugin_editor(max(blocks, key=len))
     check_first_confirmation_preview(max(blocks, key=len))
+    check_summary_languages(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
     check_groups_cards(max(blocks, key=len))
