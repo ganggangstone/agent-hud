@@ -70,6 +70,7 @@ function renderOnboarding(data, forceOpen = false){
   group.appendChild(save);
   if(!data.enabled_skills) group.appendChild(gcEl('p', '', t().ob_no_skills));
   const aiSetup = copy(t().ob_ai, t().ob_prompt, 'ai'); aiSetup.id = 'agent-hud-ai-setup'; details.appendChild(aiSetup);
+  details.appendChild(gcEl('p', '', t().ob_ai_help));
   const mcp = gcEl('p', '', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
   const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/' + (lang === 'ko' ? 'GUIDE.ko.md#mcp로-에이전트-연결' : 'GUIDE.md#connect-an-agent-with-mcp'); link.target = '_blank'; link.rel = 'noopener noreferrer';
   link.dataset.obKey = 'mcp'; mcp.appendChild(link); details.appendChild(mcp); wrapper.appendChild(details); host.appendChild(wrapper);
