@@ -727,6 +727,7 @@ const confirmSkills = groupConfirm({name:'review',confirm_excluded_skills:['othe
   {kind:'skill',name:'review-helper',mode:'always'}, {kind:'skill',name:'call-me',mode:'manual'},
   {kind:'skill',name:'disabled',mode:'exclude'}]}, '/p');
 assert(confirmSkills.includes('Enabled plugins: -') && confirmSkills.includes('Always: review-helper') && confirmSkills.includes('By name: call-me') && confirmSkills.includes('Off: other, disabled'));
+assert(confirmSkills.includes('1/2') && T.en.unassign_confirm('review','/p').includes('1/2') && T.en.agy_preview_title.includes('2/2'));
 // 없어진 구성원·스킬 설정은 「없어짐」으로 보이고, 구성원은 세 칸 없이 빼기만 남는다
 const gone = [{name: 'old@x', kind: 'plugin', mode: 'always', on: false, missing: true, skills: []},
   {name: 'ghost', kind: 'skill', mode: 'always', on: false, missing: true}];

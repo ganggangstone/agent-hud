@@ -446,6 +446,7 @@ function agyApprovalDialog(result, scope){
     const dialog = el('div', 'agy-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
     const heading = el('h2', '', t().agy_preview_title); dialog.appendChild(heading);
     const checks = [], approvals = {}, plans = scope === 'repo' ? Object.entries(result.previews || {}) : [[result.preview?.project || result.recovery?.project, {ok: result.ok, preview: result.preview, error: result.error, recovery: result.recovery}]];
+    dialog.appendChild(el('p', '', plans.some(([, entry]) => !entry.ok && entry.recovery) ? t().agy_final_recovery : t().agy_final_step));
     let eligible = 0;
     for(const [path, entry] of plans){
       const box = el('section', 'agy-checkout'); box.appendChild(el('h3', '', path || t().error));
