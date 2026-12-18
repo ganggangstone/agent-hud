@@ -4768,6 +4768,8 @@ def _task_group_status(project, entry=None):
             entry, _expand_group(project, entry)["aliased"]) else "stale"
     return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
             "agy_recovery": "required" if saved.get("agy_pending") else "none",
+            "agy_recovery_fingerprint": (saved.get("agy_pending") or {}).get("fingerprint"),
+            "agy_recovery_paths": [item.get("path") for item in (saved.get("agy_pending") or {}).get("writes", [])],
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",
             "error": error}
 

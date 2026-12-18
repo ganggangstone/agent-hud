@@ -391,7 +391,10 @@ class AgyExcludeTest(unittest.TestCase):
         with patch.object(self.hud, "_assign_set", side_effect=SystemExit("interrupted")):
             with self.assertRaises(SystemExit):
                 self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
-        self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "required")
+        status = self.hud._task_group_status(str(self.project))
+        self.assertEqual(status["agy_recovery"], "required")
+        self.assertEqual(status["agy_recovery_fingerprint"], preview["fingerprint"])
+        self.assertEqual(status["agy_recovery_paths"], [".agents/skills.json"])
         before = self.skills.read_bytes()
         self.assertFalse(self.hud.assign_set_approved("work", str(self.project), "wrong", [])[0])
         self.assertEqual(self.skills.read_bytes(), before)
