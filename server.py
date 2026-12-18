@@ -3310,16 +3310,27 @@ def _plan_group_instructions(project_dir, entry, previous):
     return records, changes
 
 
-def _replace_text(path, text):
+def _replace_text(path, text, *, new_mode=None):
     if text is None:
         os.unlink(path)
         return
     parent = os.path.dirname(path)
     os.makedirs(parent, exist_ok=True)
-    mode = stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else 0o600
+    mode = stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else None
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=parent, delete=False) as f:
         tmp = f.name
         try:
+            if mode is None and new_mode is not None:
+                # Ask the OS to apply umask without changing this multithreaded process's umask.
+                probe = tmp + ".mode"
+                fd = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY, new_mode)
+                try:
+                    mode = stat.S_IMODE(os.fstat(fd).st_mode)
+                finally:
+                    os.close(fd)
+                    os.unlink(probe)
+            if mode is None:
+                mode = 0o600
             os.fchmod(f.fileno(), mode)
             f.write(text)
             f.close()
@@ -3815,7 +3826,7 @@ def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
                 continue
             if current != item["after"]:
                 raise ValueError("changed during recovery")
-            _replace_text(path, item["before"])
+            _replace_text(path, item["before"], new_mode=0o666)
         except (OSError, ValueError) as e:
             errors.append(f"{item['path']}: {e}")
     if errors:
@@ -3913,7 +3924,7 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                     path = _project_file_path(project, item["path"])
                     if _regular_file_text(path) != item["before"] or _agy_git_state(project, item["path"]) != next(f["git"] for f in plan["files"] if f["path"] == item["path"]):
                         raise ValueError(f"{item['path']}: changed before write")
-                    _replace_text(path, item["after"])
+                    _replace_text(path, item["after"], new_mode=0o666)
                 for item in writes:
                     if _regular_file_text(_project_file_path(project, item["path"])) != item["after"]:
                         raise ValueError(f"{item['path']}: write verification failed")

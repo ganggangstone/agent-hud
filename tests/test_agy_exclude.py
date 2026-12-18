@@ -175,10 +175,10 @@ class AgyExcludeTest(unittest.TestCase):
         # latest decision 2: a later unapproved operation only reports pending recovery.
         plan = self.plan()
         replace = self.hud._replace_text
-        def stop(path, text):
+        def stop(path, text, **kwargs):
             if path == str(self.plugins) and text is not None:
                 raise SystemExit("simulated interruption")
-            return replace(path, text)
+            return replace(path, text, **kwargs)
         with patch.object(self.hud, "_replace_text", side_effect=stop):
             with self.assertRaises(SystemExit):
                 self.apply(plan, approved=True)
@@ -196,11 +196,11 @@ class AgyExcludeTest(unittest.TestCase):
         # decision 1: pending recovery blocks the next group operation.
         plan = self.plan()
         replace = self.hud._replace_text
-        def interfere(path, text):
+        def interfere(path, text, **kwargs):
             if path == str(self.plugins) and text is not None:
                 self.skills.write_text('{"exclude": ["user"]}')
                 raise OSError("interrupted")
-            return replace(path, text)
+            return replace(path, text, **kwargs)
         with patch.object(self.hud, "_replace_text", side_effect=interfere):
             self.assertFalse(self.apply(plan, approved=True)[0])
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
@@ -681,7 +681,9 @@ class AgyExcludeTest(unittest.TestCase):
         before = self.plugins.read_text()
         managed = self.hud._agy_group_preview(str(self.project), "managed")
         self.assertTrue(next(x for x in managed["plan"]["files"] if x["path"] == ".agents/plugins.json")["blocked"])
-        self.assertFalse(self.hud.assign_set_approved("managed", str(self.project), managed["fingerprint"], [])[0])
+        ok, reason = self.hud.assign_set_approved("managed", str(self.project), managed["fingerprint"], [])
+        self.assertTrue(ok, reason)  # D4: Claude may apply; the blocked agy write is skipped.
+        self.assertIn("agy settings not applied", reason)
         self.assertEqual(self.plugins.read_text(), before)
 
     def test_git_exclude_exact_ownership_and_worktree_union(self):
@@ -1118,6 +1120,18 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertFalse(self.plugins.exists())
 
+    def test_created_agy_settings_respect_umask_and_existing_file_mode(self):
+        # gap D14: new team files use normal umask; existing file permissions stay unchanged.
+        old = os.umask(0o022)
+        try:
+            self.make(self.plugins, '{}')
+            self.plugins.chmod(0o640)
+            self.assertTrue(self.apply(self.plan(), approved=True)[0])
+            self.assertEqual(self.skills.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(self.plugins.stat().st_mode & 0o777, 0o640)
+        finally:
+            os.umask(old)
+
     def test_release_restores_original_json_bytes(self):
         # gap D5: user formatting, CRLF and absence of final newline survive apply/OFF.
         original = b'{\r\n    "other": 1,\r\n    "exclude": ["user"]\r\n}'
@@ -1203,11 +1217,11 @@ class AgyExcludeTest(unittest.TestCase):
         # design-A §5: a third value survives and recovery remains pending.
         plan = self.plan()
         replace = self.hud._replace_text
-        def interfere(path, text):
+        def interfere(path, text, **kwargs):
             if path == str(self.plugins) and text is not None:
                 self.skills.write_text('{"exclude": ["user edit"]}')
                 raise OSError("interrupted")
-            return replace(path, text)
+            return replace(path, text, **kwargs)
         with patch.object(self.hud, "_replace_text", side_effect=interfere):
             ok, error = self.apply(plan, approved=True)
         self.assertFalse(ok)
@@ -1220,10 +1234,10 @@ class AgyExcludeTest(unittest.TestCase):
         # design-A §5: pending record survives a process interruption and retry restores prior files.
         plan = self.plan()
         replace = self.hud._replace_text
-        def stop(path, text):
+        def stop(path, text, **kwargs):
             if path == str(self.plugins) and text is not None:
                 raise SystemExit("simulated process exit")
-            return replace(path, text)
+            return replace(path, text, **kwargs)
         with patch.object(self.hud, "_replace_text", side_effect=stop):
             with self.assertRaises(SystemExit):
                 self.apply(plan, approved=True)
@@ -1234,24 +1248,24 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertTrue(self.apply(approved=True)[0])
 
-    def test_no_plugin_selection_preserves_prior_ownership(self):
-        # design-A §1: old groups without tool-specific selection do not turn plugins off implicitly.
+    def test_no_plugin_selection_releases_prior_ownership(self):
+        # gap D6: changing to an unmanaged group releases the earlier HUD exclusion.
         self.assertTrue(self.apply(approved=True)[0])
         plan = self.plan(group={"skills": ["inside"]})
         plugin = plan["files"][1]
-        self.assertIn("off-plugin", plugin["value"])
+        self.assertNotIn("off-plugin", plugin["value"])
         self.assertTrue(plugin["reasons"])
         self.assertTrue(self.apply(plan, approved=True)[0])
-        self.assertEqual(json.loads(self.plugins.read_text())["exclude"], ["off-plugin"])
+        self.assertFalse(self.plugins.exists())
 
     def test_failed_second_write_rolls_back(self):
         # design-A §5: rollback only this transaction's writes after an interruption.
         plan = self.plan()
         replace = self.hud._replace_text
-        def fail_second(path, text):
+        def fail_second(path, text, **kwargs):
             if path == str(self.plugins) and text is not None:
                 raise OSError("injected failure")
-            return replace(path, text)
+            return replace(path, text, **kwargs)
         with patch.object(self.hud, "_replace_text", side_effect=fail_second):
             ok, error = self.apply(plan, approved=True)
         self.assertFalse(ok, error)
