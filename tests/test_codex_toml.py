@@ -177,6 +177,28 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(self.config.read_text(), '# existing\n')
         self.assertEqual(external.read_text(), '# user\n')
 
+    def test_command_omits_bundled_only_for_trusted_project_setting(self):
+        # Codex 0.177.4 remeasure-A3: project bundled=false applies only when trusted.
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        regular = codex / 'skills/regular/SKILL.md'
+        regular.parent.mkdir(parents=True)
+        regular.write_text('---\nname: regular\ndescription: test\n---\nbody\n')
+        self.config.parent.mkdir()
+        self.config.write_text('[skills.bundled]\nenabled = false\n')
+        user_config = codex / 'config.toml'
+        user_config.write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        entry = {'skills': [], 'plugins': []}
+        command = self.hud._codex_command(str(self.project), entry)
+        self.assertNotIn(str(builtin), command)
+        self.assertIn(str(regular), command)
+        index = self.hud._skill_root_index(str(self.project))
+        self.assertFalse(any(row['name'] == 'builtin' and 'Codex' in row['agents'] for row in index.values()))
+        user_config.write_text(f'[projects."{self.project}"]\ntrust_level="untrusted"\n')
+        self.assertIn(str(builtin), self.hud._codex_command(str(self.project), entry))
+
     def test_tracked_absent_invalid_and_symlink_files(self):
         # isol approval decision and design-A §§2–3: no writes without the required approval.
         key = json.dumps(["skills", "bundled", "enabled"])

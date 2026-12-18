@@ -1431,10 +1431,28 @@ def _codex_hides(skill_md):
         return False
 
 
-def _scan_codex_bundled(found):
+def _codex_project_bundled_disabled(project_dir):
+    """Count project bundled=false only when Codex trusts this checkout."""
+    if not project_dir or not os.path.isfile(os.path.join(project_dir, ".codex", "config.toml")):
+        return False
+    try:
+        import tomllib
+        text = _regular_file_text(_project_file_path(project_dir, ".codex/config.toml"))
+        config = tomllib.loads(text or "")
+        if config.get("skills", {}).get("bundled", {}).get("enabled") is not False:
+            return False
+        repo = git_repository(project_dir)
+        user = _codex_config()
+        return bool(repo and user.get("projects", {}).get(repo["root"], {}).get("trust_level") == "trusted")
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def _scan_codex_bundled(found, project_dir=None):
     """Codex가 스킬 폴더 밖에서 읽는 내장 스킬과 플러그인 스킬. 플러그인은 버전 폴더 중 가장 최근 것만 본다."""
     home = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
-    _scan_skill_root(os.path.join(home, "skills", ".system"), "Codex built-in", ["Codex"], found, "")
+    if not _codex_project_bundled_disabled(project_dir):
+        _scan_skill_root(os.path.join(home, "skills", ".system"), "Codex built-in", ["Codex"], found, "")
     cache = os.path.join(home, "plugins", "cache")
     settings = _codex_config().get("plugins")
     settings = settings if isinstance(settings, dict) else {}
@@ -2422,7 +2440,7 @@ def _skill_root_index(project_dir):
                 _scan_skill_root(root, root, ["Antigravity"], found)
     except (OSError, ValueError):
         pass
-    _scan_codex_bundled(found)
+    _scan_codex_bundled(found, project_dir)
     return found
 
 
