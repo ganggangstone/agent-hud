@@ -1,5 +1,6 @@
 // ---- 그룹 탭 (#54): 카드 격자 ----
-let saveFormRequest = '';   // 스킬 탭이 저장 폼을 바로 열 프로젝트
+let saveFormRequest = '';
+let saveCurrentSwitchesRequest = '';   // 스킬 탭이 저장 폼을 바로 열 프로젝트
 // 열려 있는 워크트리 메뉴. 갱신으로 카드를 다시 그려도 열린 채 유지하려고 key를 둔다.
 const groupMenu = {key: '', wrap: null, trigger: null, menu: null};
 function closeGroupMenu(){

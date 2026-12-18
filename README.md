@@ -100,7 +100,7 @@ Steps for an agent asked to install, open, or update Agent HUD on the user's Mac
    if you did not install it yourself, ask the user where it is. Tell the user which version
    was installed before and after.
 
-For live activity, inspect `agent-hud activity hooks PROVIDER`, merge the hook after approval, then run `agent-hud activity enable PROVIDER PROJECT`. Save the current switches with `agent-hud groups save main PROJECT`.
+Register the project first in the dashboard. For Homebrew use `agent-hud`; for `install.sh` use `python3 "$HOME/.claude/tools/agent-hud/server.py"` in its place. Inspect `activity hooks PROVIDER`, merge the hook after approval, and run `activity enable PROVIDER PROJECT`; `groups save main PROJECT` saves the current Claude Code switches.
 
 For settings the dashboard leaves to the agent, see [Ask the agent instead](docs/GUIDE.md#ask-the-agent-instead).
 

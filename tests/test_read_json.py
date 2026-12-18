@@ -33,7 +33,7 @@ def check_onboarding():
         (home / ".gemini" / "antigravity-cli").mkdir()
         paths = {"claude": project / ".claude" / "settings.local.json", "codex": home / ".codex" / "hooks.json", "agy": project / ".agents" / "hooks.json"}
         for provider, path in paths.items():
-            for launcher in (["agent-hud"], ["python3", os.path.join(os.path.dirname(ROOT), "server.py")]):
+            for launcher in (["agent-hud"], ["/Users/me/My Tools/bin/agent-hud"], ["python3", os.path.join(ROOT, "server.py")], ["env", "AGENT_HUD_HOME=/trial home", "python3", "/Users/me/My Tools/server.py"]):
                 # 활동 명세의 실제 hook_plan 출력과 지시서의 각 에이전트 설치 단서.
                 path.write_text(json.dumps(cli.hook_plan(provider, launcher)))
                 agent = next(a for a in state()["agents"] if a["id"] == provider)
@@ -48,6 +48,17 @@ def check_onboarding():
         check(json.dumps({**cli.hook_plan("claude", ["agent-hud"]), "disableAllHooks": True}), "missing")
         check("{broken", "unknown")
         check(json.dumps(cli.hook_plan("codex", ["agent-hud"])), "missing")
+        check(json.dumps({"hooks": {"X": [{"command": "echo agent-hud activity ingest claude X"}]}}), "missing")
+        path.unlink()
+        backup = project / ".claude" / "settings.backup.json"
+        backup.write_text(json.dumps(cli.hook_plan("claude", ["agent-hud"])))
+        assert next(a for a in state()["agents"] if a["id"] == "claude")["hook"] == "missing"
+        backup.unlink()
+        # 지시서: 빈 그룹은 단계 완료가 아니고, 등록 전에도 훅 출력 명령을 볼 수 있다.
+        empty = hud.onboarding_state(str(project), [], {"groups": [{"members": []}]}, {"registered": False})
+        assert empty["group_count"] == 0 and "activity hooks claude" in empty["hook_commands"]["claude"]
+        assert hud.onboarding_state(str(project), [], {"groups": [{"members": [{"mode": "always"}]}]}, {"registered": False})["group_count"] == 1
+        path.write_text('{}')
         path.unlink()
         # 설정을 변경하지 않고 관측 켜짐과 세션 유무를 기존 응답으로 나눈다.
         activity.update(enabled=["claude"], sessions=[{"provider": "claude"}])
@@ -76,6 +87,14 @@ def main():
     finally:
         shutil.rmtree(tmp)
     check_onboarding()
+    # parse_qs가 한 번 해석한 % 표기를 다시 풀면 다른 프로젝트를 선택한다.
+    from unittest.mock import patch
+    h = object.__new__(hud.Handler); h.path = "/api/state?project=%2FProject%2520A"
+    captured = []
+    h._send_json = captured.append
+    with patch.object(hud, "build_state", side_effect=lambda p: {"project": p}):
+        h.do_GET()
+    assert captured == [{"project": "/Project%20A"}], captured
     print("ok")
 
 

@@ -1,6 +1,6 @@
 const T = {
   en: {
-    ob_select_project: 'Select a project to check', ob_codex_trust: 'Approve in /hooks in Codex',
+    ob_no_skills: 'No enabled Claude Code skills to save', ob_select_project: 'Select a project to check', ob_codex_trust: 'Approve in /hooks in Codex',
     ob_title: 'Getting started', ob_settings: 'Settings', ob_show: 'Show getting started again', ob_close: 'Close',
     ob_agents: 'Connect your agents', ob_hook: 'Hook', ob_installed: 'Installed', ob_missing: 'No hook', ob_unknown: 'Unable to check', ob_observe_on: 'Observation on for this project', ob_observe_off: 'Observation off for this project', ob_observe_unknown: 'Project observation unavailable', ob_no_agents: 'No installed agents found.', ob_copy: 'Copy connection commands', ob_copied: 'Copied',
     ob_project: 'Add a project', ob_project_help: 'Use + add a folder in the sidebar.', ob_live: 'Check live activity', ob_live_help: 'After connecting, give your agent a small task and watch the stages move.', ob_group: 'Start a Task Group', ob_group_help: 'A Task Group saves skills and instructions together for a project.', ob_save: 'Save what is on as your first group', ob_ai: 'Ask AI to set up', ob_mcp: 'MCP (optional)', ob_mcp_help: 'Connect an agent to manage groups through MCP.', ob_guide: 'MCP setup guide',
@@ -294,7 +294,7 @@ const T = {
     feedback_open: 'send feedback ↗',
   },
   ko: {
-    ob_select_project: '프로젝트를 선택하면 확인', ob_codex_trust: 'Codex의 /hooks에서 승인 필요',
+    ob_no_skills: '켜진 Claude Code 스킬이 없어 저장할 수 없습니다', ob_select_project: '프로젝트를 선택하면 확인', ob_codex_trust: 'Codex의 /hooks에서 승인 필요',
     ob_title: '처음 시작', ob_settings: '설정', ob_show: '처음 시작 다시 보기', ob_close: '닫기',
     ob_agents: '에이전트 연결', ob_hook: '훅', ob_installed: '설치됨', ob_missing: '훅 없음', ob_unknown: '확인 불가', ob_observe_on: '이 프로젝트에서 관측 켜짐', ob_observe_off: '이 프로젝트에서 관측 꺼짐', ob_observe_unknown: '프로젝트 관측 확인 불가', ob_no_agents: '설치된 에이전트를 찾지 못했습니다.', ob_copy: '연결 명령 복사', ob_copied: '복사됨',
     ob_project: '프로젝트 추가', ob_project_help: '사이드바의 + 폴더 추가를 누르세요.', ob_live: '라이브 현황 확인', ob_live_help: '연결 후 에이전트에게 간단한 일을 시키고 단계가 움직이는지 보세요.', ob_group: 'Task Group 시작', ob_group_help: 'Task Group은 프로젝트에 쓸 스킬과 지침을 함께 저장합니다.', ob_save: '지금 켜진 것을 첫 그룹으로 저장', ob_ai: 'AI 에게 맡기기', ob_mcp: 'MCP (선택)', ob_mcp_help: 'MCP로 에이전트를 연결해 그룹을 관리할 수 있습니다.', ob_guide: 'MCP 연결 안내',
@@ -606,6 +606,7 @@ function setLang(l){
   renderTopBar();
   renderPeriod();
   renderTabs();
+  if(lastState && lastStateUrl === stateUrl()) renderOnboarding(lastState.onboarding);
   tick();
 }
 document.getElementById('langEn').onclick = () => setLang('en');

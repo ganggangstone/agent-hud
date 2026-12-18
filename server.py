@@ -2947,7 +2947,7 @@ def _project_snapshot_skills(project_dir, index, overrides):
     return {name: list(variants.values()) for name, variants in sorted(options.items())}
 
 
-def snapshot_group(name, project_dir, *, project_only=False, instructions="", selected_skills=None):
+def snapshot_group(name, project_dir, *, project_only=False, instructions="", selected_skills=None, require_members=False):
     name = name.strip() if isinstance(name, str) else ""
     if not name:
         return False, "set name required"
@@ -2994,6 +2994,8 @@ def snapshot_group(name, project_dir, *, project_only=False, instructions="", se
                     if value == "user-invocable-only" or _manual_only(skill_path):
                         manual.append(folder)
                 entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": list(pins)}
+            if require_members and not (entry["skills"] or any(plugin_skills().get(p) for p in entry["plugins"])):
+                return False, "No enabled skills"
             if pins:
                 entry["sources"] = pins
             if manual:
@@ -3783,14 +3785,13 @@ def activity_module():
 
 def onboarding_state(project, projects, groups, activity):
     """Inspect only: reuse the activity panel; do not open or migrate its store."""
-    import glob
     paths = {
         "claude": [os.path.join(HOME, ".claude", "settings.json")],
         "codex": [os.path.join(HOME, ".codex", "hooks.json")],
         "agy": [],
     }
     if project in projects:
-        paths["claude"] += glob.glob(os.path.join(glob.escape(project), ".claude", "settings*.json"))
+        paths["claude"] += [os.path.join(project, ".claude", name) for name in ("settings.json", "settings.local.json")]
         paths["agy"].append(os.path.join(project, ".agents", "hooks.json"))
     hints = {"claude": [".claude/settings.json", ".claude/projects"],
              "codex": [".codex/config.toml", ".codex/sessions"],
@@ -3805,6 +3806,24 @@ def onboarding_state(project, projects, groups, activity):
         elif isinstance(node, list):
             for value in node:
                 yield from commands(value)
+    def is_hud_hook(command, provider):
+        try:
+            args = shlex.split(command)
+        except ValueError:
+            return False
+        if args and os.path.basename(args[0]) == "env":
+            args = args[1:]
+            while args and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", args[0], re.S):
+                args = args[1:]
+        if not args:
+            return False
+        if re.fullmatch(r"python(?:[0-9.]+)?", os.path.basename(args[0])):
+            if len(args) < 2 or os.path.basename(args[1]) != "server.py":
+                return False
+            args = args[1:]
+        elif os.path.basename(args[0]) != "agent-hud":
+            return False
+        return args[1:4] == ["activity", "ingest", provider]
     agents = []
     for provider in ("claude", "codex", "agy"):
         if not (shutil.which(provider) or any(os.path.exists(os.path.join(HOME, hint)) for hint in hints[provider])):
@@ -3821,8 +3840,7 @@ def onboarding_state(project, projects, groups, activity):
                     disabled = True
                     continue
                 hooks = config.get("agent-hud-activity", {}) if provider == "agy" else config.get("hooks", {})
-                found |= any(re.search(r"(?:agent-hud|server\.py)\s+activity\s+ingest\s+" + provider + r"(?:\s|$)", command)
-                             for command in commands(hooks))
+                found |= any(is_hud_hook(command, provider) for command in commands(hooks))
             except FileNotFoundError:
                 pass
             except (OSError, UnicodeError, ValueError):
@@ -3832,8 +3850,11 @@ def onboarding_state(project, projects, groups, activity):
                        "enabled": None if activity.get("unavailable") or not activity.get("registered")
                        else provider in activity.get("enabled", [])})
     return {"agents": agents, "project_count": len(projects),
-            "sessions": bool(activity.get("sessions")), "group_count": len(groups.get("groups", [])),
-            "commands": activity.get("commands", {}), "project": project if project in projects else ""}
+            "sessions": bool(activity.get("sessions")),
+            "group_count": sum(any(m.get("mode") != "exclude" for m in g.get("members", [])) for g in groups.get("groups", [])),
+            "commands": activity.get("commands", {}),
+            "hook_commands": {p: shlex.join([*activity_launcher(), "activity", "hooks", p]) for p in ("claude", "codex", "agy")},
+            "project": project if project in projects else ""}
 
 _BARE_WORKTREES = {}
 
@@ -3877,7 +3898,10 @@ def build_state(project_dir=None):
                           for row in rows or [] if row.get("available")]
     panels.append(board)
     return {"ts": time.time(), "proc": proc_usage(), "panels": panels,
-            "onboarding": onboarding_state(project, projects, groups, activity)}
+            "onboarding": dict(onboarding_state(project, projects, groups, activity),
+                               enabled_skills=sum(1 for row in skills.get("rows", []) if row.get("enabled") is not False
+                                                  for sk in row.get("skills", []) if "Claude Code" in sk.get("agents", [])
+                                                  and sk.get("enabled") is not False))}
 
 
 # 화면(HTML·CSS·JS)은 hud_activity/page/ 에 기능별 파일로 나눠 둔다. 시작할 때 page.html 의
@@ -3988,7 +4012,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         from urllib.parse import urlparse, parse_qs, unquote
         if self.path.startswith("/api/state"):
             qs = parse_qs(urlparse(self.path).query)
-            proj = unquote((qs.get("project") or [""])[0]) or None
+            proj = (qs.get("project") or [""])[0] or None
             self._send_json(build_state(proj))
         elif self.path.startswith("/api/content"):
             qs = parse_qs(urlparse(self.path).query)
@@ -4063,8 +4087,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ok, err = set_skill_overrides({payload.get("name", ""): value}, project)
         elif route == "/api/group":
             if action == "snapshot":
-                options = {key: payload[key] for key in ("project_only", "instructions", "selected_skills") if key in payload}
-                if ("project_only" in options and not isinstance(options["project_only"], bool)) or (
+                options = {key: payload[key] for key in ("project_only", "instructions", "selected_skills", "require_members") if key in payload}
+                if ("require_members" in options and not isinstance(options["require_members"], bool)) or ("project_only" in options and not isinstance(options["project_only"], bool)) or (
                         "selected_skills" in options and options.get("project_only") is not True):
                     return self._api_error("bad request")
                 ok, err = snapshot_group(payload.get("group", ""), project, **options)

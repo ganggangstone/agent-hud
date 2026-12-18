@@ -174,6 +174,7 @@ async function forgetProject(path){
   await tick();
 }
 function clearPreviousOverview(){
+  renderOnboarding(null);
   lastStateResponse = ++stateRequest;
   wtbDropToasts();
   if(activeTab === 'Activity'){

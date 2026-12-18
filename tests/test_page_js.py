@@ -1244,13 +1244,17 @@ def check_onboarding(js):
     """처음 시작: 언어, 상태, 복사 및 접기 결과를 DOM으로 확인한다."""
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
     code = js[js.index("let onboardingOpen ="):js.index("let stateRequest =")]
+    lang_code = re.search(r"function setLang\(l\)\{.*?\n\}", js, re.S).group(0)
     script = r"""
 const assert = require('assert');
 class El {
-  constructor(tag){ this.tag = tag; this.children = []; this._text = ''; }
+  constructor(tag){ this.tag = tag; this.children = []; this._text = ''; this.dataset = {}; }
   appendChild(c){ this.children.push(c); return c; }
   append(...cs){ cs.forEach(c => this.appendChild(c)); }
   replaceChildren(){ this.children = []; }
+  contains(e){ return this.find(x => x === e).length > 0; }
+  querySelector(sel){ const key = /data-ob-key="([^"]+)"/.exec(sel)?.[1]; return this.find(e => e.dataset.obKey === key)[0] || null; }
+  focus(){ document.activeElement = this; }
   set textContent(v){ this._text = String(v); }
   get textContent(){ return this._text + this.children.map(c => c.textContent).join(''); }
   find(pred){ return [...(pred(this) ? [this] : []), ...this.children.flatMap(c => c.find(pred))]; }
@@ -1262,25 +1266,33 @@ let copied = ''; const navigator = {clipboard: {writeText: async v => copied = v
 const window = {prompt(){ throw Error('unexpected prompt'); }};
 function gcEl(tag, cls, text){ const e = new El(tag); e.className = cls; if(text) e.textContent = text; return e; }
 let lang = 'en'; const t = () => T[lang];
-let lastState = {panels: [{files: [], sync_project: '/p'}]}, saveFormRequest, selectedProject = '';
-const selectTab = () => {}, rerender = () => {};
-""" + table + code + r"""
+let lastState = {panels: [{files: [], sync_project: '/p'}]}, lastStateUrl = '/s', saveFormRequest, saveCurrentSwitchesRequest, selectedProject = '';
+const selectTab = () => {}, rerender = () => {}, stateUrl = () => '/s', tick = () => {};
+const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () => {}, renderPeriod = () => {}, renderTabs = () => {};
+""" + table + code + lang_code + r"""
 (async () => {
-const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', commands:{claude:{enable:'test-command'}}};
+const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', enabled_skills:1, commands:{claude:{enable:"env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'"}}};
 renderOnboarding(d);
 assert(host.textContent.includes('Observation off for this project'));
 assert(host.textContent.includes('○ Check live activity'));
 await host.find(e => e.textContent === 'Copy connection commands')[0].onclick();
-assert.strictEqual(copied, 'test-command');
+assert.strictEqual(copied, "env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'");
+const focused = host.find(e => e.dataset.obKey === 'copy-claude')[0]; focused.focus();
+renderOnboarding(d); assert.strictEqual(document.activeElement, focused);
+d.sessions = true; renderOnboarding(d); assert.strictEqual(document.activeElement.dataset.obKey, 'copy-claude'); d.sessions = false;
+const oldButton = host.find(e => e.dataset.obKey === 'copy-claude')[0]; selectedProject = '/other'; copied = 'unchanged'; await oldButton.onclick(); assert.strictEqual(copied, 'unchanged'); selectedProject = ''; renderOnboarding(d);
 renderOnboarding(d); assert(host.textContent.includes('Copied')); // G3: polling keeps feedback
 await host.find(e => e.textContent === 'Ask AI to set up')[0].onclick();
 // 지시서: AI에게 맡기는 문장의 내용과 승인 요청을 보존한다.
 assert.strictEqual(copied, `Set up Agent HUD for this project. Read ` + '`agent-hud --help`' + ` and the README "For AI agents" section, then (1) connect live activity for the agents I use, (2) register this project, and (3) save the currently enabled skills as a group named 'main'. Before changing configuration files, show me the changes and ask for my permission.`);
-lang = 'ko'; renderOnboarding(d);
+lastState.onboarding = d; setLang('ko');
 assert(host.textContent.includes('이 프로젝트에서 관측 꺼짐'));
 assert(host.textContent.includes('○ 라이브 현황 확인'));
 d.agents[0].enabled = true; d.sessions = true; d.group_count = 1;
 renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
+// 숨김 중에 완료돼도 이력은 남는다.
+localStorage.removeItem('agent-hud-onboarding-complete'); localStorage.setItem('agent-hud-onboarding-hidden', '1'); renderOnboarding(d);
+assert.strictEqual(dataStore['agent-hud-onboarding-complete'], '1'); localStorage.removeItem('agent-hud-onboarding-hidden'); renderOnboarding(d);
 // 지시서: 완료 이력은 브라우저를 다시 열어도 접힌 상태를 유지한다.
 assert.strictEqual(dataStore['agent-hud-onboarding-complete'], '1');
 onboardingOpen = null; onboardingWasComplete = false; d.sessions = false; renderOnboarding(d);
@@ -1293,10 +1305,10 @@ localStorage.removeItem('agent-hud-onboarding-hidden'); localStorage.removeItem(
 assert.strictEqual(host.find(e => e.tag === 'details')[0].open, true);
 d.sessions = false; renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, true);
 assert(host.textContent.includes('Claude Code'));
-assert.strictEqual(host.find(e => e.tag === 'a')[0].href.includes('GUIDE.ko.md#mcp로-에이전트-연결'), true);
+assert(host.find(e => e.tag === 'a').some(e => e.href.includes('GUIDE.ko.md#mcp로-에이전트-연결')));
 lang = 'en'; renderOnboarding(d);
 assert(host.textContent.includes('+ add a folder') === false || d.project_count === 0);
-assert(host.find(e => e.tag === 'a')[0].href.endsWith('docs/GUIDE.md#connect-an-agent-with-mcp'));
+assert(host.find(e => e.tag === 'a').some(e => e.href.endsWith('docs/GUIDE.md#connect-an-agent-with-mcp')));
 // 선택 프로젝트가 다르면 기존 그룹 저장 흐름이 열 수 없으므로 단추를 막는다.
 selectedProject = '/different'; renderOnboarding(d);
 assert(host.find(e => e.textContent === 'Save what is on as your first group')[0].disabled);
@@ -1315,6 +1327,35 @@ assert.strictEqual(copied, `Agent HUD 를 이 프로젝트에 설정해줘. ` + 
     assert result.returncode == 0, f"처음 시작 DOM 검사 실패:\n{result.stderr}"
 
 
+def check_onboarding_save(js):
+    # 지시서: 처음 시작 단추는 현재 스위치 저장 모드를 열어 실제 구성원 저장 요청을 보낸다.
+    fn = js[js.index("function renderSetupSave("):js.index("function renderGroupOutcome(")]
+    script = r"""
+const assert = require('assert');
+class El {
+ constructor(tag){ this.tag=tag; this.children=[]; this.value=''; this.checked=false; }
+ appendChild(e){this.children.push(e); e.parent=this; return e;} append(...es){es.forEach(e=>this.appendChild(e));}
+ after(e){this.parent.appendChild(e);} remove(){} focus(){}
+ find(f){return [...(f(this)?[this]:[]),...this.children.flatMap(e=>e.find(f))];}
+ querySelector(sel){return this.find(e=>'.'+e.className===sel)[0] || null;}
+}
+const document={createElement:t=>new El(t),createTextNode:t=>Object.assign(new El('text'),{textContent:t})};
+const labels={group_snapshot:'Save', setup_name:'Name', setup_instructions:'Instructions',setup_include_global:'Global',setup_select_skills:'Skills',group_cancel_instructions:'Cancel',group_update_failed:'Error',error:'Error',setup_sources:'Sources'};
+const t=()=>labels; let selectedProject='/p',saveFormRequest='/p',saveCurrentSwitchesRequest='/p',savedSetup,polling=true,request;
+const setTimeout=fn=>fn(),selectTab=()=>{},tick=async()=>{},postJSON=async (url,data)=>{request=data;return {ok:true}};
+""" + fn + r"""
+(async()=>{
+ const c=new El('root'); renderSetupSave(c,{project_dir:'/p', project_skill_options:{example:[{source:'/p/example'}]}},{sync_project:'/p'});
+ const form=c.find(e=>e.tag==='form')[0];
+ const include=form.find(e=>e.tag==='input' && e.type==='checkbox')[0]; assert(include.checked && include.disabled);
+ form.find(e=>e.tag==='input' && e.type==='text')[0].value='main'; await form.onsubmit({preventDefault(){}});
+ assert.strictEqual(request.project_only,false); assert.strictEqual(request.require_members,true); assert.strictEqual(request.project,'/p');
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"처음 시작 그룹 저장 검사 실패:\n{result.stderr}"
+
+
 def check_tab_click(js):
     """탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문이 바로 그려진다(#49).
     그룹 -> 스킬 -> 지침 순서로 누르고, 응답이 안 온 상태에서 본문을 본다."""
@@ -1331,15 +1372,17 @@ class El { constructor(){ this.children = []; this.dataset = {}; this._text = ''
 const els = {}, app = new El();
 const sbList = new El(); els.sidebar = new El(); els.sidebar.querySelector = () => sbList;
 const document = { activeElement: null, createElement: () => new El(), getElementById: id => id === 'app' ? app : (els[id] = els[id] || new El()) };
-const localStorage = {setItem(){}};
-const T = {en: {updated: '', usage: () => '', loading: 'Loading…'}}; let lang = 'en'; const t = () => T.en;
+const localStorage = {setItem(){}, removeItem(k){ removed = k; }};
+let removed, onboardingOpen, shown;
+const gcEl = (tag, cls, value) => { const e = new El(); e.tag = tag; e.className = cls; if(value) e.textContent = value; return e; };
+const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again'}}; let lang = 'en'; const t = () => T.en;
 let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '';
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
 const renderTopBar = () => {}, renderTabs = () => {}, renderHeadline = () => {}, renderUpdate = () => {}, renderOldService = () => {};
-const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {}, wtbToastApprovals = () => {}, renderOnboarding = () => {};
+const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {}, wtbToastApprovals = () => {}, renderOnboarding = (d, force) => { shown = [d, force]; };
 const TITLES = ['Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
-const state = {ts: 1, proc: {}, panels: TITLES.map(title => ({title, project_dir: '/p'}))};
+const state = {ts: 1, proc: {}, onboarding: {complete:true}, panels: TITLES.map(title => ({title, project_dir: '/p'}))};
 let hold = null;
 const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
 """ + pieces + r"""
@@ -1359,6 +1402,9 @@ const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
   currentProjectDir = '/p'; openSkillSetup('/p', 'g', 'n', {kind: 'share'});
   assert.strictEqual(activeTab, TITLES[1], 'skill setup is drawn on the Skills tab');
   assert.strictEqual(app.textContent, TITLES[1]);
+  selectTab('Settings'); app.children[0].children[1].onclick();
+  assert.strictEqual(removed, 'agent-hud-onboarding-hidden');
+  assert.strictEqual(onboardingOpen, true); assert.deepStrictEqual(shown, [state.onboarding, true]);
 })().catch(e => { console.error(e); process.exit(1); });
 """
     r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
@@ -1401,6 +1447,7 @@ def main():
     check_groups_cards(max(blocks, key=len))
     check_overview(max(blocks, key=len))
     check_onboarding(max(blocks, key=len))
+    check_onboarding_save(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
     check_worktree_board(max(blocks, key=len))
     check_type_scale()

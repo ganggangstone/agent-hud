@@ -49,12 +49,39 @@ def main():
             "enabledPlugins": {"a@m": True, "b@m": False},
             "skillOverrides": {"review": "user-invocable-only", "omit": "off"},
         }))
+        # 처음 시작의 현재 스위치 저장은 켜진 스킬이 실제 구성원에 들어간다.
+        ok, error = hud.snapshot_group("First", str(a), require_members=True)
+        assert ok, error
+        assert "keep" in hud.read_sets()["First"]["skills"]
+        empty = root / "empty"; empty.mkdir()
+        # 전역 스킬이 없는 경우에도 빈 그룹을 저장하지 않는다.
+        old_home, old_claude = hud.HOME, hud.CLAUDE_DIR
+        hud.HOME, hud.CLAUDE_DIR = str(empty), str(empty / ".claude")
+        try:
+            ok, error = hud.snapshot_group("Empty", str(empty), require_members=True)
+            assert not ok and "Empty" not in hud.read_sets(), error
+        finally:
+            hud.HOME, hud.CLAUDE_DIR = old_home, old_claude
         before = a_local.read_bytes()
         assert hud.snapshot_group("Snapshot", str(a))[0]
         expected = {"plugins": ["a@m"], "skills": ["keep", "review"], "manual": ["review"],
                     "sources": {"keep": str(home / ".claude/skills/keep"), "review": str(actual)}}
         assert hud.read_sets()["Snapshot"] == expected, hud.read_sets()
         assert a_local.read_bytes() == before
+        # 상태 응답에 안내 값이 있고 정상 키를 쓰는 활동 DB와 에이전트 설정을 바꾸지 않는다.
+        from hud_activity.cli import Store, project_key
+        original_tool_dir = hud.TOOL_DIR
+        hud.TOOL_DIR = str(data)
+        try:
+            store = Store(data); store.set_enabled(project_key(str(a)), "claude", True)
+            db_before = store.path.read_bytes()
+            state = hud.build_state(str(a))
+            assert state["onboarding"]["project_count"] == 2
+            assert state["onboarding"]["group_count"] >= 1
+            assert state["onboarding"]["enabled_skills"] > 0
+            assert store.path.read_bytes() == db_before and a_local.read_bytes() == before
+        finally:
+            hud.TOOL_DIR = original_tool_dir
         assert not hud.snapshot_group("Snapshot", str(b))[0]
         assert hud.read_sets()["Snapshot"] == expected
 

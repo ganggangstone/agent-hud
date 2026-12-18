@@ -35,9 +35,9 @@ Task Group으로 묶어두고 프로젝트마다 다른 Task Group을 적용할 
 AI 코딩 에이전트를 쓰고 있다면 설치를 통째로 맡길 수 있다. Claude Code, Codex 등 쓰는
 에이전트에 이렇게 말하면 된다.
 
-> https://github.com/ganggangstone/agent-hud 에서 Agent HUD를 설치해줘. README의 "For AI agents" 절을 따라줘.
+> https://github.com/ganggangstone/agent-hud 에서 Agent HUD를 설치해줘. README의 ["For AI agents" 절](README.md#for-ai-agents)을 따라줘.
 
-라이브 현황은 `agent-hud activity hooks PROVIDER`의 훅을 승인받아 합친 뒤 `agent-hud activity enable PROVIDER PROJECT`로 켠다. 현재 스위치는 `agent-hud groups save main PROJECT`로 저장한다.
+대시보드에서 프로젝트를 먼저 등록한다. Homebrew는 `agent-hud`, `install.sh`는 `python3 "$HOME/.claude/tools/agent-hud/server.py"`를 쓴다. `activity hooks PROVIDER`의 훅을 승인받아 합친 뒤 `activity enable PROVIDER PROJECT`로 켜며, `groups save main PROJECT`는 현재 Claude Code 스위치를 저장한다.
 
 직접 설치하려면:
 

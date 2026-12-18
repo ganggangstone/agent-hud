@@ -1,21 +1,29 @@
 let onboardingOpen = null, onboardingWasComplete = false;
 const onboardingCopiedUntil = {};
+let onboardingSignature = '';
 function renderOnboarding(data, forceOpen = false){
   const host = document.getElementById('onboarding');
-  host.replaceChildren();
-  if(!data || localStorage.getItem('agent-hud-onboarding-hidden') === '1') return;
+  if(!data) { host.replaceChildren(); onboardingSignature = ''; return; }
   const all = data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true)
     && data.project_count > 0 && data.sessions && data.group_count > 0;
   const completedBefore = localStorage.getItem('agent-hud-onboarding-complete') === '1';
   if(all && !completedBefore){ localStorage.setItem('agent-hud-onboarding-complete', '1'); if(!forceOpen) onboardingOpen = false; }
   onboardingWasComplete = all;
+  const hidden = localStorage.getItem('agent-hud-onboarding-hidden') === '1';
+  const signature = JSON.stringify([data, lang, selectedProject, hidden, lastState?.panels.find(p => p.files)?.sync_project]);
+  if(!forceOpen && signature === onboardingSignature) return;
+  const focused = host.contains(document.activeElement) ? document.activeElement.dataset.obKey : null;
+  host.replaceChildren(); onboardingSignature = signature;
+  if(hidden) return;
   const wrapper = gcEl('div', 'card onboarding');
   const details = gcEl('details', '');
   details.open = onboardingOpen === null ? !(all || completedBefore) : onboardingOpen;
   const summary = gcEl('summary', '', t().ob_title);
+  summary.dataset.obKey = 'summary';
   summary.onclick = () => { onboardingOpen = !details.open; };
   details.appendChild(summary);
   const close = gcEl('button', 'gc-b', t().ob_close); close.type = 'button';
+  close.dataset.obKey = 'close';
   close.onclick = () => { localStorage.setItem('agent-hud-onboarding-hidden', '1'); renderOnboarding(data); };
   wrapper.appendChild(close);
   const row = (done, title, help) => {
@@ -24,9 +32,10 @@ function renderOnboarding(data, forceOpen = false){
     if(help) section.appendChild(gcEl('p', '', help));
     details.appendChild(section); return section;
   };
-  const copy = (label, value) => {
+  const copy = (label, value, key) => {
     const b = gcEl('button', 'gc-b', onboardingCopiedUntil[value] > Date.now() ? t().ob_copied : label); b.type = 'button';
-    b.onclick = async () => { try { await navigator.clipboard.writeText(value); onboardingCopiedUntil[value] = Date.now() + 4000; b.textContent = t().ob_copied; }
+    b.dataset.obKey = key;
+    b.onclick = async () => { if(data.project && selectedProject && selectedProject !== data.project) return; try { await navigator.clipboard.writeText(value); onboardingCopiedUntil[value] = Date.now() + 4000; b.textContent = t().ob_copied; }
       catch(e) { window.prompt(label, value); } };
     return b;
   };
@@ -37,19 +46,28 @@ function renderOnboarding(data, forceOpen = false){
     const enabled = agent.enabled === true ? t().ob_observe_on : agent.enabled === false ? t().ob_observe_off : t().ob_observe_unknown;
     const line = gcEl('div', 'ob-agent');
     line.appendChild(gcEl('span', '', (agent.name || agent.id) + ' · ' + t().ob_hook + ': ' + (agent.id === 'agy' && !data.project ? t().ob_select_project : status) + ' · ' + enabled + (agent.id === 'codex' && agent.hook === 'installed' ? ' · ' + t().ob_codex_trust : '')));
-    if((agent.hook !== 'installed' || agent.enabled !== true) && data.commands[agent.id]) line.appendChild(copy(t().ob_copy, data.commands[agent.id].enable));
+    if(agent.hook !== 'installed' || agent.enabled !== true){
+      const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
+      if(command) line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id));
+      const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
+      guide.target = '_blank'; guide.rel = 'noopener noreferrer'; guide.dataset.obKey = 'guide-' + agent.id; line.appendChild(guide);
+    }
     agents.appendChild(line);
   }
   row(data.project_count > 0, t().ob_project, data.project_count ? '' : t().ob_project_help);
   row(data.sessions, t().ob_live, t().ob_live_help);
   const group = row(data.group_count > 0, t().ob_group, t().ob_group_help);
-  const save = gcEl('button', 'gc-b', t().ob_save); save.type = 'button'; save.disabled = !data.project || !lastState?.panels.find(p => p.files)?.sync_project || !!selectedProject && selectedProject !== data.project;
-  save.onclick = () => { saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
+  const save = gcEl('button', 'gc-b', t().ob_save); save.type = 'button'; save.disabled = !data.project || !lastState?.panels.find(p => p.files)?.sync_project || !data.enabled_skills || !!selectedProject && selectedProject !== data.project;
+  if(!data.enabled_skills) save.title = t().ob_no_skills;
+  save.dataset.obKey = 'save';
+  save.onclick = () => { if(save.disabled) return; saveCurrentSwitchesRequest = data.project; saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
   group.appendChild(save);
-  details.appendChild(copy(t().ob_ai, t().ob_prompt));
+  if(!data.enabled_skills) group.appendChild(gcEl('p', '', t().ob_no_skills));
+  details.appendChild(copy(t().ob_ai, t().ob_prompt, 'ai'));
   const mcp = gcEl('p', '', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
   const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/' + (lang === 'ko' ? 'GUIDE.ko.md#mcp로-에이전트-연결' : 'GUIDE.md#connect-an-agent-with-mcp'); link.target = '_blank'; link.rel = 'noopener noreferrer';
-  mcp.appendChild(link); details.appendChild(mcp); wrapper.appendChild(details); host.appendChild(wrapper);
+  link.dataset.obKey = 'mcp'; mcp.appendChild(link); details.appendChild(mcp); wrapper.appendChild(details); host.appendChild(wrapper);
+  if(focused) host.querySelector(`[data-ob-key="${focused}"]`)?.focus();
 }
 let stateRequest = 0;
 let lastStateResponse = 0;

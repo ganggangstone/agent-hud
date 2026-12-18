@@ -167,6 +167,8 @@ function renderSetupSave(container, panel, instructions){
     const name = document.createElement('input'); name.type = 'text'; name.required = true;
     const body = document.createElement('textarea'); body.rows = 3;
     const include = document.createElement('input'); include.type = 'checkbox';
+    const onboardingSnapshot = saveCurrentSwitchesRequest === panel.project_dir;
+    if(onboardingSnapshot){ include.checked = true; include.disabled = true; saveCurrentSwitchesRequest = ''; }
     for(const [field, title] of [[name, t().setup_name], [body, t().setup_instructions], [include, t().setup_include_global]]){
       const label = document.createElement('label'); label.textContent = title;
       label.appendChild(field); form.appendChild(label);
@@ -187,6 +189,7 @@ function renderSetupSave(container, panel, instructions){
     }
     form.appendChild(skills);
     include.onchange = () => { skills.disabled = include.checked; };
+    include.onchange();
     const save = document.createElement('button'); save.className = 'btn'; save.type = 'submit'; save.textContent = t().group_snapshot;
     const cancel = document.createElement('button'); cancel.className = 'btn'; cancel.type = 'button'; cancel.textContent = t().group_cancel_instructions;
     cancel.onclick = () => form.remove();
@@ -200,7 +203,7 @@ function renderSetupSave(container, panel, instructions){
       polling = false;
       try {
         const request = {action: 'snapshot', group, project: panel.project_dir, instructions: body.value,
-          project_only: !include.checked};
+          project_only: !include.checked, ...(onboardingSnapshot ? {require_members: true} : {})};
         if(request.project_only) request.selected_skills = Object.fromEntries(choices.filter(({pick}) => pick.checked).map(({pick, source}) => [pick.value, source]));
         const result = await postJSON('/api/group', request);
         if(!result.ok) alert(t().group_update_failed + (result.error || t().error));
