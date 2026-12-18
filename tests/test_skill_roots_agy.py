@@ -45,9 +45,10 @@ def main():
         assert AGY not in index["linked-out"]["agents"] and "Codex" in index["linked-out"]["agents"], index["linked-out"]
         assert AGY in index["linked-in"]["agents"], index["linked-in"]
         # 밖을 가리키는 그룹 링크가 있으면 agy 를 --add-dir 로 띄우는 명령을 만든다(복사용)
+        rows = []   # 전역에서 이미 보이는 같은 원본을 거르는 경우는 test_agent_cells 에서 본다
         missing, outside = hud._agy_links(proj, {"linked-out": os.path.realpath(os.path.join(tmp, "lib", "linked-out")),
                                                  "linked-in": os.path.realpath(os.path.join(proj, ".agent-hud", "skills", "linked-in")),
-                                                 "nothing": "/x"})
+                                                 "nothing": "/x"}, rows)
         assert missing == ["nothing"] and outside == {"linked-out": os.path.realpath(os.path.join(tmp, "lib"))}, (missing, outside)
         assert hud._agy_command(proj, [os.path.realpath(os.path.join(tmp, "lib")), "/a b"]).endswith(
             f"agy --add-dir {os.path.realpath(os.path.join(tmp, 'lib'))} --add-dir '/a b'")

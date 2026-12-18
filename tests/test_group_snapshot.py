@@ -119,8 +119,9 @@ def main():
         assert result == {"Codex": {"expected": 1, "found": 1, "missing": [], "instructions": True},
                           "Claude Code": {"expected": 1, "found": 1, "missing": [], "instructions": True},
                           # 링크 대상이 프로젝트 밖이라 agy 는 --add-dir 로 띄워야 읽는다(agy 1.5.32 ACP 실측)
-                          "Antigravity": {"expected": 1, "found": 0, "missing": [], "needs_dir": ["outline"],
-                                          "add_dirs": [str(Path(codex_only).resolve().parent)], "instructions": True}}, result
+                          # SKILL.md 가 추가 폴더(링크 대상의 부모) 밖을 가리키므로 그 폴더만 주는 명령으로는 읽힌다고 안내할 수 없다(실측 없음)
+                          "Antigravity": {"expected": 1, "found": 0, "missing": ["outline"], "needs_dir": [],
+                                          "add_dirs": [], "instructions": True}}, result
         instructions = check_project / "AGENTS.md"
         clean_instructions = instructions.read_bytes()
         instructions.write_bytes(clean_instructions + clean_instructions)

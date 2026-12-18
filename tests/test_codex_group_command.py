@@ -1,5 +1,7 @@
 """적용한 그룹에 Codex 실행 명령을 주는지 본다. Codex 0.166 측정: 프로젝트 config.toml의 skills.config는 전역 스킬을
-   끄지 못하고, 실행할 때 -c로 주면 그 실행에서만 꺼진다.
+   끄지 못하고, 실행할 때 -c로 주면 그 실행에서만 꺼진다. codex-cli 0.177.4 실측(controls.md C4-C8): -c·-p 는 사용자의 기존
+   규칙에 합쳐지고 -c 가 가장 우선하므로, 명령에는 이미 켜져 있는 그룹 밖 스킬만 끄는 규칙을 적는다(기존 규칙을 다시 적으면
+   -p 프로필이 켠 스킬을 옛 「끔」이 덮어쓴다).
    python3 tests/test_codex_group_command.py"""
 import importlib.util, json, os, shlex, shutil, tempfile, tomllib
 
@@ -56,7 +58,7 @@ def main():
         cwd, got = entries(command(proj))
         assert cwd == proj, f"프로젝트로 이동하지 않는다: {cwd}"
         assert (other, False) in got, f"그룹 밖 스킬을 끄지 않는다: {got}"
-        assert (already, False) in got, "-c는 사용자 설정의 목록을 대신하므로 이미 끈 항목도 넣어야 한다"
+        assert (already, False) not in got, "0.177.4 에서 -c 는 기존 규칙에 합쳐지므로 이미 끈 항목을 다시 적을 필요가 없다(프로필의 켬을 덮는다)"
         assert not any(p.endswith(os.path.join("want", "SKILL.md")) for p, _ in got), "그룹 스킬을 껐다"
         assert cursor_only not in [p for p, _ in got], "Codex가 읽지 않는 스킬을 넣었다"
 
@@ -65,8 +67,7 @@ def main():
             {"name": "want", "enabled": True}, {"path": already, "enabled": False},
         ]}}
         _, got = entries(command(proj))
-        assert got[:4] == [("other", False), (other, True), ("want", True), (already, False)], got
-        assert got[-1] == (other, False), got
+        assert got == [(other, False)], f"사용자 규칙을 다시 싣지 말고 끌 스킬만 적는다: {got}"
         hud._codex_config = lambda: {"skills": {"config": [{"path": already, "enabled": False}]}}
 
         # 이름만 같은 다른 파일은 그룹 것이 아니므로 끈다
