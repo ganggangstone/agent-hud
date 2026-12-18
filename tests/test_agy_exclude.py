@@ -808,6 +808,25 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(result["previews"][str(other)]["skipped"], "other")
         self.assertIn("preview", result["previews"][str(self.project)])
 
+    def test_user_path_exclude_is_satisfied_only_when_all_sources_are_covered(self):
+        # design-A §1–2 and ACP measurement: a path rule hides only its own
+        # source, so another same-name source can become visible.
+        source = self.home / ".agents/skills/outside/SKILL.md"
+        self.make(source, "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, json.dumps({"exclude": ["/.agents/skills/outside"]}))
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        item = preview["plan"]["files"][0]
+        self.assertEqual(item["added"], [])
+        self.assertIn("outside", item["already"])
+        self.assertEqual(self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]["exclude"], "done")
+        second = self.home / ".gemini/config/skills/outside/SKILL.md"
+        self.make(second, "---\nname: outside\ndescription: another\n---\nother\n")
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertEqual(preview["plan"]["files"][0]["added"], ["outside"])
+        self.assertEqual(self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]["exclude"], "approval")
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()

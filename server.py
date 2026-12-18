@@ -3573,16 +3573,21 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             ambiguous = set(group.get("ambiguous_skills", [])) if kind == "skills" else set()
             wanted = set(selection or [])
             targets = set(candidates) - wanted - ambiguous if selection is not None else set(owned) & set(values)
+            paths_by_name = inventory.get("skill_paths" if kind == "skills" else "plugin_paths", {})
+            user_paths = [rule for rule in values if rule not in owned and "/" in rule]
+            covered_paths = {name for name in targets if paths_by_name.get(name) and
+                             all(any(path.endswith(rule) for rule in user_paths) for path in paths_by_name[name])}
+            targets -= covered_paths
             reasons = [f"{x}: same name has group and outside sources" for x in sorted(ambiguous & set(candidates))]
             if selection is None:
                 reasons.append("explicit agy plugin selection required")
-            reasons += [f"{x}: excluded by user" for x in sorted((wanted | targets) & set(values) - set(owned))]
+            reasons += [f"{x}: excluded by user" for x in sorted(((wanted | targets) & set(values) - set(owned)) | covered_paths)]
             if kind == "plugins":
                 reasons += [f"{x}: disabled globally" for x in sorted(set(inventory.get("disabled_plugins", [])))]
             # HUD-owned names no longer needed are removed, even on group changes.
             keep_owned = [x for x in owned if x in values and x in targets]
             out = [x for x in values if x not in owned or x in targets]
-            already = sorted(targets & set(out))
+            already = sorted((targets & set(out)) | covered_paths)
             added = sorted(targets - set(out))
             out.extend(added)
             new_owned = keep_owned + added
@@ -3658,6 +3663,10 @@ def _agy_group_preview(project_dir, name):
              "agy_plugins": selection}
     inventory = {"skills": sorted({item["name"] for item in candidates}) if name else [],
                  "plugins": sorted({item["name"] for item in plugins if not item["disabled"]}) if name else [],
+                 "skill_paths": {key: sorted({item["path"] for item in candidates if item["name"] == key})
+                                 for key in {item["name"] for item in candidates}},
+                 "plugin_paths": {key: sorted({item["path"] for item in plugins if item["name"] == key and not item["disabled"]})
+                                  for key in {item["name"] for item in plugins}},
                  "disabled_plugins": sorted({item["name"] for item in plugins if item["disabled"]})}
     previous = _agy_restore_read().get(project_dir, {}).get("agy", {})
     manage_plugins = selection is not None and (bool(name) or AGY_EXCLUDE_FILES["plugins"] in previous)
@@ -4380,6 +4389,9 @@ def _agy_group_cells(project_dir, group, entry):
         if kind == "skills" and preview["conflicts"]:
             return "missing"
         if selected & (current - owned):
+            return "missing"
+        if kind == "skills" and any(source and any("/" in rule and source.endswith(rule) for rule in current - owned)
+                                    for source in preview["selected_sources"].values()):
             return "missing"
         if kind == "plugins":
             discovered = preview["agy_plugins"]["candidates"]
