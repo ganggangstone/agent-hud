@@ -369,6 +369,24 @@ function groupAgentLines(g){
   note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `agy ${g.agy_versions}` : ''}`));
   return note;
 }
+function chooseFirstGroupMember(plugins, skills){
+  return new Promise(resolve => {
+    const overlay = gcEl('div', 'agy-overlay'), dialog = gcEl('div', 'agy-dialog');
+    dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+    dialog.appendChild(gcEl('h2', '', t().new_group_first_prompt));
+    const input = gcEl('input', ''); input.type = 'text'; input.placeholder = t().new_group_type;
+    dialog.appendChild(input);
+    const finish = value => { overlay.remove(); resolve(value); };
+    for(const name of [...new Set([...plugins, ...skills])].sort()){
+      const choice = gcEl('button', 'gc-b', name); choice.type = 'button'; choice.onclick = () => finish(name); dialog.appendChild(choice);
+    }
+    const actions = gcEl('div', 'agy-actions');
+    const cancel = gcEl('button', 'gc-b', t().agy_cancel), blank = gcEl('button', 'gc-b', t().new_group_blank), next = gcEl('button', 'gc-b p', t().new_group_continue);
+    cancel.type = blank.type = next.type = 'button';
+    cancel.onclick = () => finish(null); blank.onclick = () => finish(''); next.onclick = () => finish(input.value.trim());
+    actions.append(cancel, blank, next); dialog.appendChild(actions); overlay.appendChild(dialog); document.body.appendChild(overlay); input.focus();
+  });
+}
 function renderGroupsTab(c, p, d, sp){
   c.className = 'skills-tab';
   const worktrees = sp.worktrees;
@@ -386,11 +404,11 @@ function renderGroupsTab(c, p, d, sp){
   }
   const newBtn = gcEl('button', 'gc-b gc-lg p', t().new_group); newBtn.type = 'button';
   newBtn.title = t().new_group_tip;
-  newBtn.onclick = () => {
+  newBtn.onclick = async () => {
     const name = prompt(t().new_group_name_prompt);
     if(!name) return;
     if(c.querySelector('textarea')) return;
-    const choice = prompt(t().new_group_first_prompt + [...(p.all_plugins || []), ...(p.all_skills || [])].join('\n'));
+    const choice = await chooseFirstGroupMember(p.all_plugins || [], p.all_skills || []);
     if(choice === null) return;
     const first = choice.trim();
     if(!first){
@@ -405,7 +423,9 @@ function renderGroupsTab(c, p, d, sp){
       source = files[Number(n) - 1]?.source;
       if(!source) return;
     }
-    editGroup('add', name.trim(), first, isPlugin ? 'plugin' : 'skill', source);
+    newBtn.disabled = true; newBtn.textContent = t().group_saving;
+    try { await editGroup('add', name.trim(), first, isPlugin ? 'plugin' : 'skill', source); }
+    finally { newBtn.disabled = false; newBtn.textContent = t().new_group; }
   };
   ctl.appendChild(newBtn);
   head.appendChild(ctl);

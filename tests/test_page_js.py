@@ -1548,6 +1548,32 @@ const postJSON=async(path,data)=>{if(path==='/api/agy-preview')return {ok:true,p
     assert result.returncode == 0, f"agy 플러그인 선택 검사 실패:\n{result.stderr}"
 
 
+def check_first_group_picker(js):
+    """A3 단계 4: choose a listed skill by button or type a different name."""
+    function = js[js.index('function chooseFirstGroupMember('):js.index('function renderGroupsTab(')]
+    script = r"""
+const assert=require('assert');
+class El {constructor(tag){this.tag=tag;this.children=[];this._text='';this.value=''}
+set textContent(x){this._text=String(x)} get textContent(){return this._text+this.children.map(x=>x.textContent).join('')}
+appendChild(x){this.children.push(x);return x} append(...xs){this.children.push(...xs)} setAttribute(){} focus(){} remove(){}
+find(fn,out=[]){for(const x of this.children){if(fn(x))out.push(x);x.find(fn,out)}return out}}
+const document={body:new El('body'),createElement:t=>new El(t)};
+const gcEl=(tag,cls,text)=>{const e=document.createElement(tag); if(text!==undefined)e.textContent=text; return e};
+const t=()=>({new_group_first_prompt:'Choose or type',new_group_type:'Name',new_group_continue:'Continue',new_group_blank:'Start with instructions',agy_cancel:'Cancel'});
+""" + function + r"""
+(async()=>{
+  const first=chooseFirstGroupMember(['plug'],['review-helper']);
+  const root=document.body.children[0]; root.find(x=>x.tag==='button'&&x.textContent==='review-helper')[0].onclick();
+  assert.strictEqual(await first,'review-helper');
+  const second=chooseFirstGroupMember([],[]); const next=document.body.children[1];
+  next.find(x=>x.tag==='input')[0].value='typed'; next.find(x=>x.tag==='button'&&x.textContent==='Continue')[0].onclick();
+  assert.strictEqual(await second,'typed');
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def check_type_scale():
     """글자 크기는 11/12/13/15/20px 다섯 단계만 쓴다(#50). <style> 안의 font-size와 font 약식을 본다."""
     css = re.search(r"<style>(.*?)</style>", hud.PAGE, re.S).group(1)
@@ -1584,6 +1610,7 @@ def main():
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
     check_groups_cards(max(blocks, key=len))
+    check_first_group_picker(max(blocks, key=len))
     check_overview(max(blocks, key=len))
     check_onboarding(max(blocks, key=len))
     check_onboarding_save(max(blocks, key=len))
