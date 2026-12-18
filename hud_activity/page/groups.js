@@ -328,6 +328,9 @@ function groupAgentLines(g){
       ...(detail.reasons || []).map(agyReason)].filter(Boolean).join(' · ');
     note.appendChild(line);
   }
+  for(const item of g.agy_detail?.unhideable || []){
+    note.appendChild(gcEl('div', 'gc-miss', `${t().agy_unhideable} · ${item.name} · ${item.path} · ${t()[item.reason === 'cli_global' ? 'agy_cli_global' : 'agy_plugin_skill']}`));
+  }
   note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `agy ${g.agy_versions}` : ''}`));
   return note;
 }

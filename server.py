@@ -4527,6 +4527,21 @@ def _agy_group_cells(project_dir, group, entry):
     cells = {"exclude": state("skills", AGY_EXCLUDE_FILES["skills"]),
              "plugin": state("plugins", AGY_EXCLUDE_FILES["plugins"])}
     detail = _agy_public_preview(preview)
+    selected = set(preview["plan"]["group"]["skills"])
+    unhideable = [{"name": item["name"], "path": item["path"], "reason": "cli_global"}
+                  for item in preview["sources"]["unsupported"] if item["name"] not in selected]
+    plugin_rules = _agy_project_exclusions(project_dir, AGY_EXCLUDE_FILES["plugins"])
+    chosen_plugins = set(entry.get("agy_plugins") or [])
+    for plugin in preview["agy_plugins"]["candidates"]:
+        if plugin["disabled"] or plugin["name"] in chosen_plugins or any(
+                ("/" not in rule and rule == plugin["name"]) or
+                ("/" in rule and _agy_path_rule_matches(plugin["path"], rule)) for rule in plugin_rules):
+            continue
+        unhideable.extend({"name": skill["name"], "path": skill["path"], "reason": "plugin_skill"}
+                          for skill in plugin["skills"] if skill["name"] not in selected)
+    detail["unhideable"] = unhideable
+    if unhideable and cells["exclude"] in ("auto", "done", "none"):
+        cells["exclude"] = "partial"
     detail["missing"] = []
     for kind, rel in AGY_EXCLUDE_FILES.items():
         cell = "exclude" if kind == "skills" else "plugin"
@@ -4589,12 +4604,15 @@ def _agent_command_lines(status):
     """CLI 가 보여 줄 실행 명령 안내(명령은 복사만 하고 Agent HUD 가 실행하지 않는다)."""
     lines = []
     if status:
-        labels = {"auto": "자동 적용", "done": "이미 충족", "none": "대상 없음", "missing": "누락",
+        labels = {"auto": "자동 적용", "done": "이미 충족", "none": "대상 없음", "missing": "누락", "partial": "일부 적용",
                   "approval": "적용 승인 필요", "stale": "다시 적용 필요", "recovery": "복구 필요",
                   "unmanaged": "이 폴더에서 관리 안 함", "unsupported": "HUD에서 미적용"}
         agy = status["cells"]["Antigravity"]
         lines.append("Antigravity: 그룹 밖 스킬 숨김 " + labels.get(agy["exclude"], agy["exclude"]) +
                      " · 플러그인 켜기·끄기 " + labels.get(agy["plugin"], agy["plugin"]))
+        for item in status.get("agy_detail", {}).get("unhideable", []):
+            reason = "CLI 전역 스킬" if item["reason"] == "cli_global" else "플러그인 속 스킬"
+            lines.append(f"Antigravity: 숨길 수 없음 · {item['name']} · {item['path']} · {reason}")
     if status and status["codex_command"]:
         lines += ["Codex: 그룹 밖 전역 스킬은 Agent HUD 가 아직 프로젝트 설정으로 끄지 않습니다. 이 명령으로 띄우면 그 실행에서만 숨겨집니다.",
                   status["codex_command"]]

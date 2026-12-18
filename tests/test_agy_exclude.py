@@ -1004,6 +1004,18 @@ class AgyExcludeTest(unittest.TestCase):
         after = self.hud._skill_root_index(str(self.project))
         self.assertFalse(any(v["name"] == "plugskill" and "Antigravity" in v["agents"] for v in after.values()))
 
+    def test_unhideable_outside_skills_report_partial_with_names(self):
+        # gap D7: CLI-global and enabled plugin skills remain visible, so the cell is partial.
+        self.make(self.home / ".gemini/antigravity-cli/skills/cli-skill/SKILL.md", "---\nname: cli-skill\ndescription: x\n---\nbody\n")
+        self.make(self.home / ".gemini/config/plugins/zzplug/plugin.json", '{"name":"zzplug"}')
+        self.make(self.home / ".gemini/config/plugins/zzplug/skills/plug-skill/SKILL.md", "---\nname: plug-skill\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": [], "agy_plugins": None}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        status = self.hud._agent_status_here(str(self.project))
+        self.assertEqual(status["cells"]["Antigravity"]["exclude"], "partial")
+        self.assertEqual({item["name"] for item in status["agy_detail"]["unhideable"]}, {"cli-skill", "plug-skill"})
+
     def test_user_path_exclusion_requires_component_boundary(self):
         # gap D13: a suffix inside a folder name is not the same path.
         md = self.project / ".agents/skills/notother/SKILL.md"
