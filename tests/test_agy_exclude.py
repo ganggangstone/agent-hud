@@ -710,6 +710,32 @@ class AgyExcludeTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertEqual(self.skills.read_bytes(), before)
 
+    def test_new_user_file_after_preview_is_not_silently_hidden(self):
+        # design-A §3: a concurrent file in another worktree must not be
+        # hidden or falsely reported as covered by the approved preview.
+        self.run_git("config", "user.name", "Test")
+        self.run_git("config", "user.email", "test@example.invalid")
+        self.make(self.project / "README", "test\n")
+        self.run_git("add", "README")
+        self.run_git("commit", "-qm", "base")
+        other = self.project.parent / "other"
+        self.run_git("worktree", "add", "--detach", str(other))
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        assign = self.hud._assign_set
+        def concurrent(name, project, **kwargs):
+            result = assign(name, project, **kwargs)
+            self.make(other / ".agents/skills.json", '{"user": true}')
+            return result
+        with patch.object(self.hud, "_assign_set", side_effect=concurrent):
+            ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok)
+        self.assertIn(str(other / ".agents/skills.json"), error)
+        self.assertEqual((other / ".agents/skills.json").read_text(), '{"user": true}')
+        self.assertNotIn("/.agents/skills.json\n", (self.project / ".git/info/exclude").read_text())
+        self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "none")
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()

@@ -3725,8 +3725,8 @@ def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
     if pending.get("identity") != _checkout_identity(project_dir):
         return False, "checkout identity changed; recovery required"
     if finalize_committed and "target_group" in pending and _agy_pending_group_complete(project_dir, pending, record):
-        _agy_exclude_finalize_locked(project_dir)
-        return True, "already complete"
+        warning = _agy_exclude_finalize_locked(project_dir)
+        return True, "already complete" + (": " + warning if warning else "")
     errors = []
     for item in reversed(pending["writes"]):
         try:
@@ -3766,13 +3766,22 @@ def _agy_exclude_finalize_locked(project_dir):
     for item in pending["writes"]:
         if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
             raise ValueError(f"{item['path']}: write verification failed")
+    next_excludes = set(pending.get("next_excludes", []))
+    warnings = []
+    for rel in pending["next"]:
+        rules = _group_excludes(project_dir, [rel])
+        if rules and rules[0] in next_excludes:
+            safe, reason = _agy_git_rule_check(project_dir, rel, restore)
+            if not safe:
+                next_excludes.discard(rules[0])
+                warnings.append(reason)
     before_restore = copy.deepcopy(restore)
     if pending["next"]:
         record["agy"] = pending["next"]
     else:
         record.pop("agy", None)
-    if pending.get("next_excludes"):
-        record["agy_excludes"] = pending["next_excludes"]
+    if next_excludes:
+        record["agy_excludes"] = sorted(next_excludes)
     else:
         record.pop("agy_excludes", None)
     record.pop("agy_pending")
@@ -3780,6 +3789,7 @@ def _agy_exclude_finalize_locked(project_dir):
         restore.pop(project_dir)
     _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+    return "; ".join(warnings)
 
 
 def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False, locked=False, defer_commit=False, authorization_fingerprint=None, target_group=None):
@@ -3828,9 +3838,8 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                 for item in writes:
                     if _regular_file_text(_project_file_path(project, item["path"])) != item["after"]:
                         raise ValueError(f"{item['path']}: write verification failed")
-                if not defer_commit:
-                    _agy_exclude_finalize_locked(project)
-                return (False, "; ".join(blocked)) if blocked else (True, "")
+                warning = _agy_exclude_finalize_locked(project) if not defer_commit else ""
+                return (False, "; ".join(blocked)) if blocked else (True, warning)
             except (OSError, ValueError) as e:
                 try:
                     ok, error = _agy_exclude_recover_locked(project, finalize_committed=False)
@@ -4102,8 +4111,8 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
             ok, error = _agy_exclude_recover_locked(project_dir)
             if not ok:
                 return False, "agy recovery required: " + error
-            if error == "already complete":
-                return True, ""
+            if error.startswith("already complete"):
+                return True, error.removeprefix("already complete").removeprefix(": ")
             return False, "agy recovered; preview again"
         _agy_group_preflight(name, project_dir)
         preview = _agy_group_preview(project_dir, name)
@@ -4139,8 +4148,8 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
                 outcome = _group_disk_outcome(project_dir, name, rows)["Claude Code"]
                 if outcome["missing"]:
                     return False, "group member verification failed; agy recovery required: " + ", ".join(outcome["missing"])
-        _agy_exclude_finalize_locked(project_dir)
-        return True, ""
+        warning = _agy_exclude_finalize_locked(project_dir)
+        return True, warning
     except (OSError, ValueError, KeyError, TypeError) as e:
         return False, str(e)
 
@@ -4941,6 +4950,9 @@ def cli_apply_repo(group, project_dir, approvals=None):
     result = assign_set_repo(group, os.path.abspath(project_dir), agy_approvals=approvals)
     if result["ok"]:
         print(f'워크트리 {len(result["results"])}곳에 반영했습니다. 새 세션에서 확인하세요.')
+        for path, state in result["results"].items():
+            if state.get("error"):
+                print(f'{path}: {state["error"]}', file=sys.stderr)
         if approvals is None:
             for path, item in result["results"].items():
                 if "agy_preview" in item:
@@ -4982,6 +4994,8 @@ def cli_apply(group, project_dir, agy_fingerprint=None, approved_paths=()):
     if not ok:
         print(f"적용하지 못했습니다: {err}", file=sys.stderr)
         return 1
+    if err:
+        print(err, file=sys.stderr)
     what = f'"{group}" 적용' if group else "적용 해제"
     print(f"{what} — {project_dir}")
     print("작업 지침과 플러그인 변경은 새 세션에서 확인하세요.")
