@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -406,6 +407,19 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], 'old')
         self.assertFalse((self.project / '.agents/skills.json').exists())
         self.assertFalse(self.config.exists())
+
+    def test_r2_collect_groups_preserves_recovery_after_git_reinit(self):
+        # R2/D3: reading after a new checkout identity preserves recovery and file bytes.
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        self.assertTrue(self.hud.assign_set('work', str(self.project))[0])
+        key = json.dumps(['skills', 'bundled', 'enabled'])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False}), approved=True)[0])
+        before = self.config.read_bytes()
+        shutil.rmtree(self.project / '.git')
+        subprocess.run(['git', '-C', str(self.project), 'init', '-q'], check=True)
+        self.hud.collect_groups({'project_dir': str(self.project)})
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertIn('.codex/config.toml', self.hud._agy_recovery_public(str(self.project))['paths'])
 
     def test_codex_checkout_identity_change_has_approved_ownership_recovery(self):
         # D3/D11: review and file approval relinquish old ownership without changing the file.

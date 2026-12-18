@@ -3139,7 +3139,13 @@ def _sync_worktree_records(project_dir):
     assigned, changed = read_json(SETS_FILE, {}), False
     own = restore.get(project_dir)
     if own and own.get("gitdir_id") and any(own.get(k) != here[k] for k in ident_keys):
-        restore.pop(project_dir)            # 지운 체크아웃의 기록이다. 이 경로의 새 체크아웃이 물려받으면 안 된다
+        # Claude 기록은 새 체크아웃에 옮기지 않되, 파일 소유 기록은 승인 복구에 필요하다.
+        retained = {k: v for k, v in own.items()
+                    if k in ("agy", "codex", "agy_pending") or k.endswith("_excludes")}
+        if retained:
+            restore[project_dir] = retained
+        else:
+            restore.pop(project_dir)
         assigned.pop(project_dir, None)
         changed = True
     for old, record in list(restore.items()):
