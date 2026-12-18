@@ -258,6 +258,42 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(self.hud._agy_exclude_recover(str(self.project))[0])
         self.assertFalse(agy.exists())
 
+    def test_combined_write_failure_and_interruption_restore_both(self):
+        # isol 3b decision: both records precede writes and a Codex failure restores agy.
+        project = str(self.project)
+        agy = self.hud._agy_exclude_plan(project, {'skills': [], 'agy_plugins': None},
+                                         {'skills': ['outside'], 'plugins': []}, kinds=['skills'])
+        codex = self.hud._codex_toml_plan(project, {json.dumps(['skills', 'bundled', 'enabled']): False})
+        original = self.hud._replace_text
+        def fail_codex(path, *args, **kwargs):
+            if str(path).endswith('.codex/config.toml'):
+                raise OSError('injected Codex write failure')
+            return original(path, *args, **kwargs)
+        with patch.object(self.hud, '_replace_text', side_effect=fail_codex):
+            ok, error = self.hud._group_apply_agent_plans([agy, codex], [], 'approved', 'work')
+        self.assertFalse(ok)
+        self.assertIn('injected', error)
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(self.config.exists())
+        self.assertNotIn('agy_pending', self.hud._agy_restore_read().get(project, {}))
+        def stop_codex(path, *args, **kwargs):
+            if str(path).endswith('.codex/config.toml'):
+                raise SystemExit('interrupted')
+            return original(path, *args, **kwargs)
+        agy = self.hud._agy_exclude_plan(project, {'skills': [], 'agy_plugins': None},
+                                         {'skills': ['outside'], 'plugins': []}, kinds=['skills'])
+        codex = self.hud._codex_toml_plan(project, {json.dumps(['skills', 'bundled', 'enabled']): False})
+        with patch.object(self.hud, '_replace_text', side_effect=stop_codex):
+            with self.assertRaises(SystemExit):
+                self.hud._group_apply_agent_plans([agy, codex], [], 'approved', 'work')
+        pending = self.hud._agy_restore_read()[project]['agy_pending']
+        self.assertEqual(set(pending['agents']), {'agy', 'codex'})
+        self.assertEqual(pending['agents']['agy']['stage'], 'written')
+        self.assertEqual(pending['agents']['codex']['stage'], 'prepared')
+        self.assertTrue(self.hud._agy_exclude_recover(project)[0])
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(self.config.exists())
+
     def test_release_preserves_user_edits_and_drops_ownership(self):
         # design-A §2: user changes after HUD writes are preserved on release.
         self.config.parent.mkdir()

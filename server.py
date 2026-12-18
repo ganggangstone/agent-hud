@@ -4521,6 +4521,78 @@ def _agy_exclude_release(project_dir, approved=False, approved_paths=()):
     return _agy_exclude_apply(plan, approved, approved_paths, partial_release=True)
 
 
+def _group_apply_agent_plans(plans, approved_paths, fingerprint, target_group):
+    """Journal both validated plans before writing either settings file.
+
+    Caller holds the group lock and commits the journal only after Claude's
+    transaction and all disk checks succeed.
+    """
+    try:
+        if not plans:
+            return False, "no settings plans"
+        project = plans[0]["project"]
+        restore = _agy_restore_read()
+        record = restore.setdefault(project, {})
+        if record.get("agy_pending"):
+            return False, "recovery required before another apply"
+        agents, ordered = {}, []
+        for plan in plans:
+            namespace = plan.get("engine", "agy")
+            if namespace not in ("agy", "codex") or namespace in agents or plan["project"] != project:
+                return False, "invalid settings plans"
+            if plan["identity"] != plans[0]["identity"]:
+                return False, "checkout changed; preview again"
+            blocked = [item["blocked"] for item in plan["files"] if item.get("blocked")]
+            if blocked:
+                return False, "; ".join(blocked)
+            if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
+                return False, "tracked file approval required"
+            fresh = (_codex_toml_plan(project, plan["desired"]) if namespace == "codex" else
+                     _agy_exclude_plan(project, plan["group"], plan["inventory"], plan["kinds"]))
+            if fresh != plan:
+                return False, "plan changed; preview again"
+            writes = [{k: item[k] for k in ("path", "before", "after")} for item in plan["files"] if item["before"] != item["after"]]
+            owned = copy.deepcopy(plan["previous"])
+            for item in plan["files"]:
+                if item["record"]["owned"]:
+                    owned[item["path"]] = item["record"]
+                else:
+                    owned.pop(item["path"], None)
+            changed = {item["path"] for item in plan["files"]}
+            rules = {rule for rel in owned if rel not in changed for rule in _group_excludes(project, [rel])
+                     if rule in record.get(namespace + "_excludes", [])}
+            rules.update(item["git_exclude"] for item in plan["files"] if item.get("git_exclude"))
+            agents[namespace] = {"previous": plan["previous"], "next": owned, "writes": writes,
+                                 "next_excludes": sorted(rules), "stage": "prepared"}
+            ordered.append((namespace, plan))
+        ordered.sort(key=lambda pair: ("agy", "codex").index(pair[0]))
+        record["agy_pending"] = {"id": os.urandom(16).hex(), "identity": plans[0]["identity"],
+                                 "target_group": target_group, "fingerprint": fingerprint, "agents": agents}
+        write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+        try:
+            for namespace, plan in ordered:
+                for item in agents[namespace]["writes"]:
+                    path = _project_file_path(project, item["path"])
+                    expected_git = next(f["git"] for f in plan["files"] if f["path"] == item["path"])
+                    if _regular_file_text(path) != item["before"] or _agy_git_state(project, item["path"]) != expected_git:
+                        raise ValueError(f"{item['path']}: changed before write")
+                    _replace_text(path, item["after"], new_mode=0o666)
+                for item in agents[namespace]["writes"]:
+                    if _regular_file_text(_project_file_path(project, item["path"])) != item["after"]:
+                        raise ValueError(f"{item['path']}: write verification failed")
+                agents[namespace]["stage"] = "written"
+                write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+            return True, ""
+        except (OSError, ValueError) as exc:
+            try:
+                ok, error = _agy_exclude_recover_locked(project, finalize_committed=False)
+                return False, str(exc) + ("; recovery required: " + error if not ok else "")
+            except (OSError, ValueError) as recovery_error:
+                return False, f"{exc}; recovery required: {recovery_error}"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return False, str(exc)
+
+
 def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=None):
     """세트를 프로젝트에 적용한다. 스킬 링크도 플러그인 on/off도 이 프로젝트에만 걸린다
     (플러그인은 settings.local.json의 enabledPlugins에 쓴다).
