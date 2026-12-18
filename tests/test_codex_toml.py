@@ -1016,6 +1016,8 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(set(preview['inventory']['supported']), {'active@mkt', 'off@mkt'})
         self.assertEqual(set(preview['inventory']['unsupported']), {'remote@mkt', 'cached@mkt'})
         self.assertEqual(preview['protected'], ['off@mkt'])
+        group_preview = self.hud._agy_group_preview(str(self.project), 'work')
+        self.assertEqual(self.hud._group_preview_summary(group_preview)['codex']['protected'], ['off@mkt'])
         self.assertNotIn(json.dumps(['plugins', 'off@mkt', 'enabled']), preview['plan']['desired'])
         self.assertEqual(preview['plan']['desired'][json.dumps(['plugins', 'active@mkt', 'enabled'])], False)
         approved = self.hud._codex_group_preview(str(self.project), 'work', ['off@mkt'])
