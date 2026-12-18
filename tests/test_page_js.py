@@ -1364,6 +1364,7 @@ const setTimeout=fn=>fn(),selectTab=()=>{},tick=async()=>{},postJSON=async (url,
  const form=c.find(e=>e.tag==='form')[0];
  const include=form.find(e=>e.tag==='input' && e.type==='checkbox')[0]; assert(include.checked && include.disabled);
  assert(form.find(e=>e.textContent && e.textContent.includes('Skills saved: 0')).length);
+ assert(form.children.findIndex(e=>e.className==='panel-actions') < form.children.findIndex(e=>e.tag==='fieldset'));
  form.find(e=>e.tag==='input' && e.type==='text')[0].value='main'; await form.onsubmit({preventDefault(){}});
  assert.strictEqual(request.project_only,false); assert.strictEqual(request.require_members,true); assert.strictEqual(request.project,'/p');
 })().catch(e=>{console.error(e);process.exit(1)});

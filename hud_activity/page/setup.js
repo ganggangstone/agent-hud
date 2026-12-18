@@ -187,7 +187,6 @@ function renderSetupSave(container, panel, instructions){
       else choices.push({pick, source: variants[0].source});
       skills.appendChild(label);
     }
-    form.appendChild(skills);
     const summary = document.createElement('p'); summary.className = 'setup-snapshot-summary';
     form.appendChild(summary);
     const updateSummary = () => {
@@ -203,6 +202,8 @@ function renderSetupSave(container, panel, instructions){
     cancel.onclick = () => form.remove();
     const buttons = document.createElement('div'); buttons.className = 'panel-actions'; buttons.append(save, cancel);
     form.appendChild(buttons);
+    // 긴 프로젝트 스킬 목록을 내리지 않아도 저장 단추를 볼 수 있다.
+    form.appendChild(skills);
     form.onsubmit = async e => {
       e.preventDefault();
       const group = name.value.trim();
