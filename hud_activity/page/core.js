@@ -445,12 +445,12 @@ function agyReason(reason){
   return reason;
 }
 // Show the server's read-only plan; the confirmation is bound to its fingerprint.
-function agyApprovalDialog(result, scope){
+function agyApprovalDialog(result, scope, stopping = false){
   return new Promise(resolve => {
     const el = (tag, cls, text) => { const x = document.createElement(tag); if(cls) x.className = cls; if(text !== undefined) x.textContent = text; return x; };
     const overlay = el('div', 'agy-overlay');
     const dialog = el('div', 'agy-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
-    const heading = el('h2', '', t().agy_preview_title); dialog.appendChild(heading);
+    const heading = el('h2', '', stopping ? t().agy_stop_preview_title : t().agy_preview_title); dialog.appendChild(heading);
     dialog.appendChild(el('p', '', t().agy_scope_help));
     dialog.appendChild(el('p', '', t().agy_restore_help));
     const checks = [], approvals = {}, plans = scope === 'repo' ? Object.entries(result.previews || {}) : [[result.preview?.project || result.recovery?.project, {ok: result.ok, preview: result.preview, error: result.error, recovery: result.recovery}]];
@@ -528,7 +528,7 @@ function agyApprovalDialog(result, scope){
       eligible++;
       dialog.appendChild(box);
     }
-    const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', t().set_apply);
+    const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', stopping ? t().set_clear : t().set_apply);
     cancel.type = apply.type = 'button';
     const update = () => { apply.disabled = !eligible || checks.some(x => approvals[x.path] && !x.cb.checked); };
     for(const check of checks) check.cb.onchange = update;
@@ -550,7 +550,7 @@ async function assignSet(name, btn, scope, fromGroup){
       btn.textContent = t().agy_loading;
       const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup, codex_enables:codexEnables});
       if(!preview.ok && scope !== 'repo' && !preview.recovery){ alert(t().assign_failed + (preview.error || t().error)); return; }
-      approved = await agyApprovalDialog(preview, scope);
+      approved = await agyApprovalDialog(preview, scope, !name);
       if(!approved) return;
       if(!approved.repreview) break;
       codexEnables[approved.repreview.project] = approved.repreview.enabled;

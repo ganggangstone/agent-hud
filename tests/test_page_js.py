@@ -1442,9 +1442,9 @@ class El {
   find(fn, out=[]){for(const x of this.children){if(fn(x))out.push(x); x.find(fn,out)} return out}
 }
 const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
-const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', codex_settings_change:'Codex settings', codex_trust_warning:'Trust needed', codex_enable_choice:'User disabled', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
+const text = {agy_preview_title:'Review', agy_stop_preview_title:'Review before stopping', agy_exclude_key:'Excluded names', codex_settings_change:'Codex settings', codex_trust_warning:'Trust needed', codex_enable_choice:'User disabled', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
   agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
-  agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_no_file_changes:'No Antigravity files change', agy_skipped_blocked:'agy skipped; Claude can still apply', agy_same_name:'All copies would be hidden; HUD leaves this name visible', agy_worktrees:'Affected worktrees', agy_recovery_note:'Recovery needed', agy_ownership_recovery_note:'Ownership will be relinquished and files remain unchanged', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
+  agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_no_file_changes:'No Antigravity files change', agy_skipped_blocked:'agy skipped; Claude can still apply', agy_same_name:'All copies would be hidden; HUD leaves this name visible', agy_worktrees:'Affected worktrees', agy_recovery_note:'Recovery needed', agy_ownership_recovery_note:'Ownership will be relinquished and files remain unchanged', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', set_clear:'Stop applying', error:'Error'};
 const t = () => text;
 """ + function + r"""
 (async () => {
@@ -1502,6 +1502,10 @@ const t = () => text;
   assert.strictEqual(reviewedBoxes[1].checked,true); assert.strictEqual(reviewedApply.disabled,true);
   reviewedBoxes[0].checked=true; reviewedBoxes[0].onchange(); reviewedApply.onclick();
   assert.deepStrictEqual(await reviewed,{agy_approval:{project:'/p',fingerprint:'new',files:['.codex/config.toml'],codex_enable:['plug@m']}});
+  const stop = agyApprovalDialog({ok:true,preview:{project:'/p',fingerprint:'off',plan:{files:[]}}},'project',true);
+  const stopRoot=document.body.children[8], stopButton=stopRoot.find(x=>x.tag==='button'&&x.textContent==='Stop applying')[0];
+  assert(stopRoot.textContent.includes('Review before stopping')); stopButton.onclick();
+  assert.deepStrictEqual(await stop,{agy_approval:{project:'/p',fingerprint:'off',files:[]}});
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
