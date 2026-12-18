@@ -255,8 +255,39 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
     }
     body.appendChild(note);
   }
+  const lines = groupAgentLines(g);
+  if(lines) body.appendChild(lines);
   card.appendChild(body);
   return card;
+}
+// 에이전트마다 그룹이 칸별로 어떻게 되는지: 자동 적용 / 실행 명령 필요 / 지원 안 함.
+// Codex·agy 의 근거: codex-cli 0.177.4, agy 1.5.32 실측(agy 는 agy acp 로만 쟀고 대화형 화면은 미확인).
+function groupAgentLines(g){
+  if(!g.disk_outcome) return null;
+  const AUTO = 'auto', CMD = 'cmd', NONE = 'none';
+  const agyDir = !!g.disk_outcome.Antigravity?.needs_dir?.length;
+  const cells = [  // 그룹 스킬 보임, 그룹 밖 스킬 숨김, 이름 칠 때만, 플러그인 켜기·끄기
+    ['Claude Code', [AUTO, AUTO, AUTO, AUTO], {}],
+    ['Codex', [AUTO, g.codex_command ? CMD : AUTO, NONE, NONE], {1: t().group_tip_codex_cmd}],
+    ['Antigravity', [agyDir ? CMD : AUTO, NONE, NONE, NONE], {0: t().group_tip_agy_cmd}],
+  ];
+  const names = [t().group_cell_visible, t().group_cell_exclude, t().group_cell_manual, t().group_cell_plugin];
+  const states = {[AUTO]: t().group_state_auto, [CMD]: t().group_state_cmd, [NONE]: t().group_state_none};
+  const note = gcEl('div', 'gc-note');
+  note.appendChild(gcEl('div', '', t().group_agents));
+  for(const [agent, row, tips] of cells){
+    const line = gcEl('div', '');
+    line.appendChild(document.createTextNode(`${agent} — `));
+    row.forEach((state, i) => {
+      if(i) line.appendChild(document.createTextNode(' · '));
+      const cell = gcEl('span', '', `${names[i]} ${states[state]}`);
+      if(state === CMD) cell.title = tips[i];
+      else if(state === NONE) cell.title = t().group_tip_none;
+      line.appendChild(cell);
+    });
+    note.appendChild(line);
+  }
+  return note;
 }
 function renderGroupsTab(c, p, d, sp){
   c.className = 'skills-tab';

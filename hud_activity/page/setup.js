@@ -276,6 +276,13 @@ function renderGroupOutcome(container, group, project){
     });
     copy.title = group.codex_command;
   }
+  if(group.agy_command){
+    const copy = button(t().group_agy_copy, async () => {
+      try{ await navigator.clipboard.writeText(group.agy_command); copy.textContent = t().group_codex_copied; }
+      catch(e){ window.prompt('', group.agy_command); }
+    });
+    copy.title = group.agy_command;
+  }
   container.appendChild(strip);
 }
 

@@ -740,6 +740,16 @@ const disk = card0.find(e => e.className === 'gc-disk')[0];
 assert(disk.textContent.includes('Claude Code 3/3') && disk.textContent.includes('Codex 2/3') && disk.textContent.includes('draft'));
 assert(byText(disk, T.en.group_reapply) && byText(disk, T.en.group_codex_copy) && !byText(disk, T.en.disk_verify_copy));
 assert.strictEqual(named(c, 'video').find(e => e.className === 'gc-disk').length, 0);
+// 카드의 에이전트별 줄: 칸마다 자동 적용 / 실행 명령 필요 / 지원 안 함 (Codex 는 명령이 있을 때, agy 는 밖을 가리키는 링크가 있을 때만 「실행 명령 필요」)
+const cell = (card, agent) => card.find(e => e.tag === 'div' && e.textContent.startsWith(agent + ' — '))[0].textContent;
+const T_ = T.en, row_ = (v, x, m, p) => `${T_.group_cell_visible} ${v} · ${T_.group_cell_exclude} ${x} · ${T_.group_cell_manual} ${m} · ${T_.group_cell_plugin} ${p}`;
+assert.strictEqual(cell(card0, 'Claude Code'), 'Claude Code — ' + row_('automatic', 'automatic', 'automatic', 'automatic'));
+assert.strictEqual(cell(card0, 'Codex'), 'Codex — ' + row_('automatic', 'needs a launch command', 'not supported', 'not supported'));
+assert.strictEqual(cell(card0, 'Antigravity'), 'Antigravity — ' + row_('automatic', 'not supported', 'not supported', 'not supported'));
+const agyCard = cards(draw([{...cur, codex_command: '', agy_command: 'cd /p && agy --add-dir /a', disk_outcome: {...cur.disk_outcome, Antigravity: {found: 0, expected: 1, missing: [], needs_dir: ['outline'], add_dirs: ['/a'], instructions: true}}}]))[0];
+assert.strictEqual(cell(agyCard, 'Codex'), 'Codex — ' + row_('automatic', 'automatic', 'not supported', 'not supported'));
+assert(!byText(card0, T_.group_agy_copy) && byText(agyCard, T_.group_agy_copy), 'agy 명령 단추는 명령이 있을 때만');
+assert.strictEqual(cell(agyCard, 'Antigravity'), 'Antigravity — ' + row_('needs a launch command', 'not supported', 'not supported', 'not supported'));
 const okCard = cards(draw([{...cur, disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true}}, codex_command: ''}]))[0];
 assert(byText(okCard, T.en.disk_verify_copy) && !byText(okCard, T.en.group_codex_copy));
 // 저장 단추 둘은 같은 동작: 스킬 탭으로 보내고 폼을 열도록 요청한다
