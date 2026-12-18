@@ -722,6 +722,11 @@ const looseSegs = subs(split)[1].find(e => e.className === 'skt-seg');
 assert.deepStrictEqual(looseSegs.map(s => s.children.map(b => b.ariaPressed)), [['false', 'false', 'true'], ['false', 'false', 'true']]);
 looseSegs[0].children[0].onclick({stopPropagation(){}}); assert.deepStrictEqual(calls.pop(), ['edit', 'add', 'dev', 'free', 'skill', undefined]);
 assert(groupConfirm({name: 'dev', members: [plugin]}, '/p').includes('Skills only: mp@x (2)'));
+// 2차 사용성 관찰: 스킬별 선택은 플러그인 목록과 구분해 보여 준다.
+const confirmSkills = groupConfirm({name:'review',confirm_excluded_skills:['other'],members:[
+  {kind:'skill',name:'review-helper',mode:'always'}, {kind:'skill',name:'call-me',mode:'manual'},
+  {kind:'skill',name:'disabled',mode:'exclude'}]}, '/p');
+assert(confirmSkills.includes('Enabled plugins: -') && confirmSkills.includes('Always: review-helper') && confirmSkills.includes('By name: call-me') && confirmSkills.includes('Off: other, disabled'));
 // 없어진 구성원·스킬 설정은 「없어짐」으로 보이고, 구성원은 세 칸 없이 빼기만 남는다
 const gone = [{name: 'old@x', kind: 'plugin', mode: 'always', on: false, missing: true, skills: []},
   {name: 'ghost', kind: 'skill', mode: 'always', on: false, missing: true}];

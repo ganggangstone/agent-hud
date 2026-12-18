@@ -174,9 +174,20 @@ function groupConfirm(g, project){
   const on = (g.members || []).filter(m => m.mode !== 'exclude' && !m.missing);
   const plugins = on.filter(m => m.kind === 'plugin');
   const gone = (g.members || []).filter(m => m.mode !== 'exclude' && m.missing).map(m => m.name);
+  const modes = {always: [], manual: [], exclude: [...(g.confirm_excluded_skills || [])]};
+  const add = (name, mode) => { if(!modes[mode].includes(name)) modes[mode].push(name); };
+  for(const member of g.members || []){
+    if(member.missing) continue;
+    if(member.kind === 'skill') add(member.name, member.mode === 'exclude' ? 'exclude' : member.manual_only ? 'manual' : member.plugin_skill ? 'always' : member.mode);
+    if(member.kind === 'plugin') for(const skill of member.skills || []){
+      if(skill.missing) continue;
+      add(`${member.name}: ${skill.alias || skill.name}`, member.mode === 'exclude' || skill.mode === 'exclude' ? 'exclude' : skill.manual_only ? 'manual' : skill.mode);
+    }
+  }
   return t().assign_confirm(g.name, project, plugins.filter(m => !m.split).map(m => m.name).join(', ') || '-',
     on.filter(m => m.kind === 'skill').length, !!g.instructions,
     plugins.filter(m => m.split).map(m => t().group_split_count(m.name, m.skills.filter(s => s.mode !== 'exclude' && !s.missing).length)).join(', '))
+    + '\n\n' + t().confirm_skill_modes(modes.always.join(', ') || '-', modes.manual.join(', ') || '-', modes.exclude.join(', ') || '-')
     + (gone.length ? '\n\n' + t().assign_confirm_gone(gone.join(', ')) : '');
 }
 function groupAddSelect(p, g){
