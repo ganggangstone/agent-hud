@@ -1283,8 +1283,8 @@ d.sessions = true; renderOnboarding(d); assert.strictEqual(document.activeElemen
 const oldButton = host.find(e => e.dataset.obKey === 'copy-claude')[0]; selectedProject = '/other'; copied = 'unchanged'; await oldButton.onclick(); assert.strictEqual(copied, 'unchanged'); selectedProject = ''; renderOnboarding(d);
 renderOnboarding(d); assert(host.textContent.includes('Copied')); // G3: polling keeps feedback
 await host.find(e => e.textContent === 'Ask AI to set up')[0].onclick();
-// 지시서: AI에게 맡기는 문장의 내용과 승인 요청을 보존한다.
-assert.strictEqual(copied, `Set up Agent HUD for this project. Read ` + '`agent-hud --help`' + ` and the README "For AI agents" section, then (1) connect live activity for the agents I use, (2) register this project, and (3) save the currently enabled skills as a group named 'main'. Before changing configuration files, show me the changes and ask for my permission.`);
+// isol 결정 2026-12-18 「권장대로」: PATH 대안과 프로젝트 선등록을 첫 줄에 더하고 기존 문장을 보존한다.
+assert.strictEqual(copied, `If agent-hud is not on PATH, follow the installation location in the README, and register this project first.\nSet up Agent HUD for this project. Read ` + '`agent-hud --help`' + ` and the README "For AI agents" section, then (1) connect live activity for the agents I use, (2) register this project, and (3) save the currently enabled skills as a group named 'main'. Before changing configuration files, show me the changes and ask for my permission.`);
 lastState.onboarding = d; setLang('ko');
 assert(host.textContent.includes('이 프로젝트에서 관측 꺼짐'));
 assert(host.textContent.includes('○ 라이브 현황 확인'));
@@ -1318,7 +1318,7 @@ assert(host.textContent.includes('Select a project to check'));
 assert(host.textContent.includes('+ add a folder'));
 lang = 'ko'; renderOnboarding(d);
 await host.find(e => e.textContent === 'AI 에게 맡기기')[0].onclick();
-assert.strictEqual(copied, `Agent HUD 를 이 프로젝트에 설정해줘. ` + '`agent-hud --help`' + ` 와 README 의 "For AI agents" 절을 읽고, (1) 내가 쓰는 에이전트에 라이브 현황을 연결하고 (2) 이 프로젝트를 등록하고 (3) 지금 켜진 스킬을 'main' 그룹으로 저장해줘. 설정 파일을 바꾸기 전에 바뀔 내용을 보여 주고 내 허락을 받아줘.`);
+assert.strictEqual(copied, `agent-hud 가 PATH 에 없으면 README 의 설치 위치를 따르고, 먼저 이 프로젝트를 등록해줘.\nAgent HUD 를 이 프로젝트에 설정해줘. ` + '`agent-hud --help`' + ` 와 README 의 "For AI agents" 절을 읽고, (1) 내가 쓰는 에이전트에 라이브 현황을 연결하고 (2) 이 프로젝트를 등록하고 (3) 지금 켜진 스킬을 'main' 그룹으로 저장해줘. 설정 파일을 바꾸기 전에 바뀔 내용을 보여 주고 내 허락을 받아줘.`);
 
 
 })().catch(e => { console.error(e); process.exit(1); });
