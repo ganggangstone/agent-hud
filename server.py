@@ -2325,6 +2325,7 @@ def collect_skills(ctx):
         "agents": SKILL_AGENTS,
         "loaded": _loaded_count(rows),
         "project_skill_options": _project_snapshot_skills(project_dir, index, overrides),
+        "snapshot_current_skills": _snapshot_current_members(project_dir, overrides)["shown_skills"],
         "tokens": tokens,
         "load": session_load(project_dir, tokens),
         "has_local": has_local,
@@ -3063,6 +3064,31 @@ def _project_snapshot_skills(project_dir, index, overrides):
     return {name: list(variants.values()) for name, variants in sorted(options.items())}
 
 
+def _snapshot_current_members(project_dir, overrides=None):
+    """The actual Claude switches saved by the current-switches snapshot."""
+    overrides = skill_overrides(project_dir)[0] if overrides is None else overrides
+    enabled, _ = plugin_state(project_dir)
+    manual, pins = [], {}
+    for skill_name, hit in sorted(loose_claude_skills(project_dir).items()):
+        value = overrides.get(skill_name)
+        if value == "off":
+            continue
+        skill_path = hit["claude_path"]
+        skill_dir = os.path.dirname(skill_path)
+        folder = os.path.basename(skill_dir)
+        source = local_path(skill_dir)
+        if not _valid_skill_name(folder) or not _skill_file_readable(source):
+            continue
+        pins[folder] = source
+        if value == "user-invocable-only" or _manual_only(skill_path):
+            manual.append(folder)
+    plugins = sorted(p for p in known_plugin_names() if enabled.get(p))
+    names = list(pins)
+    known = plugin_skills()
+    names.extend(f"{plugin}: {name}" for plugin in plugins for name in sorted(known.get(plugin, {})))
+    return {"plugins": plugins, "skills": list(pins), "sources": pins, "manual": manual, "shown_skills": names}
+
+
 def snapshot_group(name, project_dir, *, project_only=False, instructions="", selected_skills=None, require_members=False):
     name = name.strip() if isinstance(name, str) else ""
     if not name:
@@ -3095,21 +3121,9 @@ def snapshot_group(name, project_dir, *, project_only=False, instructions="", se
                         manual.append(folder)
                 entry = {"plugins": [], "skills": list(pins), "project_only": True}
             else:
-                enabled, _ = plugin_state(project_dir)
-                for skill_name, hit in sorted(loose_claude_skills(project_dir).items()):
-                    value = overrides.get(skill_name)
-                    if value == "off":
-                        continue
-                    skill_path = hit["claude_path"]
-                    skill_dir = os.path.dirname(skill_path)
-                    folder = os.path.basename(skill_dir)
-                    source = local_path(skill_dir)
-                    if not _valid_skill_name(folder) or not _skill_file_readable(source):
-                        continue
-                    pins[folder] = source
-                    if value == "user-invocable-only" or _manual_only(skill_path):
-                        manual.append(folder)
-                entry = {"plugins": sorted(p for p in known_plugin_names() if enabled.get(p)), "skills": list(pins)}
+                current = _snapshot_current_members(project_dir, overrides)
+                pins, manual = current["sources"], current["manual"]
+                entry = {"plugins": current["plugins"], "skills": current["skills"]}
             if require_members and not (entry["skills"] or any(plugin_skills().get(p) for p in entry["plugins"])):
                 return False, "No enabled skills"
             if pins:

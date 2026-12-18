@@ -1340,7 +1340,7 @@ class El {
  querySelector(sel){return this.find(e=>'.'+e.className===sel)[0] || null;}
 }
 const document={createElement:t=>new El(t),createTextNode:t=>Object.assign(new El('text'),{textContent:t})};
-const labels={group_snapshot:'Save', setup_name:'Name', setup_instructions:'Instructions',setup_include_global:'Global',setup_select_skills:'Skills',group_cancel_instructions:'Cancel',group_update_failed:'Error',error:'Error',setup_sources:'Sources'};
+const labels={group_snapshot:'Save', setup_name:'Name', setup_instructions:'Instructions',setup_include_global:'Global',setup_select_skills:'Skills',group_cancel_instructions:'Cancel',group_update_failed:'Error',error:'Error',setup_sources:'Sources',snapshot_skill_count:n=>`Skills saved: ${n}`,snapshot_empty_warning:'Empty group turns other skills off'};
 const t=()=>labels; let selectedProject='/p',saveFormRequest='/p',saveCurrentSwitchesRequest='/p',savedSetup,polling=true,request;
 const setTimeout=fn=>fn(),selectTab=()=>{},tick=async()=>{},postJSON=async (url,data)=>{request=data;return {ok:true}};
 """ + fn + r"""
@@ -1348,6 +1348,7 @@ const setTimeout=fn=>fn(),selectTab=()=>{},tick=async()=>{},postJSON=async (url,
  const c=new El('root'); renderSetupSave(c,{project_dir:'/p', project_skill_options:{example:[{source:'/p/example'}]}},{sync_project:'/p'});
  const form=c.find(e=>e.tag==='form')[0];
  const include=form.find(e=>e.tag==='input' && e.type==='checkbox')[0]; assert(include.checked && include.disabled);
+ assert(form.find(e=>e.textContent && e.textContent.includes('Skills saved: 0')).length);
  form.find(e=>e.tag==='input' && e.type==='text')[0].value='main'; await form.onsubmit({preventDefault(){}});
  assert.strictEqual(request.project_only,false); assert.strictEqual(request.require_members,true); assert.strictEqual(request.project,'/p');
 })().catch(e=>{console.error(e);process.exit(1)});
