@@ -255,13 +255,20 @@ Agent HUD's ON/OFF switches update Claude Code settings only. It does not manage
 agents' individual skill activation settings. Changing groups also adds or removes
 project skill links, which can change the skills other agents discover.
 
-| | In the group | Not in the group |
-|---|---|---|
-| Claude Code | On | Plugins and skills outside a plugin are turned off |
-| Codex, Antigravity, Cursor, Copilot | Skills are read (Antigravity under the link condition above) | Not turned off by Agent HUD |
+The group card shows, per agent and per column, whether it is automatic, needs a launch command, or is not supported.
+
+| | Group skills visible | Others outside the group hidden | Name only | Plugin on/off |
+|---|---|---|---|---|
+| Claude Code | Automatic | Automatic | Automatic | Automatic |
+| Codex | Visible through links in the project's `.agents/skills` | Needs a launch command (`codex -c`) | Not supported | Not supported |
+| Antigravity | Visible if the link points inside the project. If it points outside (`~/.claude/skills` and so on), start it with `agy --add-dir` (checked with `agy acp`; the interactive screen is not checked) | Not supported | Not supported | Not supported |
+| Cursor, Copilot | Skills are read | Not turned off by Agent HUD | – | – |
+
+"Not supported" means Agent HUD does not write that setting yet. Some of these columns can be done with the CLI's own settings (below).
 
 Under an applied group, the dashboard lists by agent the skills outside the group that are still read.
-Codex can't disable global skills from project config, so a button copies a `codex -c ...` command that hides them for that run only.
+Codex can't disable global skills from project config, so a button copies a `codex -c ...` command that hides them for that run only. `-c` and `-p` merge with the user's existing rules, and `-c` wins on a conflict (codex-cli 0.177.4, measured).
+When a group link points outside the working folder, a button copies an `agy --add-dir <parent folder of the link target> ...` command for Antigravity. Agent HUD only copies the command and never runs it; `agent-hud apply` in a terminal prints the same command.
 The Codex count includes Codex plugins and built-in skills.
 
 What Agent HUD does not do differs from what each CLI can do with its own settings. Codex 0.177.4 can turn off plugins (`[plugins."name@market"] enabled`) and all built-in skills (`[skills.bundled] enabled = false`) from a trusted project's `.codex/config.toml`, but a single skill only with run arguments (`-p`, `-c`). Antigravity 1.5.32 drops global (`~/.gemini/config/skills`, `~/.agents/skills`), built-in and project skills from the model's list with a top-level `exclude` in the project's `.agents/skills.json`, and plugins with one in `.agents/plugins.json` (skills in `~/.gemini/antigravity-cli/skills` and a single skill inside a plugin stayed). It also follows `disable-model-invocation` in the frontmatter. Agent HUD does not write these settings yet.

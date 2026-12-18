@@ -19,7 +19,7 @@ Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 �
 |---|---|---|---|
 | Claude Code | 됨 [실측] | 됨 [실측] | 됨. 상위 폴더, `.claude/CLAUDE.md`, 규칙, `AGENTS.md` 대체, `claudeMdExcludes`, `@` 가져오기 반영 [실측] |
 | Codex | 안 됨. 자체 설정으로 끈 것은 읽어서 표시. CLI에서는 가능: 스킬 하나는 실행 인자 `-p`/`-c`, 플러그인과 내장 스킬은 프로젝트 `config.toml` [실측, 0.177.4] | 됨 (`.agents/skills`) [문서] | 됨. Git 루트부터 폴더마다, 대체 파일 이름과 크기 한도 반영 [실측]. 빈 `AGENTS.override.md`는 같은 폴더의 `AGENTS.md`를 막음 [실측] |
-| Antigravity | 안 됨. CLI에서는 가능: 프로젝트 `.agents/skills.json`의 최상위 `exclude` [실측, 1.5.32], HUD는 아직 쓰지 않음 | 됨 (`.agents/skills`) [문서]. 다만 작업 폴더 밖을 가리키는 링크는 읽지 않았음 [실측: `agy acp`, 대화형 화면 미확인] | 됨. 시작 폴더의 지침과 `always_on` 규칙 [실측], 전역 지침과 규칙 [문서] |
+| Antigravity | 안 됨. CLI에서는 가능: 프로젝트 `.agents/skills.json`의 최상위 `exclude` [실측, 1.5.32], HUD는 아직 쓰지 않음 | 됨 (`.agents/skills`) [문서]. 다만 작업 폴더 밖을 가리키는 링크는 `agy --add-dir <링크 대상의 부모 폴더>`로 띄워야 읽음. HUD가 복사할 명령을 보여 줌 [실측: `agy acp`, 대화형 화면 미확인] | 됨. 시작 폴더의 지침과 `always_on` 규칙 [실측], 전역 지침과 규칙 [문서] |
 | Cursor | 안 됨 | 됨. 다만 전역 폴더도 읽어 프로젝트별로 나눌 수 없음 [문서] | 부분. 루트 `AGENTS.md`만 셈 [미확인: 규칙 파일 집계, [#35](../../../issues/35)] |
 | Copilot | 안 됨 | 됨. 다만 전역 폴더도 읽어 프로젝트별로 나눌 수 없음 [문서] | 부분. `.github/copilot-instructions.md`와 루트 `AGENTS.md`만 셈 [미확인: [#35](../../../issues/35)] |
 
