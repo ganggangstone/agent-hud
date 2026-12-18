@@ -62,6 +62,23 @@ class CodexTomlPatchTest(unittest.TestCase):
         Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': ['keep'], 'excluded': ['keep'], 'sources': {'keep': str(source)}, 'plugins': []}}))
         self.assertEqual(self.hud._group_preview_summary(self.hud._agy_group_preview(str(self.project), 'work'))['claude']['skills'], 0)
 
+    def test_reapply_summary_matches_visible_changes(self):
+        # A3 follow-up: already applied files do not appear as changes.
+        home = Path(os.environ['HOME'])
+        for name in ('keep', 'other'):
+            skill = home / '.agents/skills' / name / 'SKILL.md'
+            skill.parent.mkdir(parents=True)
+            skill.write_text(f'---\nname: {name}\ndescription: test\n---\nbody\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': ['keep'], 'sources': {'keep': str(home / '.agents/skills/keep')}, 'plugins': []}}))
+        self.hud.set_link_dirs(str(self.project), ['.claude/skills', '.agents/skills'])
+        plan = self.hud._agy_group_preview(str(self.project), 'work')
+        ok, err = self.hud.assign_set_approved('work', str(self.project), plan['fingerprint'], [])
+        self.assertTrue(ok, err)
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        public = self.hud._agy_public_preview(preview, summary=True)
+        self.assertEqual(public['summary']['agy']['files'], [])
+        self.assertIs(public['summary']['claude']['settings_change'], False)
+
     def test_group_preview_summary_http_does_not_write(self):
         # User request: the real preview endpoint leaves project and recovery bytes untouched.
         Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))

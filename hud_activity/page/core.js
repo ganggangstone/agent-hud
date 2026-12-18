@@ -477,7 +477,7 @@ function agyApprovalDialog(result, scope, stopping = false){
           plan:{files:(entry.recovery.paths || []).map(path => ({path, recovery:true, tracked_approval_required:true}))}};
       }
       if(!preview){ box.appendChild(el('p', 'agy-warning', entry.error || t().error)); dialog.appendChild(box); continue; }
-      const files = preview.plan?.files || [];
+      const files = (preview.plan?.files || []).filter(file => file.blocked || file.recovery || file.approval_required);
       const summary = agentPreviewSummary(preview);
       if(summary) box.appendChild(el('p', 'agy-summary', summary));
       let blocked = files.some(file => file.blocked);

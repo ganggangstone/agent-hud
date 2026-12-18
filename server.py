@@ -4375,13 +4375,32 @@ def _group_preview_summary(preview):
                       if name in selected and (flat['sources'].get(name) or sources.get(name)))
     managed = '.claude/skills' in link_dirs(project)
     changed = bool(_override_drift(project, entry)) if managed else False
+    if managed and not changed and not flat['split'] and preview['group_name']:
+        loose = set(loose_claude_skills(project))
+        if selected <= loose:
+            local = _local_switches(project)
+            plugins = dict(local['enabledPlugins'])
+            plugins.update({name: name in set(flat['plugins']) for name in known_plugin_names()})
+            overrides = dict(local['skillOverrides'])
+            shared = skill_overrides(project)[1]
+            for name in loose:
+                value = 'user-invocable-only' if name in flat['manual'] else 'on' if name in selected else 'off'
+                if value != 'on' or (shared.get(name) in SKILL_OVERRIDE_VALUES and shared[name] != 'on'):
+                    overrides[name] = value
+                else:
+                    overrides.pop(name, None)
+            changed = plugins != local['enabledPlugins'] or overrides != local['skillOverrides']
+        else:
+            changed = None
+    elif managed and not changed:
+        changed = None
     codex = preview.get('codex', {})
     codex_file = next(iter(codex.get('plan', {}).get('files', [])), {})
     files = [item for item in preview['plan']['files'] if not item.get('blocked') and item.get('approval_required')]
     names = sorted({name for item in files for name in set(item.get('current', [])) ^ set(item.get('value', []))})
     return {'stopping': not bool(preview['group_name']),
             'claude': {'skills': skill_count, 'excluded': len(set(loose_claude_skills(project)) - selected),
-                       'settings_change': True if changed else None if managed else False},
+                       'settings_change': changed},
             'codex': {'changed': bool(codex_file.get('approval_required')), 'blocked': codex_file.get('blocked'),
                       'keys': len(codex_file.get('current', [])), 'command_required': bool(_codex_command(project, entry)),
                       'protected': codex.get('protected', []), 'trust': codex.get('trust')},
