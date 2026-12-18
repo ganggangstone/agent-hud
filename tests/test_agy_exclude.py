@@ -664,6 +664,50 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
         self.assertEqual(info.read_text(), old)
 
+    def test_interrupted_git_exclude_commit_recovers_rule_and_file(self):
+        # design-A §5: if assignment and disk both match after interruption,
+        # finish the pending record rather than undoing the applied group.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        original_write = self.hud.write_json
+        def fail_finalize(path, data, **kwargs):
+            if path == self.hud.SETS_FILE + ".restore" and data.get(str(self.project), {}).get("agy") and not data[str(self.project)].get("agy_pending"):
+                raise OSError("interrupted restore record")
+            return original_write(path, data, **kwargs)
+        with patch.object(self.hud, "write_json", side_effect=fail_finalize):
+            ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("interrupted restore record", error)
+        info = self.project / ".git/info/exclude"
+        self.assertIn("/.agents/skills.json\n", info.read_text())
+        self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "required")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertTrue(self.skills.exists())
+        self.assertIn("/.agents/skills.json\n", info.read_text())
+        self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "none")
+        off = self.hud._agy_group_preview(str(self.project), "")
+        self.assertTrue(self.hud.assign_set_approved("", str(self.project), off["fingerprint"], [])[0])
+        self.assertFalse(self.skills.exists())
+        self.assertNotIn("/.agents/skills.json\n", info.read_text())
+
+    def test_reapply_failure_still_rolls_back_even_if_group_name_matches(self):
+        # design-A §5: failed Claude phase reverses this transaction even when
+        # the group was already active before the reapply.
+        self.make(self.home / ".agents/skills/one/SKILL.md", "---\nname: one\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        with patch.object(self.hud, "link_dirs", return_value=[".claude/skills"]):
+            first = self.hud._agy_group_preview(str(self.project), "work")
+            self.assertTrue(self.hud.assign_set_approved("work", str(self.project), first["fingerprint"], [])[0])
+            before = self.skills.read_bytes()
+            self.make(self.home / ".agents/skills/two/SKILL.md", "---\nname: two\ndescription: x\n---\nbody\n")
+            second = self.hud._agy_group_preview(str(self.project), "work")
+            with patch.object(self.hud, "_set_plugins", return_value=(False, "switch failed")):
+                ok, _ = self.hud.assign_set_approved("work", str(self.project), second["fingerprint"], [])
+            self.assertFalse(ok)
+            self.assertEqual(self.skills.read_bytes(), before)
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()

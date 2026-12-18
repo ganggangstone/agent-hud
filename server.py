@@ -3692,8 +3692,31 @@ def _agy_public_preview(preview):
     return public
 
 
-def _agy_exclude_recover_locked(project_dir):
-    """Reverse only pending writes which still equal the HUD output."""
+def _agy_pending_group_complete(project_dir, pending, record):
+    """Recognize a committed group only from assignment and actual disk state."""
+    target = pending["target_group"]
+    if read_json(SETS_FILE, {}).get(project_dir) != (target or None):
+        return False
+    try:
+        for item in pending["writes"]:
+            if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
+                return False
+        if not target:
+            return not any(record.get(key) for key in ("instructions", "links", "enabledPlugins", "skillOverrides", "excludes"))
+        status = _task_group_status(project_dir)
+        if status["definition"] != "current" or status["instructions"] in ("pending", "conflict"):
+            return False
+        if ".claude/skills" in link_dirs(project_dir):
+            rows = collect_skills({"project_dir": project_dir})["rows"]
+            if _group_disk_outcome(project_dir, target, rows)["Claude Code"]["missing"]:
+                return False
+        return True
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
+    """Finish an already committed group, otherwise reverse only this write."""
     restore = _agy_restore_read()
     record = restore.get(project_dir, {})
     pending = record.get("agy_pending")
@@ -3701,6 +3724,9 @@ def _agy_exclude_recover_locked(project_dir):
         return True, ""
     if pending.get("identity") != _checkout_identity(project_dir):
         return False, "checkout identity changed; recovery required"
+    if finalize_committed and "target_group" in pending and _agy_pending_group_complete(project_dir, pending, record):
+        _agy_exclude_finalize_locked(project_dir)
+        return True, "already complete"
     errors = []
     for item in reversed(pending["writes"]):
         try:
@@ -3756,7 +3782,7 @@ def _agy_exclude_finalize_locked(project_dir):
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
 
 
-def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False, locked=False, defer_commit=False, authorization_fingerprint=None):
+def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False, locked=False, defer_commit=False, authorization_fingerprint=None, target_group=None):
     """Apply an unchanged plan only after overall and tracked-file approval."""
     try:
         with (nullcontext() if locked else _group_transaction()):
@@ -3790,6 +3816,8 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                                      "identity": plan["identity"], "next": owned,
                                      "next_excludes": sorted(next_excludes),
                                      "fingerprint": authorization_fingerprint}
+            if target_group is not None:
+                record["agy_pending"]["target_group"] = target_group
             write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
             try:
                 for item in writes:
@@ -3805,7 +3833,7 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                 return (False, "; ".join(blocked)) if blocked else (True, "")
             except (OSError, ValueError) as e:
                 try:
-                    ok, error = _agy_exclude_recover_locked(project)
+                    ok, error = _agy_exclude_recover_locked(project, finalize_committed=False)
                     return False, str(e) + ("; recovery required: " + error if not ok else "")
                 except (OSError, ValueError) as recovery_error:
                     return False, f"{e}; recovery required: {recovery_error}"
@@ -4074,6 +4102,8 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
             ok, error = _agy_exclude_recover_locked(project_dir)
             if not ok:
                 return False, "agy recovery required: " + error
+            if error == "already complete":
+                return True, ""
             return False, "agy recovered; preview again"
         _agy_group_preflight(name, project_dir)
         preview = _agy_group_preview(project_dir, name)
@@ -4087,7 +4117,7 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
         ok, error = _agy_exclude_apply(plan, approved=True, approved_paths=approved_paths,
-                                       locked=True, defer_commit=True, authorization_fingerprint=fingerprint)
+                                       locked=True, defer_commit=True, authorization_fingerprint=fingerprint, target_group=name)
         if not ok:
             return False, error
         try:
@@ -4095,7 +4125,7 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         except (OSError, ValueError) as exc:
             ok, error = False, str(exc)
         if not ok:
-            recovered, recovery_error = _agy_exclude_recover_locked(project_dir)
+            recovered, recovery_error = _agy_exclude_recover_locked(project_dir, finalize_committed=False)
             return False, error + ("; agy recovery required: " + recovery_error if not recovered else "")
         assignment = read_json(SETS_FILE, {}).get(project_dir)
         if assignment != (name or None):
