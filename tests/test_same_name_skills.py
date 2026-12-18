@@ -61,7 +61,8 @@ def main():
 
         # 내용까지 같은 복사본과 링크는 플러그인 행에 합친다
         assert "Codex" in plugin["same"]["agents"], "같은 내용의 복사본을 플러그인 행에 합치지 못했다"
-        assert "Antigravity" in plugin["linked"]["agents"], "링크한 플러그인 스킬의 에이전트를 잃었다"
+        assert "Codex" in plugin["linked"]["agents"], "링크한 플러그인 스킬의 에이전트를 잃었다"
+        assert "Antigravity" not in plugin["linked"]["agents"], "agy 는 프로젝트 밖을 가리키는 링크를 읽지 않는다(agy 1.5.32 ACP 실측)"
         assert plugin["same"]["linkable"] and plugin["linked"]["linkable"]
         assert set(loose) == {"same"}, f"복사본이나 링크가 따로 나왔다: {sorted(loose)}"
 
