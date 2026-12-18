@@ -238,6 +238,8 @@ Codex는 프로젝트 설정으로 개별 전역 스킬을 끌 수 없어, 그 �
 Antigravity는 그룹 링크가 작업 폴더 밖을 가리키면 `agy --add-dir <링크 대상의 부모 폴더> ...` 명령을 복사하는 버튼을 둔다. Agent HUD는 명령을 복사만 하고 실행하지 않으며, 터미널의 `agent-hud apply`·`apply --repo`·`groups`와 MCP의 `get_active_task_group`·`set_active_task_group`도 같은 명령을 준다.
 Codex 집계에는 Codex 플러그인과 내장 스킬도 들어간다. HUD는 승인 뒤 확인된 로컬 플러그인 설정과 그룹에서 내장이 필요하지 않을 때 내장 스킬 설정을 `.codex/config.toml`에 쓴다. Codex는 신뢰한 프로젝트에서만 이 설정을 적용한다. 사용자 설정에서 꺼 둔 플러그인은 미리보기에서 해당 항목을 명시적으로 켜지 않으면 보호하며, 추적 파일은 파일별 승인이 필요하다. 해제하면 HUD가 쓴 값만 되돌린다. 원격 플러그인과 플러그인의 앱·MCP 효과는 확인하지 않았다.
 
+파일별 승인은 현재 계획이 미리보기와 같은지 확인하며, 사람이 승인했다는 증거는 아니다. 같은 컴퓨터의 프로그램이나 AI가 승인 값을 보낼 수 있고 파일을 직접 고칠 수도 있으므로, 이 확인은 HUD의 의도하지 않은 쓰기를 막는 장치이지 보안 경계는 아니다. AI에게 맡길 때는 AI가 대신 승인할 수 있음을 알고 사람이 diff를 확인한다. 팀이 커밋하는 파일은 승인 창에서 파일마다 체크하며 변경이 Git diff에 나타난다. HTTP와 CLI 경로는 [가이드](docs/GUIDE.ko.md#에이전트별-표)에 적었다.
+
 Agent HUD가 하지 않는 일과 각 CLI가 자체 설정으로 할 수 있는 일은 다르다. Codex 0.177.4는 신뢰한 프로젝트의 `.codex/config.toml`로 플러그인(`[plugins."이름@마켓"] enabled`)과 내장 스킬 전체(`[skills.bundled] enabled = false`)를 끌 수 있고, 스킬 하나는 실행 인자(`-p`, `-c`)로만 끌 수 있다. Antigravity 1.5.32는 프로젝트 `.agents/skills.json`의 최상위 `exclude`로 전역(`~/.gemini/config/skills`, `~/.agents/skills`)·내장·프로젝트 스킬을, `.agents/plugins.json`의 최상위 `exclude`로 플러그인을 모델 목록에서 뺀다(`~/.gemini/antigravity-cli/skills`의 스킬과 플러그인 속 스킬 하나는 빠지지 않았다). 머리말 `disable-model-invocation`은 Antigravity가 따른다. Agent HUD는 미리보기와 승인 뒤 이 프로젝트 제외 설정을 쓰고, 그룹을 풀 때 HUD가 넣은 항목만 되돌린다. Git 추적 파일은 파일별 승인이 필요하다. `entries`·`inherits`로 추가한 플러그인 경로가 있으면 플러그인 쓰기를 막고 이유를 표시한다. 위 제외 효과는 agy 1.5.32·1.6.0의 `agy acp`로 확인했으며 대화형 화면은 확인하지 않았다.
 
 링크를 만들 폴더는 플러그인·스킬 탭에서 프로젝트마다 고른다. 고르지 않으면 `~/.claude`가 있을 때만 `.claude/skills`를 쓴다. `.claude/skills`를 빼면 Task Group이 Claude Code 설정도 쓰지 않는다.

@@ -27,6 +27,12 @@ HUD writes the skill and plugin switches for Claude Code. Groups also add skill 
 
 Codex applies project settings only in trusted projects. Tracked files require individual approval; clearing the group restores HUD-owned values. A plugin disabled in user settings stays off unless you explicitly select it for enabling in the preview. Remote plugins and plugin app and MCP effects are unverified.
 
+File approval confirms that the current plan still matches the preview fingerprint; it does not establish that a person approved it. The approval dialog asks for a separate checkbox for each tracked file, and its changes appear in Git diff. When delegating to AI, be aware it can approve on your behalf and review the diff yourself.
+
+Without approval values, `/api/activate`, `agent-hud apply` and MCP can still apply the Claude group, but they return an agy/Codex plan and do not write `.agents/skills.json`, `.agents/plugins.json` or `.codex/config.toml`. The 15-second worktree loop does not write those settings; it applies skill links and does not return an agy/Codex plan. The HUD sends approval through HTTP (`agy_approval`, or `agy_approvals` for worktrees); the CLI accepts `--agy-fingerprint` and `--approve-agy-files`, or `--repo --agy-approvals-json` for per-worktree approvals. A local request without an `Origin` header is accepted when the host is valid. A program or AI on the same computer can obtain and submit these values and can also edit the files directly: the approval guards against unintended HUD writes, not access by local processes.
+
+For a plugin disabled in user settings, the regular single-project CLI has no `codex_enable` option. The HUD exposes an individual checkbox; HTTP approval values and the CLI's `--repo --agy-approvals-json` can also carry `codex_enable`. MCP exposes no approval parameter.
+
 For explicitly selected agy plugins, HUD also writes approved exclusions in `.agents/plugins.json` and restores only its own entries. CLI-global skills and individual plugin skills are not hidden by skill-name exclusions. Additional plugin paths from `entries` or `inherits` block plugin writes, and the interactive TUI has not been checked.
 
 **Gemini CLI:** HUD has no separate row for it from v0.6.4. Unpaid and Google One users were moved to Antigravity CLI in June 2026. `GEMINI.md` is shown as an Antigravity file, and `.gemini/skills` and Gemini CLI settings are not read.
@@ -111,7 +117,7 @@ File changed after approval: `$CODEX_HOME/config.toml` or `~/.codex/config.toml`
 
 MCP is optional. Install the SDK in a dedicated Python environment and point the client to the same data folder the dashboard uses. Run the installed copy of `server.py` so both use the same version.
 
-MCP returns an agy and Codex change preview but cannot approve or write those settings. Review and approve changes in the HUD or CLI; use the HUD to explicitly enable a plugin disabled in user settings.
+MCP returns an agy and Codex change preview but cannot approve or write those settings. Review and approve changes in the HUD or CLI. The HUD has a checkbox for enabling a user-disabled plugin; HTTP and `--repo --agy-approvals-json` can also send that selection, as described above.
 
 ```bash
 python3 -m venv ~/.agent-hud-mcp

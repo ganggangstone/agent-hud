@@ -27,6 +27,12 @@ Agent HUD를 쓰는 사람과, 사람 대신 HUD를 다루는 에이전트를 �
 
 Codex는 신뢰한 프로젝트에서만 프로젝트 설정을 적용합니다. 추적 파일은 파일별 승인이 필요하고 해제하면 HUD가 쓴 값만 되돌립니다. 사용자 설정에서 꺼 둔 플러그인은 미리보기에서 해당 항목을 명시적으로 켜지 않으면 꺼진 상태를 보호합니다. 원격 플러그인과 플러그인의 앱·MCP 효과는 확인하지 않았습니다.
 
+파일별 승인은 현재 계획이 미리보기 지문과 같은지 확인하며, 사람이 승인했다는 증거는 아닙니다. 팀이 커밋하는 파일은 승인 창에서 파일마다 체크하고, 변경은 Git diff에 나타납니다. AI에게 맡길 때는 AI가 대신 승인할 수 있음을 알고 사람이 diff를 확인하세요.
+
+승인 값이 없는 `/api/activate`, `agent-hud apply`, MCP는 Claude 그룹을 적용할 수 있지만 agy·Codex 설정은 계획만 반환하고 `.agents/skills.json`, `.agents/plugins.json`, `.codex/config.toml`에 쓰지 않습니다. 15초 워크트리 루프도 이 설정은 쓰지 않으며 스킬 링크를 적용하고 agy·Codex 계획을 반환하지 않습니다. HUD는 HTTP의 `agy_approval`(여러 워크트리는 `agy_approvals`)로 승인 값을 보내고, CLI는 `--agy-fingerprint`와 `--approve-agy-files`, 또는 워크트리별 `--repo --agy-approvals-json`을 받습니다. 유효한 호스트로 보낸 로컬 요청은 `Origin` 헤더가 없어도 허용됩니다. 같은 컴퓨터의 프로그램이나 AI는 이 값을 얻어 보낼 수 있고 파일을 직접 고칠 수도 있으므로, 이 승인은 HUD의 의도하지 않은 쓰기를 막는 장치이지 로컬 프로세스를 막는 보안 경계가 아닙니다.
+
+사용자 설정에서 꺼 둔 플러그인을 켤 때 일반 단일 프로젝트 CLI에는 `codex_enable` 옵션이 없습니다. HUD 화면의 항목별 체크를 사용할 수 있고, HTTP 승인 값이나 CLI의 `--repo --agy-approvals-json`에도 `codex_enable`을 담을 수 있습니다. MCP에는 승인 인자가 없습니다.
+
 agy 플러그인을 명시적으로 선택하면 HUD가 승인 뒤 `.agents/plugins.json`에 제외 이름을 쓰고 해제 때 HUD 항목만 되돌린다. 스킬 이름 제외로 CLI 전역 스킬과 플러그인 속 개별 스킬은 숨길 수 없다. `entries`·`inherits`의 추가 플러그인 경로가 있으면 플러그인 쓰기를 막으며 대화형 TUI는 확인하지 않았다.
 
 **Gemini CLI:** v0.6.4부터 HUD에 별도 행이 없습니다. 무료 등급과 Google One은 2026년 6월 Antigravity CLI로 교체됐습니다. `GEMINI.md`는 Antigravity 파일로 표시하고, `.gemini/skills`와 Gemini CLI 설정은 읽지 않습니다.
@@ -111,7 +117,7 @@ agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가
 
 MCP는 선택 기능입니다. 아래 명령으로 SDK를 전용 파이썬 환경에 설치합니다. 에이전트와 대시보드가 같은 버전과 데이터를 쓰도록 대시보드의 `server.py`와 데이터 폴더를 사용합니다.
 
-MCP는 agy와 Codex 변경 미리보기를 반환하지만 해당 설정을 승인하거나 쓰지 않습니다. 사용자가 HUD 화면이나 CLI에서 변경을 확인하고 승인할 수 있으며, 사용자 설정에서 꺼 둔 플러그인을 명시적으로 켜려면 HUD 화면을 사용합니다.
+MCP는 agy와 Codex 변경 미리보기를 반환하지만 해당 설정을 승인하거나 쓰지 않습니다. 사용자는 HUD 화면이나 CLI에서 변경을 확인하고 승인할 수 있습니다. 사용자 설정에서 꺼 둔 플러그인은 HUD 체크박스로 켤 수 있으며, 위에서 설명한 HTTP와 `--repo --agy-approvals-json`으로도 선택을 보낼 수 있습니다.
 
 ```bash
 python3 -m venv ~/.agent-hud-mcp
