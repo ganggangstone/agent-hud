@@ -1431,6 +1431,21 @@ def _codex_hides(skill_md):
         return False
 
 
+def _codex_project_trust(project_dir, user):
+    """Use checkout trust first, then the main repository's trust."""
+    repo = git_repository(project_dir) if project_dir else None
+    roots = [repo["root"] if repo else os.path.realpath(project_dir)] if project_dir else []
+    if repo:
+        roots.append(os.path.dirname(repo["common_dir"]))
+    projects = user.get("projects", {}) if isinstance(user, dict) else {}
+    for root in dict.fromkeys(roots):
+        entry = projects.get(root, {}) if isinstance(projects, dict) else {}
+        level = entry.get("trust_level") if isinstance(entry, dict) else None
+        if level in ("trusted", "untrusted"):
+            return level
+    return "unknown"
+
+
 def _codex_project_bundled_disabled(project_dir):
     """Count project bundled=false only when Codex trusts this checkout."""
     if not project_dir or not os.path.isfile(os.path.join(project_dir, ".codex", "config.toml")):
@@ -1441,9 +1456,8 @@ def _codex_project_bundled_disabled(project_dir):
         config = tomllib.loads(text or "")
         if config.get("skills", {}).get("bundled", {}).get("enabled") is not False:
             return False
-        repo = git_repository(project_dir)
         user = _codex_config()
-        return bool(repo and user.get("projects", {}).get(repo["root"], {}).get("trust_level") == "trusted")
+        return _codex_project_trust(project_dir, user) == "trusted"
     except (OSError, ValueError, TypeError, AttributeError):
         return False
 
@@ -1458,9 +1472,8 @@ def _scan_codex_bundled(found, project_dir=None):
     settings = settings if isinstance(settings, dict) else {}
     try:
         import tomllib
-        repo = git_repository(project_dir) if project_dir else None
         user = _codex_config()
-        trusted = repo and user.get("projects", {}).get(repo["root"], {}).get("trust_level") == "trusted"
+        trusted = _codex_project_trust(project_dir, user) == "trusted"
         text = _regular_file_text(_project_file_path(project_dir, ".codex/config.toml")) if trusted else None
         overrides = tomllib.loads(text or "").get("plugins", {})
         if isinstance(overrides, dict):
@@ -4050,12 +4063,7 @@ def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending
         project_config = tomllib.loads(project_text or "")
     except (OSError, ValueError):
         project_config = {}
-    repo = git_repository(project_dir)
-    projects = user.get("projects", {})
-    root = repo["root"] if repo else None
-    trust_entry = projects.get(root, {}) if root and isinstance(projects, dict) else {}
-    trust_value = trust_entry.get("trust_level") if isinstance(trust_entry, dict) else None
-    trust = trust_value if trust_value in ("trusted", "untrusted") else "unknown"
+    trust = _codex_project_trust(project_dir, user)
     cache = os.path.join(home, "plugins", "cache")
     supported, unsupported, candidates = [], [], []
     for market in sorted(os.listdir(cache)) if os.path.isdir(cache) and not os.path.islink(cache) else ():

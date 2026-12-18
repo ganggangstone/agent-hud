@@ -408,6 +408,30 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertFalse((self.project / '.agents/skills.json').exists())
         self.assertFalse(self.config.exists())
 
+    def test_r5_worktree_inherits_main_repository_trust(self):
+        # R5: Codex trusts linked worktrees when their main repository is trusted.
+        subprocess.run(['git', '-C', str(self.project), 'config', 'user.name', 'Test'], check=True)
+        subprocess.run(['git', '-C', str(self.project), 'config', 'user.email', 'test@example.invalid'], check=True)
+        (self.project / 'README').write_text('base\n')
+        subprocess.run(['git', '-C', str(self.project), 'add', 'README'], check=True)
+        subprocess.run(['git', '-C', str(self.project), 'commit', '-qm', 'base'], check=True)
+        worktree = self.project.parent / 'worktree'
+        subprocess.run(['git', '-C', str(self.project), 'worktree', 'add', '--detach', str(worktree)], check=True, capture_output=True)
+        codex = Path(os.environ['CODEX_HOME'])
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        skill = codex / 'skills/.system/builtin/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        config = worktree / '.codex/config.toml'
+        config.parent.mkdir()
+        config.write_text('[skills.bundled]\nenabled=false\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        self.assertEqual(self.hud._codex_group_preview(str(worktree), 'work')['trust'], 'trusted')
+        self.assertNotIn('builtin', self.hud._skill_root_index(str(worktree)))
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[projects."{worktree}"]\ntrust_level="untrusted"\n')
+        self.assertEqual(self.hud._codex_group_preview(str(worktree), 'work')['trust'], 'untrusted')
+        self.assertIn('builtin', self.hud._skill_root_index(str(worktree)))
+
     def test_r4_project_plugin_settings_change_skill_inventory_and_command(self):
         # R4 / remeasure-A3: trusted project plugin settings override user settings.
         codex = Path(os.environ['CODEX_HOME'])
