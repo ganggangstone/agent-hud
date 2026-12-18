@@ -3956,6 +3956,8 @@ def _codex_toml_plan(project_dir, desired, *, allow_pending=False):
             next_owned[encoded] = {"before": initial, "wrote": wanted}
             changes.append({"key": key, "before": current, "after": wanted})
         original = prior.get("original_text", before)
+        if prior and before != prior.get("last_written_text"):
+            original = None
         file_created = prior.get("file_created", before is None)
         if not next_owned and file_created and not result.strip():
             after = None
@@ -4209,6 +4211,8 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             if before is None and not out:
                 after = None
             original_text = previous.get("original_text", before)
+            if previous and before != previous.get("last_written_text"):
+                original_text = None
             if (not new_owned and isinstance(original_text, str)
                     and before == previous.get("last_written_text")
                     and data == _agy_json_object(original_text, rel)):

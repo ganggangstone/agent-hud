@@ -133,6 +133,18 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
         self.assertEqual(exclude.read_text(), original)
 
+    def test_r3_reapply_keeps_user_comment_when_releasing(self):
+        # R3: user formatting changes between applications survive release.
+        self.config.parent.mkdir()
+        self.config.write_text('[plugins."plug@mkt"]\nenabled=true\n')
+        key = json.dumps(['plugins', 'plug@mkt', 'enabled'])
+        other = json.dumps(['skills', 'bundled', 'enabled'])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False}), approved=True)[0])
+        self.config.write_text(self.config.read_text() + '# user comment\n')
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False, other: False}), approved=True)[0])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertIn('# user comment', self.config.read_text())
+
     def test_user_changes_created_config_relinquish_git_rule(self):
         # design-A §3: user adoption removes HUD's shared Git ignore rule.
         desired = {json.dumps(['skills', 'bundled', 'enabled']): False}

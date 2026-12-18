@@ -55,6 +55,17 @@ class AgyExcludeTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
 
+    def test_r3_reapply_keeps_user_json_formatting_on_release(self):
+        # R3: formatting edited by the user survives a later reapply and release.
+        self.make(self.skills, '{"exclude": []}\n')
+        self.assertTrue(self.apply(approved=True)[0])
+        self.skills.write_text('{"exclude" : ["outside"]}\n')
+        inventory = {**self.inventory, 'skills': ['inside', 'outside', 'second']}
+        self.assertTrue(self.apply(self.plan(inventory=inventory), approved=True)[0])
+        release = self.hud._agy_exclude_plan(str(self.project), {'skills': [], 'agy_plugins': []}, {'skills': [], 'plugins': []})
+        self.assertTrue(self.apply(release, approved=True)[0])
+        self.assertNotEqual(self.skills.read_text(), '{"exclude": []}\n')
+
     def test_inventory_keeps_same_runtime_name_and_unsupported_source(self):
         # design-A §1 and remeasure-A12: matching names hide all ordinary
         # sources, but the CLI global source remains in the model list.
