@@ -1,20 +1,23 @@
 let onboardingOpen = null, onboardingWasComplete = false;
-function renderOnboarding(data){
+const onboardingCopiedUntil = {};
+function renderOnboarding(data, forceOpen = false){
   const host = document.getElementById('onboarding');
   host.replaceChildren();
   if(!data || localStorage.getItem('agent-hud-onboarding-hidden') === '1') return;
   const all = data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true)
     && data.project_count > 0 && data.sessions && data.group_count > 0;
-  if(all && !onboardingWasComplete) onboardingOpen = false;
+  const completedBefore = localStorage.getItem('agent-hud-onboarding-complete') === '1';
+  if(all && !completedBefore){ localStorage.setItem('agent-hud-onboarding-complete', '1'); if(!forceOpen) onboardingOpen = false; }
   onboardingWasComplete = all;
-  const details = gcEl('details', 'card onboarding');
-  details.open = onboardingOpen === null ? !all : onboardingOpen;
+  const wrapper = gcEl('div', 'card onboarding');
+  const details = gcEl('details', '');
+  details.open = onboardingOpen === null ? !(all || completedBefore) : onboardingOpen;
   const summary = gcEl('summary', '', t().ob_title);
   summary.onclick = () => { onboardingOpen = !details.open; };
   details.appendChild(summary);
   const close = gcEl('button', 'gc-b', t().ob_close); close.type = 'button';
   close.onclick = () => { localStorage.setItem('agent-hud-onboarding-hidden', '1'); renderOnboarding(data); };
-  details.appendChild(close);
+  wrapper.appendChild(close);
   const row = (done, title, help) => {
     const section = gcEl('section', 'ob-step');
     section.append(gcEl('strong', '', (done ? '✓ ' : '○ ') + title));
@@ -22,8 +25,8 @@ function renderOnboarding(data){
     details.appendChild(section); return section;
   };
   const copy = (label, value) => {
-    const b = gcEl('button', 'gc-b', label); b.type = 'button';
-    b.onclick = async () => { try { await navigator.clipboard.writeText(value); b.textContent = t().ob_copied; }
+    const b = gcEl('button', 'gc-b', onboardingCopiedUntil[value] > Date.now() ? t().ob_copied : label); b.type = 'button';
+    b.onclick = async () => { try { await navigator.clipboard.writeText(value); onboardingCopiedUntil[value] = Date.now() + 4000; b.textContent = t().ob_copied; }
       catch(e) { window.prompt(label, value); } };
     return b;
   };
@@ -33,20 +36,20 @@ function renderOnboarding(data){
     const status = agent.hook === 'installed' ? t().ob_installed : agent.hook === 'missing' ? t().ob_missing : t().ob_unknown;
     const enabled = agent.enabled === true ? t().ob_observe_on : agent.enabled === false ? t().ob_observe_off : t().ob_observe_unknown;
     const line = gcEl('div', 'ob-agent');
-    line.appendChild(gcEl('span', '', agent.id + ' · ' + t().ob_hook + ': ' + status + ' · ' + enabled));
+    line.appendChild(gcEl('span', '', (agent.name || agent.id) + ' · ' + t().ob_hook + ': ' + (agent.id === 'agy' && !data.project ? t().ob_select_project : status) + ' · ' + enabled + (agent.id === 'codex' && agent.hook === 'installed' ? ' · ' + t().ob_codex_trust : '')));
     if((agent.hook !== 'installed' || agent.enabled !== true) && data.commands[agent.id]) line.appendChild(copy(t().ob_copy, data.commands[agent.id].enable));
     agents.appendChild(line);
   }
   row(data.project_count > 0, t().ob_project, data.project_count ? '' : t().ob_project_help);
   row(data.sessions, t().ob_live, t().ob_live_help);
   const group = row(data.group_count > 0, t().ob_group, t().ob_group_help);
-  const save = gcEl('button', 'gc-b', t().ob_save); save.type = 'button'; save.disabled = !data.project || !lastState?.panels.find(p => p.files)?.sync_project;
+  const save = gcEl('button', 'gc-b', t().ob_save); save.type = 'button'; save.disabled = !data.project || !lastState?.panels.find(p => p.files)?.sync_project || !!selectedProject && selectedProject !== data.project;
   save.onclick = () => { saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
   group.appendChild(save);
   details.appendChild(copy(t().ob_ai, t().ob_prompt));
   const mcp = gcEl('p', '', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
-  const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/GUIDE.ko.md#mcp로-에이전트-연결'; link.target = '_blank'; link.rel = 'noopener noreferrer';
-  mcp.appendChild(link); details.appendChild(mcp); host.appendChild(details);
+  const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/' + (lang === 'ko' ? 'GUIDE.ko.md#mcp로-에이전트-연결' : 'GUIDE.md#connect-an-agent-with-mcp'); link.target = '_blank'; link.rel = 'noopener noreferrer';
+  mcp.appendChild(link); details.appendChild(mcp); wrapper.appendChild(details); host.appendChild(wrapper);
 }
 let stateRequest = 0;
 let lastStateResponse = 0;
@@ -85,7 +88,7 @@ function paintBody(d){
     const c = gcEl('div', 'card wide');
     c.appendChild(gcEl('h1', '', t().ob_settings));
     const b = gcEl('button', 'gc-b', t().ob_show); b.type = 'button';
-    b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; renderOnboarding(d.onboarding); };
+    b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; renderOnboarding(d.onboarding, true); };
     c.appendChild(b); app.appendChild(c);
   }
   for(const p of d.panels){

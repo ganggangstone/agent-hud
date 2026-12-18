@@ -399,3 +399,5 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .ob-step { margin: 16px 0; }
 .ob-step p { margin: 6px 0; }
 .ob-agent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+
+.onboarding > button { float: right; }

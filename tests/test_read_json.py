@@ -10,6 +10,51 @@ hud = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hud)
 
 
+def check_onboarding():
+    # 지시서: 설치 단서는 해당 에이전트 전용이어야 하며 패널은 활동 DB에 접근하지 않는다.
+    from unittest.mock import patch
+    from hud_activity import cli
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as root, patch.object(hud, "HOME", root), \
+         patch.object(hud.shutil, "which", return_value=None), \
+         patch.object(cli, "Store", side_effect=AssertionError("store accessed")):
+        home = Path(root)
+        project = home / "project[1]"
+        (project / ".claude").mkdir(parents=True)
+        (project / ".agents").mkdir()
+        (home / ".claude" / "tools" / "agent-hud").mkdir(parents=True)
+        (home / ".gemini").mkdir()
+        activity = {"registered": True, "enabled": [], "sessions": []}
+        def state():
+            return hud.onboarding_state(str(project), [str(project)], {"groups": []}, activity)
+        assert state()["agents"] == [], "공유 폴더만으로 설치된 에이전트가 되면 안 된다"
+        (home / ".claude" / "projects").mkdir()
+        (home / ".codex" / "sessions").mkdir(parents=True)
+        (home / ".gemini" / "antigravity-cli").mkdir()
+        paths = {"claude": project / ".claude" / "settings.local.json", "codex": home / ".codex" / "hooks.json", "agy": project / ".agents" / "hooks.json"}
+        for provider, path in paths.items():
+            for launcher in (["agent-hud"], ["python3", os.path.join(os.path.dirname(ROOT), "server.py")]):
+                # 활동 명세의 실제 hook_plan 출력과 지시서의 각 에이전트 설치 단서.
+                path.write_text(json.dumps(cli.hook_plan(provider, launcher)))
+                agent = next(a for a in state()["agents"] if a["id"] == provider)
+                assert agent["hook"] == "installed", (provider, launcher, agent)
+            path.unlink()
+        path = paths["claude"]
+        def check(content, expected):
+            path.write_text(content)
+            agent = next(a for a in state()["agents"] if a["id"] == "claude")
+            assert agent["hook"] == expected, (content, agent)
+        check(json.dumps({"permissions": {"allow": ["Bash(agent-hud activity ingest claude Start)"]}}), "missing")
+        check(json.dumps({**cli.hook_plan("claude", ["agent-hud"]), "disableAllHooks": True}), "missing")
+        check("{broken", "unknown")
+        check(json.dumps(cli.hook_plan("codex", ["agent-hud"])), "missing")
+        path.unlink()
+        # 설정을 변경하지 않고 관측 켜짐과 세션 유무를 기존 응답으로 나눈다.
+        activity.update(enabled=["claude"], sessions=[{"provider": "claude"}])
+        result = state()
+        assert result["sessions"] and next(a for a in result["agents"] if a["id"] == "claude")["enabled"]
+
+
 def main():
     tmp = tempfile.mkdtemp()
     try:
@@ -27,26 +72,10 @@ def main():
                 f.write("[]")
         state = hud.build_state(proj)                     # 여기서 AttributeError가 나던 자리
         assert len(state["panels"]) >= 3, state.keys()
-        # 요청 기준: 훅 설치와 프로젝트 관측은 별도이며 확인 중 파일을 바꾸지 않는다.
-        fake_home = os.path.join(tmp, "home")
-        os.makedirs(os.path.join(fake_home, ".claude"))
-        settings = os.path.join(fake_home, ".claude", "settings.json")
-        with open(settings, "w") as f:
-            json.dump({"hooks": {"x": "agent-hud activity ingest claude Start"}}, f)
-        before = open(settings, "rb").read()
-        old_home, old_which = hud.HOME, hud.shutil.which
-        hud.HOME, hud.shutil.which = fake_home, lambda name: None
-        try:
-            result = hud.onboarding_state(proj, [proj], {"groups": []},
-                                          {"registered": True, "enabled": [], "sessions": []})
-            assert result["agents"] == [{"id": "claude", "hook": "installed", "enabled": False}]
-            assert result["project_count"] == 1 and not result["sessions"] and result["group_count"] == 0
-            assert open(settings, "rb").read() == before
-        finally:
-            hud.HOME, hud.shutil.which = old_home, old_which
 
     finally:
         shutil.rmtree(tmp)
+    check_onboarding()
     print("ok")
 
 

@@ -1262,22 +1262,53 @@ let copied = ''; const navigator = {clipboard: {writeText: async v => copied = v
 const window = {prompt(){ throw Error('unexpected prompt'); }};
 function gcEl(tag, cls, text){ const e = new El(tag); e.className = cls; if(text) e.textContent = text; return e; }
 let lang = 'en'; const t = () => T[lang];
-let lastState = {panels: [{files: [], sync_project: '/p'}]}, saveFormRequest;
+let lastState = {panels: [{files: [], sync_project: '/p'}]}, saveFormRequest, selectedProject = '';
 const selectTab = () => {}, rerender = () => {};
 """ + table + code + r"""
 (async () => {
-const d = {agents:[{id:'claude', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', commands:{claude:{enable:'test-command'}}};
+const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', commands:{claude:{enable:'test-command'}}};
 renderOnboarding(d);
 assert(host.textContent.includes('Observation off for this project'));
 assert(host.textContent.includes('○ Check live activity'));
 await host.find(e => e.textContent === 'Copy connection commands')[0].onclick();
 assert.strictEqual(copied, 'test-command');
+renderOnboarding(d); assert(host.textContent.includes('Copied')); // G3: polling keeps feedback
+await host.find(e => e.textContent === 'Ask AI to set up')[0].onclick();
+// 지시서: AI에게 맡기는 문장의 내용과 승인 요청을 보존한다.
+assert.strictEqual(copied, `Set up Agent HUD for this project. Read ` + '`agent-hud --help`' + ` and the README "For AI agents" section, then (1) connect live activity for the agents I use, (2) register this project, and (3) save the currently enabled skills as a group named 'main'. Before changing configuration files, show me the changes and ask for my permission.`);
 lang = 'ko'; renderOnboarding(d);
 assert(host.textContent.includes('이 프로젝트에서 관측 꺼짐'));
 assert(host.textContent.includes('○ 라이브 현황 확인'));
 d.agents[0].enabled = true; d.sessions = true; d.group_count = 1;
-renderOnboarding(d); assert.strictEqual(host.children[0].open, false);
-host.find(e => e.textContent === '닫기')[0].onclick(); assert.strictEqual(host.children.length, 0);
+renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
+// 지시서: 완료 이력은 브라우저를 다시 열어도 접힌 상태를 유지한다.
+assert.strictEqual(dataStore['agent-hud-onboarding-complete'], '1');
+onboardingOpen = null; onboardingWasComplete = false; d.sessions = false; renderOnboarding(d);
+assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
+// 접힌 상태에서도 닫을 수 있고 다시 보기로 언제나 펼친다.
+const close = host.find(e => e.textContent === '닫기')[0];
+assert(!host.find(e => e.tag === 'details')[0].find(e => e === close).length); // G2
+close.onclick(); assert.strictEqual(host.children.length, 0);
+localStorage.removeItem('agent-hud-onboarding-hidden'); localStorage.removeItem('agent-hud-onboarding-complete'); onboardingOpen = true; d.sessions = true; renderOnboarding(d, true);
+assert.strictEqual(host.find(e => e.tag === 'details')[0].open, true);
+d.sessions = false; renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, true);
+assert(host.textContent.includes('Claude Code'));
+assert.strictEqual(host.find(e => e.tag === 'a')[0].href.includes('GUIDE.ko.md#mcp로-에이전트-연결'), true);
+lang = 'en'; renderOnboarding(d);
+assert(host.textContent.includes('+ add a folder') === false || d.project_count === 0);
+assert(host.find(e => e.tag === 'a')[0].href.endsWith('docs/GUIDE.md#connect-an-agent-with-mcp'));
+// 선택 프로젝트가 다르면 기존 그룹 저장 흐름이 열 수 없으므로 단추를 막는다.
+selectedProject = '/different'; renderOnboarding(d);
+assert(host.find(e => e.textContent === 'Save what is on as your first group')[0].disabled);
+selectedProject = ''; d.project = ''; d.project_count = 0;
+d.agents = [{id:'agy', name:'Antigravity CLI', hook:'unknown', enabled:null}]; renderOnboarding(d);
+assert(host.textContent.includes('Select a project to check'));
+assert(host.textContent.includes('+ add a folder'));
+lang = 'ko'; renderOnboarding(d);
+await host.find(e => e.textContent === 'AI 에게 맡기기')[0].onclick();
+assert.strictEqual(copied, `Agent HUD 를 이 프로젝트에 설정해줘. ` + '`agent-hud --help`' + ` 와 README 의 "For AI agents" 절을 읽고, (1) 내가 쓰는 에이전트에 라이브 현황을 연결하고 (2) 이 프로젝트를 등록하고 (3) 지금 켜진 스킬을 'main' 그룹으로 저장해줘. 설정 파일을 바꾸기 전에 바뀔 내용을 보여 주고 내 허락을 받아줘.`);
+
+
 })().catch(e => { console.error(e); process.exit(1); });
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)

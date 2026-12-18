@@ -37,6 +37,8 @@ AI 코딩 에이전트를 쓰고 있다면 설치를 통째로 맡길 수 있다
 
 > https://github.com/ganggangstone/agent-hud 에서 Agent HUD를 설치해줘. README의 "For AI agents" 절을 따라줘.
 
+라이브 현황은 `agent-hud activity hooks PROVIDER`의 훅을 승인받아 합친 뒤 `agent-hud activity enable PROVIDER PROJECT`로 켠다. 현재 스위치는 `agent-hud groups save main PROJECT`로 저장한다.
+
 직접 설치하려면:
 
 1. Homebrew로 설치한다. 응용 프로그램 폴더에 Agent HUD 앱이 생기고 `agent-hud` 명령도 깔린다.

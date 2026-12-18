@@ -3790,25 +3790,45 @@ def onboarding_state(project, projects, groups, activity):
         "agy": [],
     }
     if project in projects:
-        paths["claude"] += glob.glob(os.path.join(project, ".claude", "settings*.json"))
+        paths["claude"] += glob.glob(os.path.join(glob.escape(project), ".claude", "settings*.json"))
         paths["agy"].append(os.path.join(project, ".agents", "hooks.json"))
+    hints = {"claude": [".claude/settings.json", ".claude/projects"],
+             "codex": [".codex/config.toml", ".codex/sessions"],
+             "agy": [".gemini/antigravity-cli"]}
+    def commands(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "command" and isinstance(value, str):
+                    yield value
+                elif isinstance(value, (dict, list)):
+                    yield from commands(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from commands(value)
     agents = []
-    for provider, folder in (("claude", ".claude"), ("codex", ".codex"), ("agy", ".gemini")):
-        if not (shutil.which(provider) or os.path.isdir(os.path.join(HOME, folder))):
+    for provider in ("claude", "codex", "agy"):
+        if not (shutil.which(provider) or any(os.path.exists(os.path.join(HOME, hint)) for hint in hints[provider])):
             continue
-        found, unreadable = False, not paths[provider]
+        found, unreadable, disabled = False, not paths[provider], False
         for path in paths[provider]:
             try:
                 with open(path, encoding="utf-8") as f:
-                    content = f.read()
-                # Hook commands can use either the installed executable or server.py.
-                found |= bool(re.search(r"(?:agent-hud|server\.py)[^\n]*activity ingest\s+" + provider, content))
+                    config = json.load(f)
+                if not isinstance(config, dict):
+                    unreadable = True
+                    continue
+                if config.get("disableAllHooks") is True:
+                    disabled = True
+                    continue
+                hooks = config.get("agent-hud-activity", {}) if provider == "agy" else config.get("hooks", {})
+                found |= any(re.search(r"(?:agent-hud|server\.py)\s+activity\s+ingest\s+" + provider + r"(?:\s|$)", command)
+                             for command in commands(hooks))
             except FileNotFoundError:
                 pass
-            except (OSError, UnicodeError):
+            except (OSError, UnicodeError, ValueError):
                 unreadable = True
-        hook = "installed" if found else "unknown" if unreadable else "missing"
-        agents.append({"id": provider, "hook": hook,
+        hook = "missing" if disabled else "unknown" if unreadable else "installed" if found else "missing"
+        agents.append({"id": provider, "name": activity_module().PROVIDERS[provider], "hook": hook,
                        "enabled": None if activity.get("unavailable") or not activity.get("registered")
                        else provider in activity.get("enabled", [])})
     return {"agents": agents, "project_count": len(projects),
