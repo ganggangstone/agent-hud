@@ -40,6 +40,7 @@ function renderOnboarding(data, forceOpen = false){
     return b;
   };
   const agents = row(data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true), t().ob_agents);
+  agents.appendChild(gcEl('p', '', t().ob_terms));
   if(!data.agents.length) agents.appendChild(gcEl('p', '', t().ob_no_agents));
   for(const agent of data.agents){
     const status = agent.hook === 'installed' ? t().ob_installed : agent.hook === 'missing' ? t().ob_missing : t().ob_unknown;
@@ -48,7 +49,7 @@ function renderOnboarding(data, forceOpen = false){
     line.appendChild(gcEl('span', '', (agent.name || agent.id) + ' · ' + t().ob_hook + ': ' + (agent.id === 'agy' && !data.project ? t().ob_select_project : status) + ' · ' + enabled + (agent.id === 'codex' && agent.hook === 'installed' ? ' · ' + t().ob_codex_trust : '')));
     if(agent.hook !== 'installed' || agent.enabled !== true){
       const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
-      if(command) line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id));
+      if(command) { line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id)); line.appendChild(gcEl('p', '', data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help)); }
       const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
       guide.target = '_blank'; guide.rel = 'noopener noreferrer'; guide.dataset.obKey = 'guide-' + agent.id; line.appendChild(guide);
     }

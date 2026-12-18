@@ -215,6 +215,7 @@ function renderSkillsTab(c, p, d){
     chips.appendChild(chip);
   }
   head.appendChild(chips);
+  const legend = document.createElement('p'); legend.textContent = t().skill_choice_explain; head.appendChild(legend);
   c.appendChild(head);
 
   // 접이식 패널 둘과 연결 폴더 줄

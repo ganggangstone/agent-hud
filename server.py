@@ -3721,6 +3721,12 @@ def _agy_group_preview(project_dir, name):
     manage_plugins = selection is not None and (bool(name) or AGY_EXCLUDE_FILES["plugins"] in previous)
     kinds = ["skills", "plugins"] if manage_plugins else ["skills"]
     engine = _agy_exclude_plan(project_dir, group, inventory, kinds=kinds)
+    affected_worktrees = {}
+    for item in engine['files']:
+        if item.get('git_exclude'):
+            repo = item['git']['repository']
+            rows = git_worktrees(repo)
+            affected_worktrees[item['path']] = [row['path'] for row in rows or []]
     if warnings and selection is not None and name:
         for item in engine["files"]:
             if item["path"] == AGY_EXCLUDE_FILES["plugins"]:
@@ -3732,7 +3738,7 @@ def _agy_group_preview(project_dir, name):
                                                       for plugin in plugins for skill in plugin["skills"]]},
               "previous_assignment": read_json(SETS_FILE, {}).get(project_dir),
               "selected_sources": selected, "selected_fingerprints": selected_fingerprints,
-              "sources": discovered, "conflicts": conflicts,
+              "sources": discovered, "conflicts": conflicts, "affected_worktrees": affected_worktrees,
               "plan": engine}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()

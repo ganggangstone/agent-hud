@@ -1274,6 +1274,8 @@ const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () 
 const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', enabled_skills:1, commands:{claude:{enable:"env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'"}}};
 renderOnboarding(d);
 assert(host.textContent.includes('Observation off for this project'));
+assert(host.textContent.includes('first line only prints hook settings'));
+assert(host.textContent.includes('activity recording for this project'));
 assert(host.textContent.includes('○ Check live activity'));
 await host.find(e => e.textContent === 'Copy connection commands')[0].onclick();
 assert.strictEqual(copied, "env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'");
@@ -1287,6 +1289,7 @@ await host.find(e => e.textContent === 'Ask AI to set up')[0].onclick();
 assert.strictEqual(copied, `If agent-hud is not on PATH, follow the installation location in the README, and register this project first.\nSet up Agent HUD for this project. Read ` + '`agent-hud --help`' + ` and the README "For AI agents" section, then (1) connect live activity for the agents I use, (2) register this project, and (3) save the currently enabled skills as a group named 'main'. Before changing configuration files, show me the changes and ask for my permission.`);
 lastState.onboarding = d; setLang('ko');
 assert(host.textContent.includes('이 프로젝트에서 관측 꺼짐'));
+assert(host.textContent.includes('첫 줄은 훅 설정을 출력만'));
 assert(host.textContent.includes('○ 라이브 현황 확인'));
 d.agents[0].enabled = true; d.sessions = true; d.group_count = 1;
 renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
@@ -1427,17 +1430,18 @@ class El {
 const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
 const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', agy_added:'Added', agy_new_file:'New file',
   agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
-  agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_recovery_note:'Recovery needed', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
+  agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_same_name:'All copies would be hidden; HUD leaves this name visible', agy_worktrees:'Affected worktrees', agy_recovery_note:'Recovery needed', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
 const t = () => text;
 """ + function + r"""
 (async () => {
   const file = path => ({path, current:[], value:['x'], added:['x'], reasons:[], tracked_approval_required:true, approval_required:true});
-  const result = {ok:true, preview:{project:'/p', fingerprint:'hash', plan:{files:[file('one'),file('two')]}, conflicts:[], agy_plugins:{candidates:[],warnings:[]}}};
+  const result = {ok:true, preview:{project:'/p', fingerprint:'hash', plan:{files:[file('one'),file('two')]}, affected_worktrees:{one:['/p','/other']}, conflicts:[{name:'same',selected:'/selected',sources:['/outside']}], agy_plugins:{candidates:[],warnings:[]}}};
   const pending = agyApprovalDialog(result, 'project');
   const root = document.body.children[0];
   const apply = root.find(x=>x.tag==='button' && x.textContent==='Apply')[0];
   const boxes = root.find(x=>x.tag==='input');
   assert(root.textContent.includes(text.agy_tracked_warning));
+  assert(root.textContent.includes('/p, /other') && root.textContent.includes('/selected, /outside') && root.textContent.includes(text.agy_same_name));
   assert.strictEqual(apply.disabled,true); boxes[0].checked=true; boxes[0].onchange(); assert.strictEqual(apply.disabled,true);
   boxes[1].checked=true; boxes[1].onchange(); assert.strictEqual(apply.disabled,false); apply.onclick();
   assert.deepStrictEqual(await pending, {agy_approval:{project:'/p',fingerprint:'hash',files:['one','two']}});

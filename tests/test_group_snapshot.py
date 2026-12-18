@@ -50,9 +50,12 @@ def main():
             "skillOverrides": {"review": "user-invocable-only", "omit": "off"},
         }))
         # 처음 시작의 현재 스위치 저장은 켜진 스킬이 실제 구성원에 들어간다.
+        # 사용성 관찰 단계 4: 저장 전 목록은 실제 저장되는 스킬을 보여 준다.
+        shown = hud.collect_skills({"project_dir": str(a)})["snapshot_current_skills"]
         ok, error = hud.snapshot_group("First", str(a), require_members=True)
         assert ok, error
         assert "keep" in hud.read_sets()["First"]["skills"]
+        assert set(shown) == set(hud.read_sets()["First"]["skills"]), shown
         empty = root / "empty"; empty.mkdir()
         # 전역 스킬이 없는 경우에도 빈 그룹을 저장하지 않는다.
         old_home, old_claude = hud.HOME, hud.CLAUDE_DIR

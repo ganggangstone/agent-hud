@@ -468,6 +468,7 @@ function agyApprovalDialog(result, scope){
           if(file.added?.length) row.appendChild(el('p', '', `${t().agy_added}: ${file.added.join(', ')}`));
           if(file.created) row.appendChild(el('p', '', t().agy_new_file));
           if(file.git_exclude_note) row.appendChild(el('p', '', agyReason(file.git_exclude_note)));
+          if(preview.affected_worktrees?.[file.path]?.length) row.appendChild(el('p', '', `${t().agy_worktrees}: ${preview.affected_worktrees[file.path].join(', ')}`));
           for(const reason of file.reasons || []) row.appendChild(el('p', 'agy-warning', agyReason(reason)));
           if(file.tracked_approval_required){
             if(!file.recovery) row.appendChild(el('p', 'agy-warning', t().agy_tracked_warning));
@@ -478,7 +479,7 @@ function agyApprovalDialog(result, scope){
         }
         box.appendChild(row);
       }
-      for(const conflict of preview.conflicts || []) box.appendChild(el('p', 'agy-warning', `${conflict.name}: ${(conflict.sources || []).join(', ')}`));
+      for(const conflict of preview.conflicts || []) box.appendChild(el('p', 'agy-warning', `${conflict.name}: ${t().agy_same_name} · ${[...new Set([conflict.selected, ...(conflict.sources || [])].filter(Boolean))].join(', ')}`));
       for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
       for(const item of preview.agy_plugins?.candidates || []) if(item.disabled) box.appendChild(el('p', 'agy-warning', `${item.name}: ${t().agy_global_off}`));
       if(!blocked){ approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []}; eligible++; }
@@ -498,7 +499,7 @@ function agyApprovalDialog(result, scope){
   });
 }
 async function assignSet(name, btn, scope, fromGroup){
-  polling = false; btn.classList.add('busy'); btn.textContent = t().switching;
+  polling = false; btn.classList.add('busy'); btn.textContent = t().agy_loading;
   const project = currentProjectDir;
   try{
     const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup});

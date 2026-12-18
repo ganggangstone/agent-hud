@@ -292,6 +292,7 @@ function renderGroupOutcome(container, group, project){
       catch(e){ window.prompt('', group.codex_command); }
     });
     copy.title = `${t().group_tip_codex_cmd}\n${group.codex_command}`;
+    const help = document.createElement('span'); help.textContent = t().group_codex_run_help; strip.appendChild(help);
   }
   if(group.agy_command){
     const copy = button(t().group_agy_copy, async () => {

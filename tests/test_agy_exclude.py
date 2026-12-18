@@ -578,6 +578,8 @@ class AgyExcludeTest(unittest.TestCase):
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
         preview = self.hud._agy_group_preview(str(self.project), "work")
         self.assertEqual(preview["plan"]["files"][0]["git_exclude"], "/.agents/skills.json")
+        # 사용성 관찰 5: 공유 Git 규칙의 영향을 받는 체크아웃을 미리 보여 준다.
+        self.assertEqual(preview["affected_worktrees"][".agents/skills.json"], [str(self.project)])
         ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
         self.assertTrue(ok, error)
         info = self.project / ".git/info/exclude"
