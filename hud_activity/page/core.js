@@ -473,7 +473,7 @@ function agyApprovalDialog(result, scope){
           if(file.diff?.length){
             const details = el('details', 'agy-diff');
             details.appendChild(el('summary', '', t().agy_diff_title));
-            const fmt = value => !value ? t().agy_file_absent : `${value.line_endings} · ${value.final_newline ? t().agy_final_newline : t().agy_no_final_newline}`;
+            const fmt = value => !value ? t().agy_file_absent : `${value.line_endings === 'none' ? t().agy_no_line_breaks : value.line_endings === 'mixed' ? t().agy_mixed_line_breaks : value.line_endings} · ${value.final_newline ? t().agy_final_newline : t().agy_no_final_newline}`;
             if(file.diff_format) details.appendChild(el('p', '', `${t().agy_format_label}: ${fmt(file.diff_format.before)} → ${fmt(file.diff_format.after)}`));
             const pre = el('pre', 'agy-diff-lines');
             for(const line of file.diff){
