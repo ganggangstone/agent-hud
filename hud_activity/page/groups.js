@@ -81,6 +81,9 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
   wrap.append(trigger, menu);
   return wrap;
 }
+function groupSkillMode(skill){
+  return skill.mode === 'exclude' ? 'exclude' : skill.manual_only ? 'manual' : skill.plugin_skill ? 'always' : skill.mode;
+}
 function groupMemberRow(p, g, m, fold, summary){
   const row = gcEl('div', 'gc-m');
   if(fold) row.appendChild(fold);
@@ -106,7 +109,7 @@ function groupMemberRow(p, g, m, fold, summary){
   } else {
     // 플러그인째 켜지는 스킬은 「이름 칠 때만」이 안 되고, SKILL.md가 이름 호출 전용인 스킬은 「항상」이 될 수 없다.
     const noManual = m.plugin_skill && !m.manual_only;
-    const current = m.mode === 'exclude' ? 'exclude' : m.manual_only ? 'manual' : m.plugin_skill ? 'always' : m.mode;
+    const current = groupSkillMode(m);
     right.appendChild(groupModeSeg(current, m.manual_only, noManual, m.plugin_skill ? t().member_plugin_skill_off_tip : '',
       key => editGroup(m.plugin_skill && key === 'manual' ? 'always' : key, g.name, m.name, m.kind)));
   }
@@ -124,7 +127,7 @@ function groupPluginRows(p, g, m){
   const list = gcEl('div', 'gc-sub');
   for(const s of m.skills){
     const line = gcEl('div', 'gc-s');
-    const current = s.mode === 'exclude' ? 'exclude' : s.manual_only ? 'manual' : s.mode;
+    const current = groupSkillMode(s);
     const right = gcEl('span', 'gc-mr');
     if(s.missing) right.appendChild(Object.assign(gcEl('span', 'gc-miss', t().group_gone), {title: t().group_gone_skill_tip}));
     // 이름 호출 전용 스킬은 설정 없이도 이름 칠 때만이라, 다시 담을 때 always를 보낸다
@@ -178,10 +181,10 @@ function groupConfirm(g, project){
   const add = (name, mode) => { if(!modes[mode].includes(name)) modes[mode].push(name); };
   for(const member of g.members || []){
     if(member.missing) continue;
-    if(member.kind === 'skill') add(member.name, member.mode === 'exclude' ? 'exclude' : member.manual_only ? 'manual' : member.plugin_skill ? 'always' : member.mode);
+    if(member.kind === 'skill') add(member.name, groupSkillMode(member));
     if(member.kind === 'plugin') for(const skill of member.skills || []){
       if(skill.missing) continue;
-      add(`${member.name}: ${skill.alias || skill.name}`, member.mode === 'exclude' || skill.mode === 'exclude' ? 'exclude' : skill.manual_only ? 'manual' : skill.mode);
+      add(`${member.name}: ${skill.alias || skill.name}`, member.mode === 'exclude' ? 'exclude' : groupSkillMode(skill));
     }
   }
   return t().assign_confirm(g.name, project, plugins.filter(m => !m.split).map(m => m.name).join(', ') || '-',
