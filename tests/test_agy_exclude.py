@@ -933,6 +933,17 @@ class AgyExcludeTest(unittest.TestCase):
         after = self.hud._skill_root_index(str(self.project))
         self.assertFalse(any(v["name"] == "plugskill" and "Antigravity" in v["agents"] for v in after.values()))
 
+    def test_user_path_exclusion_requires_component_boundary(self):
+        # gap D13: a suffix inside a folder name is not the same path.
+        md = self.project / ".agents/skills/notother/SKILL.md"
+        self.make(md, "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, json.dumps({"exclude": ["agents/skills/notother"]}))
+        rows = self.hud._skill_root_index(str(self.project)).values()
+        self.assertTrue(any(row["name"] == "notother" and "Antigravity" in row["agents"] for row in rows))
+        plan = self.hud._agy_exclude_plan(str(self.project), {"skills": [], "agy_plugins": None},
+            {"skills": ["outside"], "plugins": [], "skill_paths": {"outside": [str(md.parent)]}}, kinds=["skills"])
+        self.assertIn("outside", plan["files"][0]["added"])
+
     def test_excluded_group_skill_is_reported_missing_instead_of_needing_command(self):
         # design-A §6: an excluded group source is not shown in the next agy session.
         source = self.project / ".agents/skills/selected/SKILL.md"

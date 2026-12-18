@@ -417,6 +417,11 @@ def _codex_command(project_dir, entry, detail=False):
     return (command, len(hits)) if detail else command
 
 
+def _agy_path_rule_matches(path, rule):
+    """Match whole path components for an agy path exclusion."""
+    return path == rule or path.endswith("/" + rule.lstrip("/"))
+
+
 def _agy_links(project_dir, wanted, rows):
     """그룹 스킬 {이름: 원본 실제 경로} 중 agy 가 못 읽는 것을 가른다.
     missing: 프로젝트 .agents/skills 에 링크가 없거나 SKILL.md 만 작업 폴더 밖을 가리켜 읽히지 않는 것.
@@ -432,7 +437,7 @@ def _agy_links(project_dir, wanted, rows):
             continue
         md = os.path.join(source, "SKILL.md") if source else ""
         runtime_name = _frontmatter(md)[0] if md and os.path.isfile(md) else name
-        if any(("/" not in rule and rule == runtime_name) or ("/" in rule and link.endswith(rule)) for rule in rules):
+        if any(("/" not in rule and rule == runtime_name) or ("/" in rule and _agy_path_rule_matches(link, rule)) for rule in rules):
             missing.append(name)
             continue
         if not os.path.isfile(os.path.join(link, "SKILL.md")) or os.path.realpath(link) != source:
@@ -1285,7 +1290,7 @@ def _scan_skill_root(root, label, agents, found, prefix=None, workdir=None, agy_
             runtime_name = _frontmatter(md)[0]
             discovered = os.path.abspath(os.path.dirname(md))
             if any(("/" not in rule and runtime_name == rule) or
-                   ("/" in rule and discovered.endswith(rule)) for rule in agy_exclude):
+                   ("/" in rule and _agy_path_rule_matches(discovered, rule)) for rule in agy_exclude):
                 agents.remove("Antigravity")
         if workdir and "Antigravity" in agents and (
                 _outside_workdir(os.path.join(root, name), workdir) or _outside_workdir(md, workdir)):
@@ -2212,7 +2217,7 @@ def _skill_root_index(project_dir):
         plugins = _agy_plugin_inventory(project_dir)
         for plugin in plugins:
             name, directory = plugin["name"], plugin["path"]
-            excluded = any(("/" not in rule and name == rule) or ("/" in rule and directory.endswith(rule))
+            excluded = any(("/" not in rule and name == rule) or ("/" in rule and _agy_path_rule_matches(directory, rule))
                            for rule in plugin_excludes)
             if not plugin["disabled"] and not excluded:
                 root = os.path.join(directory, "skills")
@@ -3625,7 +3630,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             paths_by_name = inventory.get("skill_paths" if kind == "skills" else "plugin_paths", {})
             user_paths = [rule for rule in values if rule not in owned and "/" in rule]
             covered_paths = {name for name in targets if paths_by_name.get(name) and
-                             all(any(path.endswith(rule) for rule in user_paths) for path in paths_by_name[name])}
+                             all(any(_agy_path_rule_matches(path, rule) for rule in user_paths) for path in paths_by_name[name])}
             targets -= covered_paths
             reasons = [f"{x}: same name has group and outside sources" for x in sorted(ambiguous & set(candidates))]
             if selection is None:
@@ -4450,7 +4455,7 @@ def _agy_group_cells(project_dir, group, entry):
             return "missing"
         if selected & (current - owned):
             return "missing"
-        if kind == "skills" and any(source and any("/" in rule and source.endswith(rule) for rule in current - owned)
+        if kind == "skills" and any(source and any("/" in rule and _agy_path_rule_matches(source, rule) for rule in current - owned)
                                     for source in preview["selected_sources"].values()):
             return "missing"
         if kind == "plugins":
@@ -4459,7 +4464,7 @@ def _agy_group_cells(project_dir, group, entry):
                 return "missing"
             if selected & set(preview["plan"]["inventory"].get("disabled_plugins", [])):
                 return "missing"
-            if any(plugin["name"] in selected and any("/" in rule and plugin["path"].endswith(rule)
+            if any(plugin["name"] in selected and any("/" in rule and _agy_path_rule_matches(plugin["path"], rule)
                    for rule in current - owned) for plugin in discovered):
                 return "missing"
         candidates = set(preview["plan"]["inventory"].get(kind, [])) - selected
