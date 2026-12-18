@@ -3289,6 +3289,45 @@ AGY_EXCLUDE_FILES = {"skills": ".agents/skills.json", "plugins": ".agents/plugin
 AGY_ABSENT = {"absent": True}
 
 
+def _agy_skill_digest(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _agy_skill_inventory(project_dir):
+    """Discover name-excludable agy skill sources using the common root scanner.
+
+    Each root is scanned independently so a same-name lower-priority source is
+    not lost. Runtime names come from SKILL.md, rather than the folder name.
+    The CLI global root is returned separately: ACP tests showed that
+    skills.json name exclusions do not hide it from the model. Plugin roots
+    need separate discovery before this inventory is used for a full plan.
+    """
+    roots = [
+        (os.path.join(project_dir, ".agents", "skills"), True, project_dir),
+        (os.path.join(HOME, ".agents", "skills"), True, None),
+        (os.path.join(HOME, ".gemini", "config", "skills"), True, None),
+        (os.path.join(HOME, ".gemini", "antigravity-cli", "builtin", "skills"), True, None),
+        (os.path.join(HOME, ".gemini", "antigravity-cli", "skills"), False, None),
+    ]
+    result = {"excludable": [], "unsupported": []}
+    for root, excludable, workdir in roots:
+        found = {}
+        _scan_skill_root(root, root, ["Antigravity"], found, workdir=workdir)
+        for row in found.values():
+            if "Antigravity" not in row["agents"]:
+                continue
+            name, _ = _frontmatter(row["path"])
+            result["excludable" if excludable else "unsupported"].append({
+                "name": name, "path": os.path.realpath(os.path.dirname(row["path"])),
+                "skill_file": os.path.realpath(row["path"]),
+                "fingerprint": _agy_skill_digest(row["path"]),
+            })
+    for values in result.values():
+        values.sort(key=lambda item: (item["name"], item["path"]))
+    return result
+
+
 def _agy_json_object(text, path):
     def unique(pairs):
         obj = {}

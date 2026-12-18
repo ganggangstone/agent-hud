@@ -50,6 +50,20 @@ class AgyExcludeTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
 
+    def test_inventory_keeps_same_runtime_name_and_unsupported_source(self):
+        # design-A §1 and remeasure-A12: matching names hide all ordinary
+        # sources, but the CLI global source remains in the model list.
+        paths = [self.project / ".agents/skills/project-copy/SKILL.md",
+                 self.home / ".gemini/config/skills/global-copy/SKILL.md",
+                 self.home / ".gemini/antigravity-cli/skills/cli-copy/SKILL.md"]
+        for index, path in enumerate(paths):
+            self.make(path, f"---\nname: shared-runtime\ndescription: example {index}\n---\nbody {index}\n")
+        inventory = self.hud._agy_skill_inventory(str(self.project))
+        same = [item for item in inventory["excludable"] if item["name"] == "shared-runtime"]
+        self.assertEqual({item["skill_file"] for item in same}, {str(paths[0]), str(paths[1])})
+        self.assertEqual([item["skill_file"] for item in inventory["unsupported"]], [str(paths[2])])
+        self.assertNotEqual(same[0]["fingerprint"], same[1]["fingerprint"])
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()
