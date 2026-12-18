@@ -118,6 +118,65 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(self.hud._agy_exclude_apply(release, approved=True)[0])
         self.assertEqual(self.config.read_bytes(), original)
 
+    def test_created_config_git_rule_is_owned_and_removed_on_release(self):
+        # design-A §3: hide only a newly created HUD-owned file, preserving user rules.
+        exclude = self.project / '.git/info/exclude'
+        original = exclude.read_text() + '\n# user rule\n/user-private\n'
+        exclude.write_text(original)
+        desired = {json.dumps(['skills', 'bundled', 'enabled']): False}
+        plan = self.hud._codex_toml_plan(str(self.project), desired)
+        self.assertEqual(plan['files'][0]['git_exclude'], '/.codex/config.toml')
+        self.assertTrue(self.hud._agy_exclude_apply(plan, approved=True)[0])
+        self.assertIn('/.codex/config.toml\n', exclude.read_text())
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertEqual(exclude.read_text(), original)
+
+    def test_user_changes_created_config_relinquish_git_rule(self):
+        # design-A §3: user adoption removes HUD's shared Git ignore rule.
+        desired = {json.dumps(['skills', 'bundled', 'enabled']): False}
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), desired), approved=True)[0])
+        self.config.write_text(self.config.read_text() + '\n# user edit\n')
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertTrue(self.config.exists())
+        self.assertNotIn('/.codex/config.toml\n', (self.project / '.git/info/exclude').read_text())
+
+    def test_worktrees_share_git_rule_until_last_release(self):
+        # design-A §3: the shared exclusion is the union of owned worktree files.
+        git = ['git', '-C', str(self.project)]
+        subprocess.run(git + ['config', 'user.name', 'Test'], check=True)
+        subprocess.run(git + ['config', 'user.email', 'test@example.invalid'], check=True)
+        (self.project / 'README').write_text('base\n')
+        subprocess.run(git + ['add', 'README'], check=True)
+        subprocess.run(git + ['commit', '-qm', 'base'], check=True)
+        other = self.project.parent / 'other'
+        subprocess.run(git + ['worktree', 'add', '--detach', str(other)], check=True, capture_output=True)
+        desired = {json.dumps(['skills', 'bundled', 'enabled']): False}
+        for checkout in (self.project, other):
+            self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(checkout), desired), approved=True)[0])
+        exclude = self.project / '.git/info/exclude'
+        self.assertIn('/.codex/config.toml\n', exclude.read_text())
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertIn('/.codex/config.toml\n', exclude.read_text())
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(other), {}), approved=True)[0])
+        self.assertNotIn('/.codex/config.toml\n', exclude.read_text())
+
+    def test_symlink_git_exclude_does_not_block_existing_config(self):
+        # D8: no Git rule is needed for an existing user file.
+        self.config.parent.mkdir()
+        self.config.write_text('# existing\n')
+        exclude = self.project / '.git/info/exclude'
+        external = self.project.parent / 'user-exclude'
+        external.write_text('# user\n')
+        exclude.unlink()
+        exclude.symlink_to(external)
+        desired = {json.dumps(['skills', 'bundled', 'enabled']): False}
+        plan = self.hud._codex_toml_plan(str(self.project), desired)
+        self.assertIsNone(plan['files'][0]['git_exclude'])
+        self.assertTrue(self.hud._agy_exclude_apply(plan, approved=True)[0])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertEqual(self.config.read_text(), '# existing\n')
+        self.assertEqual(external.read_text(), '# user\n')
+
     def test_tracked_absent_invalid_and_symlink_files(self):
         # isol approval decision and design-A §§2–3: no writes without the required approval.
         key = json.dumps(["skills", "bundled", "enabled"])

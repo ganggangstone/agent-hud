@@ -2952,6 +2952,16 @@ def _agy_only_owned_json(path, record):
         return False
 
 
+def _codex_only_owned_toml(path, record):
+    """A user edit adopts a HUD-created file even when its values still parse."""
+    if not record or not record.get("file_created") or not record.get("owned"):
+        return False
+    try:
+        return _regular_file_text(path) == record.get("last_written_text")
+    except (OSError, ValueError):
+        return False
+
+
 def _agy_git_rule_check(project_dir, rel, restore):
     repo = git_repository(project_dir)
     identity = _checkout_identity(project_dir)
@@ -2982,11 +2992,14 @@ def _agy_git_rule_check(project_dir, rel, restore):
         if not os.path.lexists(path):
             continue
         entry = restore.get(checkout, {})
-        agy = entry.get("agy", {})
-        if entry.get("agy_pending"):
-            agy = entry["agy_pending"].get("next", agy)
-        record = agy.get(rel)
-        if _agy_git_state(checkout, rel)["tracked"] or not _agy_only_owned_json(path, record):
+        namespace = "codex" if rel == ".codex/config.toml" else "agy"
+        owned = entry.get(namespace, {})
+        pending = entry.get("agy_pending") or {}
+        if pending and pending.get("namespace", "agy") == namespace:
+            owned = pending.get("next", owned)
+        record = owned.get(rel)
+        only_owned = _codex_only_owned_toml if namespace == "codex" else _agy_only_owned_json
+        if _agy_git_state(checkout, rel)["tracked"] or not only_owned(path, record):
             return False, f"사용자 파일이 있어 자동으로 숨기지 않습니다: {path}"
     return True, ""
 
@@ -3013,17 +3026,22 @@ def _write_git_excludes(project_dir, restore, previous_restore=None):
             previously_owned.update(record.get("excludes", []))
             previously_owned.update(record.get("exclude_dirty_owned", []))
             previously_owned.update(record.get("agy_excludes", []))
+            previously_owned.update(record.get("codex_excludes", []))
             previously_owned.update((record.get("agy_pending") or {}).get("next_excludes", []))
     for project, record in restore.items():
         # 옮긴 체크아웃은 옛 경로가 없어도 gitdir 가 있으면 아직 쓰는 줄이다
         alive = os.path.isdir(project) or os.path.isdir(record.get("gitdir") or "")
         if alive and _record_common_dir(project, record) == repo["common_dir"]:
             lines.update(record.get("excludes", []))
-            agy = (record.get("agy_pending") or {}).get("next", record.get("agy", {}))
-            for rel in agy:
-                rule = _group_excludes(project, [rel])
-                if rule and rule[0] in record.get("agy_excludes", []) and _agy_git_rule_safe(project, rel, restore):
-                    lines.add(rule[0])
+            pending = record.get("agy_pending") or {}
+            for namespace in ("agy", "codex"):
+                owned = record.get(namespace, {})
+                if pending and pending.get("namespace", "agy") == namespace:
+                    owned = pending.get("next", owned)
+                for rel in owned:
+                    rule = _group_excludes(project, [rel])
+                    if rule and rule[0] in record.get(namespace + "_excludes", []) and _agy_git_rule_safe(project, rel, restore):
+                        lines.add(rule[0])
     if not lines and not previously_owned:
         return
     path = os.path.join(repo["common_dir"], "info", "exclude")
@@ -3908,11 +3926,20 @@ def _codex_toml_plan(project_dir, desired):
         else:
             after = result
         git = _agy_git_state(project_dir, rel)
+        rules = _group_excludes(project_dir, [rel]) if git["repository"] else []
+        if rules and (before is not None or next_owned):
+            git_safe, git_reason = _agy_git_rule_check(project_dir, rel, restore)
+        else:
+            git_safe, git_reason = False, "" if rules else "Git 저장소가 아닙니다"
+        eligible = bool(rules and file_created and next_owned and not git["tracked"] and git_safe)
+        git_exclude = rules[0] if eligible else None
         record = {"path": rel, "key": "toml", "owned": next_owned, "identity": identity,
                   "original_text": original, "last_written_text": after, "file_created": file_created}
         item = {"path": rel, "before": before, "after": after, "current": changes, "value": changes,
                 "added": [], "already": satisfied, "reasons": [], "blocked": None, "git": git,
-                "created": before is None and after is not None, "git_exclude": None,
+                "created": before is None and after is not None, "git_exclude": git_exclude,
+                "git_exclude_note": "공용 Git 제외는 다른 워크트리에도 적용됩니다" if git_exclude else (git_reason or "미추적 파일을 자동으로 숨기지 않습니다"),
+                "warning": "팀이 커밋하는 파일 · 이번 변경이 Git diff에 나타납니다" if git["tracked"] and before != after else "",
                 "approval_required": before != after, "tracked_approval_required": git["tracked"] and before != after,
                 "record": record}
     except (OSError, ValueError, TypeError) as exc:
@@ -4322,7 +4349,9 @@ def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
     record.pop("agy_pending", None)
     if not record:
         restore.pop(project_dir, None)
-    if namespace == "agy":
+    old_rules = record.get("codex_excludes", [])
+    new_rules = pending.get("next_excludes", [])
+    if namespace == "agy" or ((old_rules or new_rules) and (pending.get("writes") or old_rules != new_rules)):
         _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
     return True, ""
@@ -4343,7 +4372,7 @@ def _agy_exclude_finalize_locked(project_dir):
             raise ValueError(f"{item['path']}: write verification failed")
     next_excludes = set(pending.get("next_excludes", []))
     warnings = []
-    for rel in pending["next"] if namespace == "agy" else ():
+    for rel in pending["next"]:
         rules = _group_excludes(project_dir, [rel])
         if rules and rules[0] in next_excludes:
             safe, reason = _agy_git_rule_check(project_dir, rel, restore)
@@ -4355,15 +4384,16 @@ def _agy_exclude_finalize_locked(project_dir):
         record[namespace] = pending["next"]
     else:
         record.pop(namespace, None)
-    if namespace == "agy":
-        if next_excludes:
-            record["agy_excludes"] = sorted(next_excludes)
-        else:
-            record.pop("agy_excludes", None)
+    exclude_key = namespace + "_excludes"
+    if next_excludes:
+        record[exclude_key] = sorted(next_excludes)
+    else:
+        record.pop(exclude_key, None)
     record.pop("agy_pending")
     if not record:
         restore.pop(project_dir)
-    if namespace == "agy":
+    old_rules = before_restore.get(project_dir, {}).get("codex_excludes", [])
+    if namespace == "agy" or ((old_rules or next_excludes) and (pending.get("writes") or old_rules != sorted(next_excludes))):
         _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
     if namespace == "agy" and any(item.get("dir_created") for item in pending.get("previous", {}).values()):
@@ -4406,7 +4436,7 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
             changed_paths = {item["path"] for item in plan["files"]}
             untouched = [rel for rel in owned if rel not in changed_paths]
             next_excludes = {rule for rel in untouched for rule in _group_excludes(project, [rel])
-                             if rule in record.get("agy_excludes", [])}
+                             if rule in record.get(namespace + "_excludes", [])}
             next_excludes.update(item["git_exclude"] for item in plan["files"] if item.get("git_exclude"))
             record["agy_pending"] = {"previous": plan["previous"], "writes": writes,
                                      "identity": plan["identity"], "next": owned,
@@ -4640,7 +4670,7 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
         saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry, flat["aliased"])}
     else:
         # A legacy unapproved OFF must not discard ownership of agy settings.
-        remaining = {key: saved[key] for key in ("agy", "agy_pending", "agy_excludes", "codex") if key in saved} if saved else {}
+        remaining = {key: saved[key] for key in ("agy", "agy_pending", "agy_excludes", "codex", "codex_excludes") if key in saved} if saved else {}
         if remaining:
             restore[project_dir] = remaining
         else:
