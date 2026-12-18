@@ -55,8 +55,8 @@ class AgyExcludeTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
 
-    def test_r3_reapply_keeps_user_json_formatting_on_release(self):
-        # R3: formatting edited by the user survives a later reapply and release.
+    def test_r3_reapply_does_not_restore_original_json_bytes_after_edit(self):
+        # R3: a user edit prevents restoring stale original bytes; JSON can be reserialized.
         self.make(self.skills, '{"exclude": []}\n')
         self.assertTrue(self.apply(approved=True)[0])
         self.skills.write_text('{"exclude" : ["outside"]}\n')
