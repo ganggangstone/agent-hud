@@ -402,17 +402,48 @@ def _still_visible(project_dir, entry):
 
 def _codex_command(project_dir, entry):
     """그룹 밖 스킬을 그 실행에서만 끄는 Codex 명령. 끌 것이 없으면 빈 문자열.
-    Codex 0.166 측정: 프로젝트 config.toml의 skills.config는 전역 스킬을 끄지 못하고 실행 시 -c는 끈다."""
+    Codex 0.166·0.177.4 측정: 프로젝트 config.toml의 skills.config는 전역 스킬을 끄지 못하고 실행 시 -c는 끈다."""
     rules = _codex_skill_rules()
     off = {p for hit in _outside_group(project_dir, entry) if "Codex" in hit["agents"]
            for p in hit["codex_paths"] if _codex_skill_enabled(rules, hit["name"], p)}
     if not off:
         return ""
-    # -c는 사용자 설정의 목록을 대신한다. 뒤에서 일치한 규칙이 이기므로 기존 순서를 보존한다.
+    # 0.177.4 실측: -c·-p 모두 사용자의 기존 규칙(config.toml)에 합쳐지고 -c 가 가장 우선한다. 그래서 기존 규칙을
+    # 함께 적을 필요는 없지만, 해는 없고 옛 버전에서도 같은 결과를 주므로 유지한다. 뒤에서 일치한 규칙이 이기므로 순서를 보존한다.
     items = rules + [("path", p, False) for p in sorted(off)]
     value = ",".join(f"{{{key}={json.dumps(v, ensure_ascii=False)},enabled={str(on).lower()}}}"
                      for key, v, on in items)
     return f"cd {shlex.quote(project_dir)} && codex -c {shlex.quote(f'skills.config=[{value}]')}"
+
+
+def _agy_links(project_dir, wanted):
+    """그룹 스킬 {이름: 원본} 중 프로젝트 .agents/skills 에 없는 것(missing)과, 작업 폴더 밖을 가리켜 agy 를
+    --add-dir 로 띄워야 보이는 것({이름: 대상의 부모 폴더}). 플러그인에서 펼친 스킬은 .agents/skills 에 연결되지 않는다."""
+    missing, outside = [], {}
+    for name, source in wanted.items():
+        link = os.path.join(project_dir, ".agents", "skills", name)
+        if not os.path.isfile(os.path.join(link, "SKILL.md")) or os.path.realpath(link) != source:
+            missing.append(name)
+        elif _outside_workdir(link, project_dir):
+            outside[name] = os.path.dirname(os.path.realpath(link))
+    return missing, outside
+
+
+def _agy_hint(project_dir, group):
+    """CLI·MCP 용: 이 그룹을 적용한 폴더에서 agy 를 띄울 명령. 추가 폴더가 필요 없으면 빈 문자열."""
+    entry = read_sets().get(group)
+    if not entry:
+        return ""
+    flat, sources = _expand_group(project_dir, entry), skill_sources(project_dir)
+    wanted = {n: local_path(flat["sources"].get(n) or sources.get(n)) for n in flat["skills"] if n not in flat["expanded"]}
+    return _agy_command(project_dir, sorted(set(_agy_links(project_dir, wanted)[1].values())))
+
+
+def _agy_command(project_dir, add_dirs):
+    """작업 폴더 밖을 가리키는 그룹 링크를 agy 가 읽게 하는 실행 명령(복사만 하고 HUD 는 실행하지 않는다)."""
+    if not add_dirs:
+        return ""
+    return f"cd {shlex.quote(project_dir)} && agy " + " ".join(f"--add-dir {shlex.quote(d)}" for d in add_dirs)
 
 
 def _frontmatter(path):
@@ -1209,12 +1240,20 @@ def _scan_codex_bundled(found):
                                  f"Codex plugin {plugin}", ["Codex"], found, plugin + ":")
 
 
-def _scan_skill_root(root, label, agents, found, prefix=None):
+def _outside_workdir(folder, workdir):
+    """folder 가 작업 폴더 밖을 가리키는지. agy 1.5.32 는 프로젝트 .agents/skills 의 링크가 작업 폴더 밖이면
+    --add-dir 가 그 대상을 품을 때만 읽는다(agy acp 실측, 대화형 화면은 미확인)."""
+    base = os.path.realpath(workdir)
+    return os.path.commonpath([os.path.realpath(folder), base]) != base
+
+
+def _scan_skill_root(root, label, agents, found, prefix=None, workdir=None):
     """링크거나 내용이 똑같은 스킬만 한 행으로 합친다. 내용이 다르면 행을 나누고, 에이전트는 먼저 찾은
     쪽에 둔다. Claude Code만 전역이 프로젝트를 이긴다(공식 문서). Codex는 내용이 다르면 모두 읽는다(0.166 실측).
     prefix를 주면 Codex 내장·플러그인 스킬로 보고, 선언한 이름에 prefix를 붙이며 목록에 안 나오는 것은 뺀다."""
     if not os.path.isdir(root):
         return
+    root_agents = agents
     for name in sorted(os.listdir(root)):
         md = os.path.join(root, name, "SKILL.md")
         if not os.path.isfile(md):
@@ -1231,6 +1270,9 @@ def _scan_skill_root(root, label, agents, found, prefix=None):
             row = found[f"{name}@{label}" if same_name else name] = {
                 "name": name, "agents": [], "roots": [], "path": md, "real": real, "codex_paths": set(), "codex_discovered": set()}
         row["roots"].append(label)
+        agents = list(root_agents)
+        if workdir and "Antigravity" in agents and _outside_workdir(os.path.join(root, name), workdir):
+            agents.remove("Antigravity")
         if "Codex" in agents:   # 내용이 같아 합친 행의 path는 다른 에이전트의 복사본일 수 있다
             row["codex_paths"] |= {md, real}
             row["codex_discovered"].add(md)
@@ -2125,7 +2167,7 @@ def _skill_root_index(project_dir):
     """스킬 폴더들을 훑어 {이름: (볼 수 있는 에이전트, 어느 폴더)}."""
     found = {}
     for rel, agents in SKILL_ROOTS_PROJECT:
-        _scan_skill_root(os.path.join(project_dir, rel.replace("/", os.sep)), rel, agents, found)
+        _scan_skill_root(os.path.join(project_dir, rel.replace("/", os.sep)), rel, agents, found, workdir=project_dir)
     for rel, agents in SKILL_ROOTS_HOME:
         if rel == ".codex/skills":
             agents = ["Cursor"] + ([] if os.environ.get("CODEX_HOME") else ["Codex"])
@@ -3574,7 +3616,18 @@ def _group_disk_outcome(project_dir, group, rows):
         except (OSError, ValueError):
             continue
     results = {}
-    for agent in ("Codex", "Claude Code"):
+    for agent in ("Codex", "Claude Code", "Antigravity"):
+        if agent == "Antigravity":
+            # 플러그인에서 펼친 스킬은 .claude/skills 에만 연결된다. 나머지는 .agents/skills 의 링크를 직접 본다.
+            wanted = {n: src for n, src in expected_skills.items() if n not in flat["expanded"]}
+            missing, outside = _agy_links(project_dir, wanted)
+            results[agent] = {
+                "expected": len(wanted), "found": len(wanted) - len(missing) - len(outside), "missing": missing,
+                # 링크는 있으나 대상이 작업 폴더 밖이라 agy 를 --add-dir 로 띄워야 보이는 스킬과 그 폴더
+                "needs_dir": sorted(outside), "add_dirs": sorted(set(outside.values())),
+                "instructions": bool(instruction_paths.intersection(exposed[agent])) if task_text else None,
+            }
+            continue
         found = set()
         for row in rows:
             for skill in row["skills"]:
@@ -3678,6 +3731,7 @@ def build_state(project_dir=None):
                 project, group["members"], skills["rows"], skills["project_skill_options"], owned)
             if group["assigned"]:
                 group["disk_outcome"] = _group_disk_outcome(project, group["name"], skills["rows"])
+                group["agy_command"] = _agy_command(project, group["disk_outcome"]["Antigravity"]["add_dirs"])
     projects = known_projects()
     project = project_dir or (projects[0] if projects else PROJECT_DIR)
     activity = activity_module().read_panel(TOOL_DIR, project, projects)
@@ -4019,6 +4073,10 @@ def cli_apply(group, project_dir):
     what = f'"{group}" 적용' if group else "적용 해제"
     print(f"{what} — {project_dir}")
     print("작업 지침과 플러그인 변경은 새 세션에서 확인하세요.")
+    agy = _agy_hint(project_dir, group) if group else ""
+    if agy:
+        print("Antigravity는 작업 폴더 밖을 가리키는 스킬 링크를 추가 폴더가 있어야 읽습니다. 이 명령으로 띄우세요:")
+        print(agy)
     return 0
 
 
@@ -4124,8 +4182,10 @@ def _mcp_set_active_task_group(project, task_group):
             raise ValueError("Use null to deactivate a Task Group.")
         ok, error = _assign_set("" if task_group is None else task_group, project)
         result = _task_group_status(project)
+        agy = _agy_hint(project, task_group) if ok and task_group else ""
         return {**result, "ok": ok, "error": error or result["error"],
-                "next_session": "Start a new agent session in this project to verify the effective instructions and skills."}
+                "next_session": "Start a new agent session in this project to verify the effective instructions and skills.",
+                **({"antigravity_command": agy} if agy else {})}
 
 
 def cli_mcp():

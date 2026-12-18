@@ -36,6 +36,22 @@ def main():
 
         # 원본 위치로도 잡혀서 그룹 링크의 원본이 될 수 있다
         assert "agy-global" in hud.skill_sources(proj), "~/.gemini/config/skills를 링크 원본으로 못 찾는다"
+
+        # 프로젝트 .agents/skills 의 링크는 대상이 작업 폴더 밖이면 agy 가 읽지 않는다(agy 1.5.32 ACP 실측)
+        skill(os.path.join(tmp, "lib"), "linked-out"); skill(os.path.join(proj, ".agent-hud", "skills"), "linked-in")
+        os.symlink(os.path.join(tmp, "lib", "linked-out"), os.path.join(proj, ".agents", "skills", "linked-out"))
+        os.symlink(os.path.join(proj, ".agent-hud", "skills", "linked-in"), os.path.join(proj, ".agents", "skills", "linked-in"))
+        index = hud._skill_root_index(proj)
+        assert AGY not in index["linked-out"]["agents"] and "Codex" in index["linked-out"]["agents"], index["linked-out"]
+        assert AGY in index["linked-in"]["agents"], index["linked-in"]
+        # 밖을 가리키는 그룹 링크가 있으면 agy 를 --add-dir 로 띄우는 명령을 만든다(복사용)
+        missing, outside = hud._agy_links(proj, {"linked-out": os.path.realpath(os.path.join(tmp, "lib", "linked-out")),
+                                                 "linked-in": os.path.realpath(os.path.join(proj, ".agent-hud", "skills", "linked-in")),
+                                                 "nothing": "/x"})
+        assert missing == ["nothing"] and outside == {"linked-out": os.path.realpath(os.path.join(tmp, "lib"))}, (missing, outside)
+        assert hud._agy_command(proj, [os.path.realpath(os.path.join(tmp, "lib")), "/a b"]).endswith(
+            f"agy --add-dir {os.path.realpath(os.path.join(tmp, 'lib'))} --add-dir '/a b'")
+        assert hud._agy_command(proj, []) == ""
         print("PASS")
     finally:
         shutil.rmtree(tmp)

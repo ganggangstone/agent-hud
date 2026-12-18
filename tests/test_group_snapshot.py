@@ -117,7 +117,10 @@ def main():
         panels = hud.build_state(str(check_project))["panels"]
         result = next(g["disk_outcome"] for p in panels if "groups" in p for g in p["groups"] if g["assigned"])
         assert result == {"Codex": {"expected": 1, "found": 1, "missing": [], "instructions": True},
-                          "Claude Code": {"expected": 1, "found": 1, "missing": [], "instructions": True}}, result
+                          "Claude Code": {"expected": 1, "found": 1, "missing": [], "instructions": True},
+                          # 링크 대상이 프로젝트 밖이라 agy 는 --add-dir 로 띄워야 읽는다(agy 1.5.32 ACP 실측)
+                          "Antigravity": {"expected": 1, "found": 0, "missing": [], "needs_dir": ["outline"],
+                                          "add_dirs": [str(Path(codex_only).resolve().parent)], "instructions": True}}, result
         instructions = check_project / "AGENTS.md"
         clean_instructions = instructions.read_bytes()
         instructions.write_bytes(clean_instructions + clean_instructions)
@@ -131,6 +134,7 @@ def main():
         result = next(g["disk_outcome"] for p in panels if "groups" in p for g in p["groups"] if g["assigned"])
         assert result["Codex"]["missing"] == ["outline"]
         assert result["Claude Code"]["found"] == 1
+        assert result["Antigravity"]["missing"] == ["outline"] and result["Antigravity"]["needs_dir"] == []
         assert hud.assign_set("", str(check_project))[0]
         assert preexisting.is_symlink(), "project snapshots retain links they did not create"
         recovery = root / "recovery"
