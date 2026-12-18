@@ -513,6 +513,32 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertIn("preview again", error)
         self.assertEqual(self.skills.read_bytes(), b'{}\n')
 
+    def test_changed_checkout_identity_can_release_ownership_after_review(self):
+        # gap D3: after git init, review can relinquish HUD ownership without changing user files.
+        project = self.project.parent / "not-git"
+        project.mkdir()
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(project), preview["fingerprint"], [])[0])
+        skills = project / ".agents/skills.json"
+        before = skills.read_bytes()
+        subprocess.run(["git", "-C", str(project), "init", "-q"], check=True, env=os.environ.copy())
+        self.assertEqual(self.hud._task_group_status(str(project))["agy_recovery"], "required")
+        self.assertEqual(self.hud._agent_status_here(str(project))["cells"]["Antigravity"]["exclude"], "recovery")
+        recovery = self.hud._agy_recovery_public(str(project))
+        self.assertTrue(recovery["ownership_release"])
+        self.assertEqual(recovery["paths"], [".agents/skills.json"])
+        ok, error = self.hud.assign_set_approved("work", str(project), recovery["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("approval", error)
+        ok, error = self.hud.assign_set_approved("work", str(project), recovery["fingerprint"], recovery["paths"])
+        self.assertFalse(ok)
+        self.assertIn("preview again", error)
+        self.assertEqual(skills.read_bytes(), before)
+        self.assertFalse(self.hud._agy_restore_read().get(str(project), {}).get("agy"))
+        self.hud._agy_group_preview(str(project), "work")
+
     def test_switch_removes_only_owned_names_from_first_group(self):
         # design-A §§1–2: changing groups releases HUD-owned names that enter
         # the new group, without disturbing a pre-existing user exclusion.

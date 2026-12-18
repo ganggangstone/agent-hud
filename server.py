@@ -4208,6 +4208,32 @@ def _agy_group_preflight(name, project_dir):
     _plan_group_instructions(project_dir, entry, saved.get("instructions", {}))
 
 
+def _agy_identity_changed(project_dir, saved):
+    owned = saved.get("agy", {})
+    if not owned:
+        return False
+    identity = _checkout_identity(project_dir)
+    return any("identity" in rec and rec["identity"] != identity for rec in owned.values())
+
+
+def _agy_identity_recovery_plan(project_dir):
+    project_dir = os.path.abspath(project_dir)
+    saved = _agy_restore_read().get(project_dir, {})
+    owned = saved.get("agy", {})
+    identity = _checkout_identity(project_dir)
+    if saved.get("agy_pending") or not _agy_identity_changed(project_dir, saved):
+        return None
+    observed = {}
+    for rel in sorted(owned):
+        text = _regular_file_text(_project_file_path(project_dir, rel))
+        _agy_json_object(text, rel)
+        observed[rel] = {"content": text, "git": _agy_git_state(project_dir, rel)}
+    basis = {"project": project_dir, "identity": identity, "owned": owned, "observed": observed}
+    raw = json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"project": project_dir, "fingerprint": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+            "paths": sorted(owned), "ownership_release": True}
+
+
 def _agy_claude_missing(project_dir, name, rows):
     missing = _group_disk_outcome(project_dir, name, rows)["Claude Code"]["missing"]
     plugins = set(_expand_group(project_dir, read_sets().get(name, {}))["plugins"])
@@ -4249,6 +4275,24 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
                     return False, f"{pending.get('target_group') or 'OFF'} completed; {name or 'OFF'}: preview again"
                 return True, error.removeprefix("already complete").removeprefix(": ")
             return False, "agy recovered; preview again"
+        identity_recovery = _agy_identity_recovery_plan(project_dir)
+        if identity_recovery:
+            if identity_recovery["fingerprint"] != fingerprint:
+                return False, "checkout identity changed; review ownership recovery"
+            if any(path not in approved_paths for path in identity_recovery["paths"]):
+                return False, "file approval required for ownership recovery"
+            if _agy_identity_recovery_plan(project_dir) != identity_recovery:
+                return False, "recovery plan changed; preview again"
+            restore = _agy_restore_read()
+            before_restore = copy.deepcopy(restore)
+            record = restore[project_dir]
+            record.pop("agy", None)
+            record.pop("agy_excludes", None)
+            if not record:
+                restore.pop(project_dir)
+            _write_git_excludes(project_dir, restore, before_restore)
+            write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+            return False, "agy ownership relinquished; files remain unchanged; preview again"
         _agy_group_preflight(name, project_dir)
         preview = _agy_group_preview(project_dir, name)
         if not isinstance(fingerprint, str) or preview["fingerprint"] != fingerprint:
@@ -4486,7 +4530,7 @@ AGY_BASIS = f"Antigravity 판정은 agy {AGY_VERSIONS}에서 agy acp로 확인�
 def _agy_group_cells(project_dir, group, entry):
     """Derive the two supported cells from the disk and HUD ownership."""
     saved = read_json(SETS_FILE + ".restore", {}).get(project_dir, {})
-    if saved.get("agy_pending"):
+    if saved.get("agy_pending") or _agy_identity_changed(project_dir, saved):
         return {"exclude": "recovery", "plugin": "recovery"}, {"error": "recovery required"}
     try:
         preview = _agy_group_preview(project_dir, group)
@@ -4885,6 +4929,7 @@ def _agy_recovery_public(project):
         if pending and pending.get("fingerprint"):
             return {"project": os.path.abspath(project), "fingerprint": pending["fingerprint"],
                     "paths": [item["path"] for item in pending.get("writes", [])]}
+        return _agy_identity_recovery_plan(project)
     except (OSError, ValueError, TypeError, KeyError):
         pass
     return None
@@ -5268,7 +5313,7 @@ def _task_group_status(project, entry=None):
         definition = "current" if record.get("hash") == _group_definition_hash(
             entry, _expand_group(project, entry)["aliased"]) else "stale"
     return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
-            "agy_recovery": "required" if saved.get("agy_pending") else "none",
+            "agy_recovery": "required" if saved.get("agy_pending") or _agy_identity_changed(project, saved) else "none",
             "agy_recovery_fingerprint": (saved.get("agy_pending") or {}).get("fingerprint"),
             "agy_recovery_paths": [item.get("path") for item in (saved.get("agy_pending") or {}).get("writes", [])],
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",

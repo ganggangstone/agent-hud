@@ -452,7 +452,7 @@ function agyApprovalDialog(result, scope){
       if(entry.skipped){ box.appendChild(el('p', '', t().group_repo_skipped(path, entry.skipped))); dialog.appendChild(box); continue; }
       let preview = entry.preview;
       if(!entry.ok && entry.recovery?.fingerprint){
-        box.appendChild(el('p', 'agy-warning', t().agy_recovery_note));
+        box.appendChild(el('p', 'agy-warning', entry.recovery.ownership_release ? t().agy_ownership_recovery_note : t().agy_recovery_note));
         preview = {project:path, fingerprint:entry.recovery.fingerprint, recovery:true,
           plan:{files:(entry.recovery.paths || []).map(path => ({path, recovery:true, tracked_approval_required:true}))}};
       }
