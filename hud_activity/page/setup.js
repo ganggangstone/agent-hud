@@ -227,7 +227,8 @@ function renderSetupSave(container, panel, instructions){
       await tick();
     };
     actions.after(form);
-    name.focus();
+    form.scrollIntoView?.({block: 'start'});
+    name.focus({preventScroll: true});
   };
   // 그룹 탭의 저장 단추가 이 탭으로 보냈으면 폼을 바로 연다(그린 뒤에 열어야 입력 칸에 포커스가 간다).
   if(saveFormRequest === panel.project_dir){ saveFormRequest = ''; setTimeout(() => open.onclick(), 0); }
