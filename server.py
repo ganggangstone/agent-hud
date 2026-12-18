@@ -3034,10 +3034,9 @@ def _agy_git_rule_check(project_dir, rel, restore):
         owned = entry.get(namespace, {})
         pending = entry.get("agy_pending") or {}
         agent_pending = _group_pending_agents(pending).get(namespace)
-        if agent_pending:
-            owned = agent_pending.get("next", owned)
-        record = owned.get(rel)
         only_owned = _codex_only_owned_toml if namespace == "codex" else _agy_only_owned_json
+        pending_record = agent_pending.get("next", {}).get(rel) if agent_pending else None
+        record = pending_record if only_owned(path, pending_record) else owned.get(rel)
         if _agy_git_state(checkout, rel)["tracked"] or not only_owned(path, record):
             return False, f"사용자 파일이 있어 자동으로 숨기지 않습니다: {path}"
     return True, ""
@@ -3860,7 +3859,7 @@ def _agy_git_state(project_dir, rel):
     return {"tracked": tracked, "status": status, "repository": repo}
 
 
-def _codex_toml_plan(project_dir, desired):
+def _codex_toml_plan(project_dir, desired, *, allow_pending=False):
     """Read-only Codex plan in the existing group write/restore contract.
 
     desired maps JSON-encoded semantic key paths to booleans. The caller is
@@ -3872,7 +3871,7 @@ def _codex_toml_plan(project_dir, desired):
         raise ValueError("invalid checkout or Codex selection")
     restore = _agy_restore_read()
     saved = restore.get(project_dir, {}).get("codex", {})
-    if restore.get(project_dir, {}).get("agy_pending"):
+    if restore.get(project_dir, {}).get("agy_pending") and not allow_pending:
         raise ValueError("recovery required before another apply")
     identity = _checkout_identity(project_dir)
     if any("identity" in rec and rec["identity"] != identity for rec in saved.values()):
@@ -3989,7 +3988,7 @@ def _codex_toml_plan(project_dir, desired):
             "desired": copy.deepcopy(desired), "previous": copy.deepcopy(saved), "files": [item]}
 
 
-def _codex_group_preview(project_dir, name, approved_enable=()):
+def _codex_group_preview(project_dir, name, approved_enable=(), *, allow_pending=False):
     """Inspect only locally confirmed Codex plugins and bundled skills."""
     import tomllib
     project_dir = os.path.abspath(project_dir)
@@ -4110,7 +4109,7 @@ def _codex_group_preview(project_dir, name, approved_enable=()):
     user_bundled_off = user_bundled.get("enabled") is False
     if name and builtin and not selected_builtin and not (user_bundled_off and project_bundled is not True):
         desired[json.dumps(["skills", "bundled", "enabled"])] = False
-    plan = _codex_toml_plan(project_dir, desired)
+    plan = _codex_toml_plan(project_dir, desired, allow_pending=allow_pending)
     discovered_ids = {candidate["id"] for candidate in candidates}
     missing_ids = sorted(set(selection or ()) - discovered_ids)
     builtin_status = "available" if os.path.isdir(bundled) and not os.path.islink(bundled) else "unknown"
@@ -4239,6 +4238,8 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
 def _agy_group_preview(project_dir, name):
     """Build a read-only plan using current group definition and skill sources."""
     project_dir = os.path.abspath(project_dir)
+    if _group_identity_changes(project_dir, _agy_restore_read().get(project_dir, {})):
+        raise ValueError("checkout identity changed; recovery required")
     groups = read_sets()
     if name and name not in groups:
         raise ValueError("unknown set")
@@ -4300,6 +4301,12 @@ def _agy_group_preview(project_dir, name):
               "selected_sources": selected, "selected_fingerprints": selected_fingerprints,
               "sources": discovered, "conflicts": conflicts, "affected_worktrees": affected_worktrees,
               "plan": engine}
+    try:
+        result["codex"] = _codex_group_preview(project_dir, name)
+    except (OSError, ValueError, TypeError) as exc:
+        result["codex"] = {"project": project_dir, "group_name": name,
+                           "plan": {"files": [{"path": ".codex/config.toml", "blocked": str(exc),
+                                               "approval_required": False}]}}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     return result
@@ -4309,6 +4316,12 @@ def _agy_public_preview(preview):
     """Expose changed keys and names without unrelated settings or restore contents."""
     public = copy.deepcopy(preview)
     plan = public["plan"]
+    codex = public.get("codex", {})
+    codex_plan = codex.pop("plan", {})
+    for item in codex_plan.get("files", []):
+        if item.get("blocked") or item.get("approval_required"):
+            item["agent"] = "codex"
+            plan["files"].append(item)
     plan.pop("previous", None)
     for item in plan["files"]:
         before, after = item.get("before"), item.get("after")
@@ -4521,7 +4534,7 @@ def _agy_exclude_release(project_dir, approved=False, approved_paths=()):
     return _agy_exclude_apply(plan, approved, approved_paths, partial_release=True)
 
 
-def _group_apply_agent_plans(plans, approved_paths, fingerprint, target_group):
+def _group_apply_agent_plans(plans, approved_paths, fingerprint, target_group, *, recheck_codex=None):
     """Journal both validated plans before writing either settings file.
 
     Caller holds the group lock and commits the journal only after Claude's
@@ -4571,6 +4584,8 @@ def _group_apply_agent_plans(plans, approved_paths, fingerprint, target_group):
         write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
         try:
             for namespace, plan in ordered:
+                if namespace == "codex" and recheck_codex and not recheck_codex():
+                    raise ValueError("Codex plan changed; preview again")
                 for item in agents[namespace]["writes"]:
                     path = _project_file_path(project, item["path"])
                     expected_git = next(f["git"] for f in plan["files"] if f["path"] == item["path"])
@@ -4875,22 +4890,50 @@ def _agy_identity_changed(project_dir, saved):
     return any("identity" in rec and rec["identity"] != identity for rec in owned.values())
 
 
+def _group_identity_changes(project_dir, saved):
+    if not saved.get("agy") and not saved.get("codex"):
+        return {}
+    identity = _checkout_identity(project_dir)
+    return {namespace: owned for namespace in ("agy", "codex")
+            if (owned := saved.get(namespace, {})) and
+            any("identity" in rec and rec["identity"] != identity for rec in owned.values())}
+
+
 def _agy_identity_recovery_plan(project_dir):
     project_dir = os.path.abspath(project_dir)
     saved = _agy_restore_read().get(project_dir, {})
-    owned = saved.get("agy", {})
+    changed = _group_identity_changes(project_dir, saved)
     identity = _checkout_identity(project_dir)
-    if saved.get("agy_pending") or not _agy_identity_changed(project_dir, saved):
+    pending = saved.get("agy_pending")
+    pending_changed = bool(pending and pending.get("identity") != identity)
+    if pending and not pending_changed:
+        return None
+    if pending_changed:
+        for namespace, agent in _group_pending_agents(pending).items():
+            owned = copy.deepcopy(changed.get(namespace, {}))
+            owned.update(agent.get("previous", {}))
+            owned.update(agent.get("next", {}))
+            for item in agent.get("writes", []):
+                owned.setdefault(item["path"], {})
+            changed[namespace] = owned
+    if not changed:
         return None
     observed = {}
-    for rel in sorted(owned):
-        text = _regular_file_text(_project_file_path(project_dir, rel))
-        _agy_json_object(text, rel)
-        observed[rel] = {"content": text, "git": _agy_git_state(project_dir, rel)}
-    basis = {"project": project_dir, "identity": identity, "owned": owned, "observed": observed}
+    for namespace, owned in changed.items():
+        for rel in sorted(owned):
+            text = _regular_file_text(_project_file_path(project_dir, rel))
+            if namespace == "codex":
+                import tomllib
+                tomllib.loads(text or "")
+            else:
+                _agy_json_object(text, rel)
+            observed[rel] = {"content": text, "git": _agy_git_state(project_dir, rel)}
+    basis = {"project": project_dir, "identity": identity, "owned": changed, "observed": observed,
+             "pending": pending if pending_changed else None}
     raw = json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return {"project": project_dir, "fingerprint": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
-            "paths": sorted(owned), "ownership_release": True}
+            "paths": sorted(observed), "namespaces": sorted(changed), "ownership_release": True,
+            "pending_release": pending_changed}
 
 
 def _agy_claude_missing(project_dir, name, rows):
@@ -4920,6 +4963,27 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
     try:
         project_dir = os.path.abspath(project_dir)
         pending = _agy_restore_read().get(project_dir, {}).get("agy_pending")
+        identity_recovery = _agy_identity_recovery_plan(project_dir)
+        if identity_recovery:
+            if identity_recovery["fingerprint"] != fingerprint:
+                return False, "checkout identity changed; review ownership recovery"
+            if any(path not in approved_paths for path in identity_recovery["paths"]):
+                return False, "file approval required for ownership recovery"
+            if _agy_identity_recovery_plan(project_dir) != identity_recovery:
+                return False, "recovery plan changed; preview again"
+            restore = _agy_restore_read()
+            before_restore = copy.deepcopy(restore)
+            record = restore[project_dir]
+            for namespace in identity_recovery["namespaces"]:
+                record.pop(namespace, None)
+                record.pop(namespace + "_excludes", None)
+            if identity_recovery.get("pending_release"):
+                record.pop("agy_pending", None)
+            if not record:
+                restore.pop(project_dir)
+            _write_git_excludes(project_dir, restore, before_restore)
+            write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+            return False, "settings ownership relinquished; files remain unchanged; preview again"
         if pending:
             if not fingerprint or pending.get("fingerprint") != fingerprint:
                 return False, "agy recovery required; original approval needed"
@@ -4934,53 +4998,52 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
                     return False, f"{pending.get('target_group') or 'OFF'} completed; {name or 'OFF'}: preview again"
                 return True, error.removeprefix("already complete").removeprefix(": ")
             return False, "agy recovered; preview again"
-        identity_recovery = _agy_identity_recovery_plan(project_dir)
-        if identity_recovery:
-            if identity_recovery["fingerprint"] != fingerprint:
-                return False, "checkout identity changed; review ownership recovery"
-            if any(path not in approved_paths for path in identity_recovery["paths"]):
-                return False, "file approval required for ownership recovery"
-            if _agy_identity_recovery_plan(project_dir) != identity_recovery:
-                return False, "recovery plan changed; preview again"
-            restore = _agy_restore_read()
-            before_restore = copy.deepcopy(restore)
-            record = restore[project_dir]
-            record.pop("agy", None)
-            record.pop("agy_excludes", None)
-            if not record:
-                restore.pop(project_dir)
-            _write_git_excludes(project_dir, restore, before_restore)
-            write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
-            return False, "agy ownership relinquished; files remain unchanged; preview again"
         _agy_group_preflight(name, project_dir)
         preview = _agy_group_preview(project_dir, name)
         if not isinstance(fingerprint, str) or preview["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
-        plan = preview["plan"]
-        blocked = [item["blocked"] for item in plan["files"] if item.get("blocked")]
-        if blocked:
-            if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
-                return False, "plan changed; preview again"
-            ok, error = _assign_set(name, project_dir, atomic=True)
-            return (True, "agy settings not applied: " + "; ".join(blocked)) if ok else (False, error)
-        if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
+        candidates = [("agy", preview["plan"]), ("codex", preview["codex"]["plan"])]
+        plans, blocked = [], []
+        for namespace, plan in candidates:
+            reasons = [item["blocked"] for item in plan["files"] if item.get("blocked")]
+            if reasons:
+                blocked.extend(namespace + " settings not applied: " + reason for reason in reasons)
+            else:
+                plans.append(plan)
+        if any(item.get("tracked_approval_required") and item["path"] not in approved_paths
+               for plan in plans for item in plan["files"]):
             return False, "tracked file approval required"
         if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
-        ok, error = _agy_exclude_apply(plan, approved=True, approved_paths=approved_paths,
-                                       locked=True, defer_commit=True, authorization_fingerprint=fingerprint, target_group=name)
+        if not plans:
+            ok, error = _assign_set(name, project_dir, atomic=True)
+            return (True, "; ".join(blocked)) if ok else (False, error)
+        codex_expected = preview["codex"].get("fingerprint")
+        recheck_codex = (lambda: _codex_group_preview(project_dir, name, allow_pending=True)["fingerprint"] == codex_expected) if codex_expected else None
+        ok, error = _group_apply_agent_plans(plans, approved_paths, fingerprint, name, recheck_codex=recheck_codex)
         if not ok:
             return False, error
+        def verify_all_disks():
+            error = _agy_verify_group(project_dir, name)
+            if error:
+                return error
+            pending = _agy_restore_read().get(project_dir, {}).get("agy_pending")
+            if not pending:
+                return "settings recovery record missing"
+            for item in _group_pending_writes(pending):
+                if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
+                    return f"{item['path']}: write verification failed"
+            return ""
         try:
             ok, error = _assign_set(name, project_dir, agy_inflight=True, atomic=True,
-                                    verify=lambda: _agy_verify_group(project_dir, name))
+                                    verify=verify_all_disks)
         except (OSError, ValueError) as exc:
             ok, error = False, str(exc)
         if not ok:
             recovered, recovery_error = _agy_exclude_recover_locked(project_dir, finalize_committed=False)
             return False, error + ("; agy recovery required: " + recovery_error if not recovered else "")
         warning = _agy_exclude_finalize_locked(project_dir)
-        return True, warning
+        return True, "; ".join(blocked + ([warning] if warning else []))
     except (OSError, ValueError, KeyError, TypeError) as e:
         return False, str(e)
 
@@ -5621,6 +5684,8 @@ MANIFEST_JSON = json.dumps({
 def _agy_recovery_public(project):
     try:
         pending = _agy_restore_read().get(os.path.abspath(project), {}).get("agy_pending")
+        if pending and pending.get("identity") != _checkout_identity(os.path.abspath(project)):
+            return _agy_identity_recovery_plan(project)
         if pending and pending.get("fingerprint"):
             return {"project": os.path.abspath(project), "fingerprint": pending["fingerprint"],
                     "paths": [item["path"] for item in _group_pending_writes(pending)]}
@@ -6009,7 +6074,7 @@ def _task_group_status(project, entry=None):
         definition = "current" if record.get("hash") == _group_definition_hash(
             entry, _expand_group(project, entry)["aliased"]) else "stale"
     return {"project": project, "task_group": assigned, "instructions": instruction_status, "definition": definition,
-            "agy_recovery": "required" if saved.get("agy_pending") or _agy_identity_changed(project, saved) else "none",
+            "agy_recovery": "required" if saved.get("agy_pending") or _group_identity_changes(project, saved) else "none",
             "agy_recovery_fingerprint": (saved.get("agy_pending") or {}).get("fingerprint"),
             "agy_recovery_paths": [item.get("path") for item in _group_pending_writes(saved.get("agy_pending"))],
             "last_apply": "partial" if error else "completed" if assigned and saved else "unknown" if assigned else "off",

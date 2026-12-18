@@ -1442,7 +1442,7 @@ class El {
   find(fn, out=[]){for(const x of this.children){if(fn(x))out.push(x); x.find(fn,out)} return out}
 }
 const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
-const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
+const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', codex_settings_change:'Codex settings', codex_trust_warning:'Trust needed', codex_protected:'User disabled', agy_added:'Added', agy_new_file:'New file', agy_diff_title:'Full file diff', agy_format_label:'Line endings', agy_file_absent:'Absent', agy_final_newline:'final newline', agy_no_final_newline:'no final newline',
   agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
   agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_no_file_changes:'No Antigravity files change', agy_skipped_blocked:'agy skipped; Claude can still apply', agy_same_name:'All copies would be hidden; HUD leaves this name visible', agy_worktrees:'Affected worktrees', agy_recovery_note:'Recovery needed', agy_ownership_recovery_note:'Ownership will be relinquished and files remain unchanged', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
 const t = () => text;
@@ -1483,6 +1483,13 @@ const t = () => text;
   const noChangesRoot = document.body.children[4], noChangesApply = noChangesRoot.find(x=>x.tag==='button' && x.textContent==='Apply')[0];
   assert(noChangesRoot.textContent.includes('No Antigravity files change') && !noChangesApply.disabled);
   noChangesApply.onclick(); assert.deepStrictEqual(await noChanges,{agy_approval:{project:'/p',fingerprint:'none',files:[]}});
+  const codexFile = {...file('.codex/config.toml'), agent:'codex', current:[{key:['skills','bundled','enabled'],before:true,after:false}], value:[{key:['skills','bundled','enabled'],before:true,after:false}]};
+  const mixed = agyApprovalDialog({ok:true,preview:{project:'/p',fingerprint:'mixed',codex:{trust:'unknown',protected:['plug@m']},plan:{files:[{path:'broken',blocked:'broken'},codexFile]}}},'project');
+  const mixedRoot=document.body.children[5], mixedApply=mixedRoot.find(x=>x.tag==='button'&&x.textContent==='Apply')[0], mixedBox=mixedRoot.find(x=>x.tag==='input')[0];
+  assert(mixedRoot.textContent.includes('Codex settings') && mixedRoot.textContent.includes('Trust needed') && mixedRoot.textContent.includes('User disabled'));
+  assert(mixedRoot.textContent.includes('"value":true') && mixedRoot.textContent.includes('"value":false'));
+  assert.strictEqual(mixedApply.disabled,true); mixedBox.checked=true; mixedBox.onchange(); mixedApply.onclick();
+  assert.deepStrictEqual(await mixed,{agy_approval:{project:'/p',fingerprint:'mixed',files:['.codex/config.toml']}});
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)

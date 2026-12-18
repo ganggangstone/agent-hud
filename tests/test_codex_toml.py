@@ -1,5 +1,7 @@
 """TOML patch outcomes; expectations from design-A §§1–2 and remeasure-A3."""
 import importlib.util
+import io
+from contextlib import redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -265,6 +267,17 @@ class CodexTomlPatchTest(unittest.TestCase):
                                          {'skills': ['outside'], 'plugins': []}, kinds=['skills'])
         codex = self.hud._codex_toml_plan(project, {json.dumps(['skills', 'bundled', 'enabled']): False})
         original = self.hud._replace_text
+        def fail_agy(path, *args, **kwargs):
+            if str(path).endswith('.agents/skills.json'):
+                raise OSError('injected agy write failure')
+            return original(path, *args, **kwargs)
+        with patch.object(self.hud, '_replace_text', side_effect=fail_agy):
+            ok, error = self.hud._group_apply_agent_plans([agy, codex], [], 'approved', 'work')
+        self.assertFalse(ok)
+        self.assertIn('injected agy', error)
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(self.config.exists())
+        self.assertNotIn('agy_pending', self.hud._agy_restore_read().get(project, {}))
         def fail_codex(path, *args, **kwargs):
             if str(path).endswith('.codex/config.toml'):
                 raise OSError('injected Codex write failure')
@@ -293,6 +306,268 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(self.hud._agy_exclude_recover(project)[0])
         self.assertFalse((self.project / '.agents/skills.json').exists())
         self.assertFalse(self.config.exists())
+
+    def test_approved_group_applies_and_releases_gy_and_codex_together(self):
+        # isol 3b decision and design-A §§3,5: approved group writes both and OFF restores both.
+        home = Path(os.environ['HOME'])
+        outside = home / '.agents/skills/outside/SKILL.md'
+        outside.parent.mkdir(parents=True)
+        outside.write_text('---\nname: outside\ndescription: test\n---\nbody\n')
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        public = self.hud._agy_public_preview(preview)
+        self.assertIn('.codex/config.toml', [item['path'] for item in public['plan']['files']])
+        ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])
+        self.assertTrue(ok, error)
+        agy = self.project / '.agents/skills.json'
+        self.assertEqual(json.loads(agy.read_text())['exclude'], ['outside'])
+        self.assertFalse(tomllib.loads(self.config.read_text())['skills']['bundled']['enabled'])
+        preview = self.hud._agy_group_preview(str(self.project), '')
+        ok, error = self.hud.assign_set_approved('', str(self.project), preview['fingerprint'], [])
+        self.assertTrue(ok, error)
+        self.assertFalse(agy.exists())
+        self.assertFalse(self.config.exists())
+
+    def test_codex_group_transition_restores_previously_disabled_bundled(self):
+        # design-A §§1,5: switching to a group needing a builtin removes only HUD's prior setting.
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'first': {'skills': [], 'plugins': []},
+            'second': {'skills': ['builtin'], 'sources': {'builtin': str(builtin.parent)}, 'plugins': []}}))
+        first = self.hud._agy_group_preview(str(self.project), 'first')
+        ok, error = self.hud.assign_set_approved('first', str(self.project), first['fingerprint'], [])
+        self.assertTrue(ok, error)
+        self.assertFalse(tomllib.loads(self.config.read_text())['skills']['bundled']['enabled'])
+        second = self.hud._agy_group_preview(str(self.project), 'second')
+        ok, error = self.hud.assign_set_approved('second', str(self.project), second['fingerprint'], [])
+        self.assertTrue(ok, error)
+        self.assertFalse(self.config.exists())
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], 'second')
+
+    def test_group_claude_failure_restores_both_and_prior_assignment(self):
+        # isol 3b and D2: Claude failure reverses this attempt and preserves the previous assignment.
+        home = Path(os.environ['HOME'])
+        outside = home / '.agents/skills/outside/SKILL.md'
+        outside.parent.mkdir(parents=True)
+        outside.write_text('---\nname: outside\ndescription: test\n---\nbody\n')
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'old': {'skills': [], 'plugins': []}, 'work': {'skills': [], 'plugins': []}}))
+        self.assertTrue(self.hud.assign_set('old', str(self.project))[0])
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        with patch.object(self.hud, '_assign_set', return_value=(False, 'injected Claude failure')):
+            ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])
+        self.assertFalse(ok)
+        self.assertIn('injected Claude failure', error)
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(self.config.exists())
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], 'old')
+
+    def test_group_postwrite_verification_failure_rolls_back_both_and_claude(self):
+        # D2: a failed final verification rolls back Claude assignment and both settings files.
+        outside = Path(os.environ['HOME']) / '.agents/skills/outside/SKILL.md'
+        outside.parent.mkdir(parents=True)
+        outside.write_text('---\nname: outside\ndescription: test\n---\nbody\n')
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'old': {'skills': [], 'plugins': []}, 'work': {'skills': [], 'plugins': []}}))
+        self.assertTrue(self.hud.assign_set('old', str(self.project))[0])
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        with patch.object(self.hud, '_agy_verify_group', return_value='injected verification failure'):
+            ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])
+        self.assertFalse(ok)
+        self.assertIn('injected verification failure', error)
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], 'old')
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(self.config.exists())
+
+    def test_codex_checkout_identity_change_has_approved_ownership_recovery(self):
+        # D3/D11: review and file approval relinquish old ownership without changing the file.
+        project = self.project.parent / 'non-git'
+        project.mkdir()
+        key = json.dumps(['skills', 'bundled', 'enabled'])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(project), {key: False}), approved=True)[0])
+        config = project / '.codex/config.toml'
+        before = config.read_bytes()
+        subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
+        recovery = self.hud._agy_recovery_public(str(project))
+        self.assertEqual(recovery['paths'], ['.codex/config.toml'])
+        self.assertFalse(self.hud.assign_set_approved('', str(project), recovery['fingerprint'], [])[0])
+        ok, error = self.hud.assign_set_approved('', str(project), recovery['fingerprint'], recovery['paths'])
+        self.assertFalse(ok)
+        self.assertIn('preview again', error)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertFalse(self.hud._agy_restore_read().get(str(project), {}).get('codex'))
+
+    def test_pending_identity_change_recovers_only_after_all_file_approvals(self):
+        # isol 3b and D3/D11: changed checkout identity requires a reviewed recovery for both files.
+        project = self.project.parent / 'pending-non-git'
+        project.mkdir()
+        agy = self.hud._agy_exclude_plan(str(project), {'skills': [], 'agy_plugins': None},
+                                         {'skills': ['outside'], 'plugins': []}, kinds=['skills'])
+        codex = self.hud._codex_toml_plan(str(project), {json.dumps(['skills', 'bundled', 'enabled']): False})
+        self.assertTrue(self.hud._group_apply_agent_plans([agy, codex], [], 'approved', 'work')[0])
+        a, c = project / '.agents/skills.json', project / '.codex/config.toml'
+        before = (a.read_bytes(), c.read_bytes())
+        subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
+        recovery = self.hud._agy_recovery_public(str(project))
+        self.assertTrue(recovery['pending_release'])
+        self.assertEqual(set(recovery['paths']), {'.agents/skills.json', '.codex/config.toml'})
+        self.assertFalse(self.hud.assign_set_approved('work', str(project), recovery['fingerprint'], ['.agents/skills.json'])[0])
+        self.assertIn('agy_pending', self.hud._agy_restore_read()[str(project)])
+        ok, error = self.hud.assign_set_approved('work', str(project), recovery['fingerprint'], recovery['paths'])
+        self.assertFalse(ok)
+        self.assertIn('preview again', error)
+        self.assertEqual((a.read_bytes(), c.read_bytes()), before)
+        self.assertNotIn('agy_pending', self.hud._agy_restore_read().get(str(project), {}))
+
+    def test_broken_settings_do_not_block_claude_group(self):
+        # D4: invalid agy/Codex files stay unchanged and Claude still applies.
+        agy = self.project / '.agents/skills.json'
+        agy.parent.mkdir()
+        agy.write_text('{broken\n')
+        self.config.parent.mkdir()
+        self.config.write_text('[broken\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': ['ghost@mkt']}}))
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(agy.read_text(), '{broken\n')
+        self.assertEqual(self.config.read_text(), '[broken\n')
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], 'work')
+        self.assertIn('not applied', error)
+
+    def test_tracked_codex_file_requires_approval_for_group(self):
+        # design-A §3 and D11: team files never change without separate path approval.
+        self.config.parent.mkdir()
+        self.config.write_text('# user\n')
+        subprocess.run(['git', '-C', str(self.project), 'add', '.codex/config.toml'], check=True)
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        self.assertFalse(self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])[0])
+        self.assertEqual(self.config.read_text(), '# user\n')
+        ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], ['.codex/config.toml'])
+        self.assertTrue(ok, error)
+        self.assertFalse(tomllib.loads(self.config.read_text())['skills']['bundled']['enabled'])
+
+    def test_codex_source_change_after_agy_write_requires_new_preview(self):
+        # design-A §3: changes after preview are detected before Codex writes, then agy is reversed.
+        outside = Path(os.environ['HOME']) / '.agents/skills/outside/SKILL.md'
+        outside.parent.mkdir(parents=True)
+        outside.write_text('---\nname: outside\ndescription: test\n---\nbody\n')
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        config = codex / 'config.toml'
+        config.write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        original = self.hud._replace_text
+        def change_source(path, *args, **kwargs):
+            result = original(path, *args, **kwargs)
+            if str(path).endswith('.agents/skills.json'):
+                config.write_text(config.read_text() + '\n# changed by user\n')
+            return result
+        with patch.object(self.hud, '_replace_text', side_effect=change_source):
+            ok, error = self.hud.assign_set_approved('work', str(self.project), preview['fingerprint'], [])
+        self.assertFalse(ok)
+        self.assertIn('preview again', error)
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(self.config.exists())
+        self.assertIn('# changed by user', config.read_text())
+
+    def test_unapproved_api_cli_mcp_and_auto_leave_codex_file_alone(self):
+        # design-A §3 and D10: existing entry points never approve Codex on the user's behalf.
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        response = self.hud._mcp_set_active_task_group(str(self.project), 'work')
+        self.assertTrue(response['ok'], response)
+        self.assertIn('.codex/config.toml', [item['path'] for item in response['agy_preview']['plan']['files']])
+        self.assertFalse(self.config.exists())
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(self.hud.cli_apply('work', str(self.project)), 0)
+        self.assertIn('.codex/config.toml', output.getvalue())
+        self.assertFalse(self.config.exists())
+        with socketserver.ThreadingTCPServer(('127.0.0.1', 0), self.hud.Handler) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                url = f'http://127.0.0.1:{server.server_address[1]}/api/activate'
+                request = urllib.request.Request(url, data=json.dumps({'project': str(self.project), 'group': 'work'}).encode(),
+                                                 headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(request) as reply:
+                    self.assertTrue(json.load(reply)['ok'])
+            finally:
+                server.shutdown()
+                worker.join()
+        self.assertFalse(self.config.exists())
+        # Run an enabled automatic policy against a newly created worktree.
+        git = ['git', '-C', str(self.project)]
+        subprocess.run(git + ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                              'commit', '--allow-empty', '-qm', 'base'], check=True)
+        source = Path(os.environ['HOME']) / '.claude/skills/sample'
+        source.mkdir(parents=True)
+        (source / 'SKILL.md').write_text('---\nname: sample\ndescription: test\n---\n')
+        config = {'skills': [{'name': 'sample', 'source': str(source)}], 'dirs': ['.agents/skills']}
+        with patch.object(self.hud, 'skill_sources', return_value={'sample': str(source)}):
+            self.assertTrue(self.hud.set_worktree_policy(str(self.project), config, True)['ok'])
+            other = self.project.parent / 'auto-worktree'
+            subprocess.run(git + ['worktree', 'add', '--detach', str(other)], check=True, capture_output=True)
+            self.hud.auto_apply_worktrees_once()
+        self.assertTrue((other / '.agents/skills/sample/SKILL.md').exists())
+        self.assertFalse(self.config.exists())
+        self.assertFalse((other / '.codex/config.toml').exists())
+
+    def test_repo_codex_success_is_kept_if_another_checkout_fails(self):
+        # design-A §4: one stale checkout does not roll back another successful checkout.
+        git = ['git', '-C', str(self.project)]
+        subprocess.run(git + ['config', 'user.name', 'Test'], check=True)
+        subprocess.run(git + ['config', 'user.email', 'test@example.invalid'], check=True)
+        (self.project / 'README').write_text('base\n')
+        subprocess.run(git + ['add', 'README'], check=True)
+        subprocess.run(git + ['commit', '-qm', 'base'], check=True)
+        other = self.project.parent / 'other'
+        subprocess.run(git + ['worktree', 'add', '--detach', str(other)], check=True, capture_output=True)
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[projects."{other}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        first = self.hud._agy_group_preview(str(self.project), 'work')
+        approvals = {str(self.project): {'project': str(self.project), 'fingerprint': first['fingerprint'], 'files': []},
+                     str(other): {'project': str(other), 'fingerprint': 'stale', 'files': []}}
+        result = self.hud.assign_set_repo('work', str(self.project), agy_approvals=approvals)
+        self.assertTrue(result['results'][str(self.project)]['ok'], result)
+        self.assertFalse(result['results'][str(other)]['ok'], result)
+        self.assertFalse(tomllib.loads(self.config.read_text())['skills']['bundled']['enabled'])
+        self.assertFalse((other / '.codex/config.toml').exists())
 
     def test_release_preserves_user_edits_and_drops_ownership(self):
         # design-A §2: user changes after HUD writes are preserved on release.
@@ -382,6 +657,20 @@ class CodexTomlPatchTest(unittest.TestCase):
         restored = names()
         self.assertIn('plug:zz-codex-engine', restored)
         self.assertIn('imagegen', restored)
+        # isol 3b: the same observed effect must occur through approved group apply and OFF.
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': [], 'codex_plugins': []}}))
+        group = self.hud._agy_group_preview(str(self.project), 'work')
+        ok, error = self.hud.assign_set_approved('work', str(self.project), group['fingerprint'], [])
+        self.assertTrue(ok, error)
+        after_group = names()
+        self.assertNotIn('plug:zz-codex-engine', after_group)
+        self.assertNotIn('imagegen', after_group)
+        off = self.hud._agy_group_preview(str(self.project), '')
+        ok, error = self.hud.assign_set_approved('', str(self.project), off['fingerprint'], [])
+        self.assertTrue(ok, error)
+        after_off = names()
+        self.assertIn('plug:zz-codex-engine', after_off)
+        self.assertIn('imagegen', after_off)
 
     def test_codex_plugin_selection_round_trips_across_group_interfaces(self):
         # design-A §1: null is unmanaged, [] selects none; edits change the definition fingerprint.

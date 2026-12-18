@@ -469,7 +469,11 @@ function agyApprovalDialog(result, scope){
         row.appendChild(el('strong', '', file.path));
         if(file.blocked){ blocked = true; row.appendChild(el('p', 'agy-warning', agyReason(file.blocked))); }
         else {
-          if(!file.recovery) row.appendChild(el('p', '', `${t().agy_exclude_key}: ${JSON.stringify(file.current)} → ${JSON.stringify(file.value)}`));
+          if(!file.recovery){
+            const before = file.agent === 'codex' ? (file.current || []).map(c => ({key:c.key, value:c.before})) : file.current;
+            const after = file.agent === 'codex' ? (file.value || []).map(c => ({key:c.key, value:c.after})) : file.value;
+            row.appendChild(el('p', '', `${file.agent === 'codex' ? t().codex_settings_change : t().agy_exclude_key}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`));
+          }
           if(file.diff?.length){
             const details = el('details', 'agy-diff');
             details.appendChild(el('summary', '', t().agy_diff_title));
@@ -486,7 +490,7 @@ function agyApprovalDialog(result, scope){
           if(file.git_exclude_note) row.appendChild(el('p', '', agyReason(file.git_exclude_note)));
           if(preview.affected_worktrees?.[file.path]?.length) row.appendChild(el('p', '', `${t().agy_worktrees}: ${preview.affected_worktrees[file.path].join(', ')}`));
           for(const reason of file.reasons || []) row.appendChild(el('p', 'agy-warning', agyReason(reason)));
-          if(file.tracked_approval_required && !blocked){
+          if(file.tracked_approval_required){
             if(!file.recovery) row.appendChild(el('p', 'agy-warning', t().agy_tracked_warning));
             const label = el('label', 'agy-approval'); const cb = el('input'); cb.type = 'checkbox';
             label.append(cb, document.createTextNode(' ' + (file.recovery ? t().agy_recovery_approve : t().agy_tracked_approve))); row.appendChild(label);
@@ -498,6 +502,9 @@ function agyApprovalDialog(result, scope){
       for(const conflict of preview.conflicts || []) box.appendChild(el('p', 'agy-warning', `${conflict.name}: ${t().agy_same_name} · ${[...new Set([conflict.selected, ...(conflict.sources || [])].filter(Boolean))].join(', ')}`));
       for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
       for(const item of preview.agy_plugins?.candidates || []) if(item.disabled) box.appendChild(el('p', 'agy-warning', `${item.name}: ${t().agy_global_off}`));
+      if(preview.codex?.trust && preview.codex.trust !== 'trusted') box.appendChild(el('p', 'agy-warning', t().codex_trust_warning));
+      for(const name of preview.codex?.protected || []) box.appendChild(el('p', 'agy-warning', `${name}: ${t().codex_protected}`));
+      for(const warning of preview.codex?.warnings || []) box.appendChild(el('p', 'agy-warning', warning));
       approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []}; eligible++;
       dialog.appendChild(box);
     }
