@@ -118,9 +118,11 @@ class AgyExcludeTest(unittest.TestCase):
         self.skills.parent.mkdir(parents=True)
         original = b'{\r\n    "other": 1,\r\n    "exclude": ["user"]\r\n}'
         self.skills.write_bytes(original)
+        self.run_git("add", ".agents/skills.json")
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
         preview = self.hud._agy_public_preview(self.hud._agy_group_preview(str(self.project), "work"))
         file = preview["plan"]["files"][0]
+        self.assertTrue(file["tracked_approval_required"])
         diff = '\n'.join(file["diff"])
         self.assertIn('"other": 1', diff)
         self.assertIn('-    "exclude": ["user"]', diff)
