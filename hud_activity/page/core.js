@@ -450,7 +450,9 @@ function agentPreviewSummary(preview){
   const cc = s.claude, cx = s.codex, agy = s.agy;
   const change = cc.settings_change === null ? t().summary_check : cc.settings_change ? t().summary_changed : t().summary_unchanged;
   const codexChange = cx.blocked ? t().summary_blocked : cx.changed ? t().summary_codex_keys(cx.keys) : t().summary_unchanged;
-  return [t().summary_title, s.stopping ? t().summary_claude_stop : t().summary_claude(cc.skills, cc.excluded, change),
+  if(s.stopping) return [t().summary_stop_title, t().summary_claude_stop,
+    t().summary_codex_stop(codexChange), t().summary_agy_stop(agy.files.length, agy.files.join(', ') || t().summary_unchanged)].join('\n');
+  return [t().summary_title, t().summary_claude(cc.skills, cc.excluded, change),
     t().summary_codex(codexChange) + (cx.command_required ? ` · ${t().group_state_cmd}` : '') +
       (cx.protected.length ? ` · ${t().summary_protected(cx.protected.length)}` : '') +
       (cx.trust && cx.trust !== 'trusted' ? ` · ${t().codex_trust_warning}` : ''),
@@ -540,7 +542,7 @@ function agyApprovalDialog(result, scope, stopping = false){
       eligible++;
       dialog.appendChild(box);
     }
-    dialog.appendChild(el('p', '', t().agy_scope_help));
+    dialog.appendChild(el('p', '', stopping ? t().agy_stop_scope_help : t().agy_scope_help));
     dialog.appendChild(el('p', '', t().agy_restore_help));
     dialog.appendChild(el('p', '', plans.some(([, entry]) => !entry.ok && entry.recovery) ? t().agy_final_recovery : t().agy_final_step));
     const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', stopping ? t().set_clear : t().set_apply);

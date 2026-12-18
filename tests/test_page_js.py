@@ -1551,6 +1551,8 @@ def check_summary_languages(js):
 const assert=require('assert'); const p={summary:{claude:{skills:2,excluded:1,settings_change:false},codex:{changed:true,keys:3,blocked:null,protected:[],trust:'trusted',command_required:true},agy:{files:['.agents/skills.json'],names:['outside']}}};
 let en=agentPreviewSummary(p); assert(en.includes('Expected') && en.includes('needs a launch command') && en.includes('outside'));
 lang='ko'; let ko=agentPreviewSummary(p); assert(ko.includes('예상') && ko.includes('실행 명령 필요') && ko.includes('outside'));
+p.summary.stopping=true; let stopKo=agentPreviewSummary(p); assert(stopKo.includes('해제하면') && !stopKo.includes('실행 명령 필요'));
+lang='en'; let stopEn=agentPreviewSummary(p); assert(stopEn.includes('Expected results if you stop') && !stopEn.includes('needs a launch command'));
 """
     result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
