@@ -183,6 +183,18 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(self.config.read_bytes(), before)
         self.assertTrue(self.hud._agy_restore_read().get(str(self.project), {}).get("codex"))
 
+    def test_changed_file_requires_a_new_plan(self):
+        # design-A §3: recheck file contents immediately before an approved write.
+        self.config.parent.mkdir()
+        self.config.write_text('# initial\n')
+        key = json.dumps(["skills", "bundled", "enabled"])
+        plan = self.hud._codex_toml_plan(str(self.project), {key: False})
+        self.config.write_text('# changed by user\n')
+        ok, error = self.hud._agy_exclude_apply(plan, approved=True)
+        self.assertFalse(ok)
+        self.assertIn('plan changed', error)
+        self.assertEqual(self.config.read_text(), '# changed by user\n')
+
     def test_codex_write_and_release_preserve_existing_agy_ownership(self):
         # design-A §5: reusing the transaction record must not consume another agent's ownership.
         agy_plan = self.hud._agy_exclude_plan(str(self.project), {"skills": [], "agy_plugins": None},

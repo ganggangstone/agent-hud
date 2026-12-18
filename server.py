@@ -943,6 +943,8 @@ def _codex_toml_patch(text, path, value):
         from tomllib import _parser as parser
     except ImportError as exc:
         raise ValueError("TOML editing requires Python 3.11 or later") from exc
+    if any(not hasattr(parser, name) for name in ("parse_key", "parse_value", "skip_chars", "skip_comments_and_array_ws", "TOML_WS")):
+        raise ValueError("this Python TOML parser is not supported for safe editing")
     if not isinstance(text, str) or not isinstance(path, tuple) or not path or any(not isinstance(x, str) for x in path):
         raise ValueError("invalid TOML edit")
     absent = value == AGY_ABSENT
