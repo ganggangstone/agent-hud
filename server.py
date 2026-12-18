@@ -3578,7 +3578,7 @@ def _agy_git_state(project_dir, rel):
     repo = git_repository(project_dir)
     if not repo:
         return {"tracked": False, "status": None, "repository": None}
-    root_rel = os.path.relpath(os.path.join(project_dir, rel), repo["root"])
+    root_rel = os.path.relpath(os.path.join(local_path(project_dir), rel), repo["root"])
     tracked = _git_read(repo["root"], "ls-files", "--error-unmatch", "--", root_rel) is not None
     status = _git_read(repo["root"], "status", "--porcelain=v1", "--untracked-files=all", "--", root_rel)
     if status is None:
@@ -3594,8 +3594,8 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
     None for agy_plugins means the existing group has no agy selection.
     """
     project_dir = os.path.abspath(project_dir)
-    if not os.path.isdir(project_dir) or os.path.realpath(project_dir) != project_dir:
-        raise ValueError("checkout is missing or uses a symlink")
+    if not os.path.isdir(project_dir) or not local_path(project_dir):
+        raise ValueError("checkout is missing or unavailable")
     if not isinstance(group, dict) or not isinstance(inventory, dict):
         raise ValueError("group and inventory must be objects")
     restore = _agy_restore_read()
@@ -4202,8 +4202,12 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths):
         if not isinstance(fingerprint, str) or preview["fingerprint"] != fingerprint:
             return False, "plan changed; preview again"
         plan = preview["plan"]
-        if any(item.get("blocked") for item in plan["files"]):
-            return False, "; ".join(item["blocked"] for item in plan["files"] if item.get("blocked"))
+        blocked = [item["blocked"] for item in plan["files"] if item.get("blocked")]
+        if blocked:
+            if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:
+                return False, "plan changed; preview again"
+            ok, error = _assign_set(name, project_dir, atomic=True)
+            return (True, "agy settings not applied: " + "; ".join(blocked)) if ok else (False, error)
         if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
             return False, "tracked file approval required"
         if _agy_group_preview(project_dir, name)["fingerprint"] != fingerprint:

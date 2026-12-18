@@ -227,6 +227,29 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertTrue(ok, error)
         self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user"])
 
+    def test_symlinked_project_allows_approved_group(self):
+        # gap D4a: a project alias denotes the same checkout.
+        alias = self.project.parent / "alias"
+        alias.symlink_to(self.project, target_is_directory=True)
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(alias), "work")
+        ok, error = self.hud.assign_set_approved("work", str(alias), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
+    def test_broken_agy_file_does_not_block_claude_group(self):
+        # gap D4b, isol no Claude regression: leave broken agy file intact and explain the skip.
+        self.make(self.skills, '{invalid')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(preview["plan"]["files"][0]["blocked"])
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertIn("agy", error.lower())
+        self.assertEqual(self.skills.read_text(), '{invalid')
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "work")
+
     def test_claude_failure_rolls_back_approved_agy_and_assignment(self):
         # decision 1: agy precedes Claude; a Claude failure restores agy and old assignment.
         self.make(self.home / ".agents/skills/outside/SKILL.md",

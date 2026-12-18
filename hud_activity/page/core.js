@@ -458,7 +458,8 @@ function agyApprovalDialog(result, scope){
       }
       if(!preview){ box.appendChild(el('p', 'agy-warning', entry.error || t().error)); dialog.appendChild(box); continue; }
       const files = preview.plan?.files || [];
-      let blocked = false;
+      let blocked = files.some(file => file.blocked);
+      if(blocked) box.appendChild(el('p', 'agy-warning', t().agy_skipped_blocked));
       for(const file of files){
         const row = el('div', 'agy-file');
         row.appendChild(el('strong', '', file.path));
@@ -470,7 +471,7 @@ function agyApprovalDialog(result, scope){
           if(file.git_exclude_note) row.appendChild(el('p', '', agyReason(file.git_exclude_note)));
           if(preview.affected_worktrees?.[file.path]?.length) row.appendChild(el('p', '', `${t().agy_worktrees}: ${preview.affected_worktrees[file.path].join(', ')}`));
           for(const reason of file.reasons || []) row.appendChild(el('p', 'agy-warning', agyReason(reason)));
-          if(file.tracked_approval_required){
+          if(file.tracked_approval_required && !blocked){
             if(!file.recovery) row.appendChild(el('p', 'agy-warning', t().agy_tracked_warning));
             const label = el('label', 'agy-approval'); const cb = el('input'); cb.type = 'checkbox';
             label.append(cb, document.createTextNode(' ' + (file.recovery ? t().agy_recovery_approve : t().agy_tracked_approve))); row.appendChild(label);
@@ -482,7 +483,7 @@ function agyApprovalDialog(result, scope){
       for(const conflict of preview.conflicts || []) box.appendChild(el('p', 'agy-warning', `${conflict.name}: ${t().agy_same_name} · ${[...new Set([conflict.selected, ...(conflict.sources || [])].filter(Boolean))].join(', ')}`));
       for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
       for(const item of preview.agy_plugins?.candidates || []) if(item.disabled) box.appendChild(el('p', 'agy-warning', `${item.name}: ${t().agy_global_off}`));
-      if(!blocked){ approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []}; eligible++; }
+      approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []}; eligible++;
       dialog.appendChild(box);
     }
     const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', t().set_apply);
