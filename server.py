@@ -3283,6 +3283,233 @@ def assign_set(name, project_dir):
         return False, str(e)
 
 
+# This engine is deliberately independent of _assign_set until the group UI can
+# collect an inventory and explicit approvals. Inventory is measured by the caller.
+AGY_EXCLUDE_FILES = {"skills": ".agents/skills.json", "plugins": ".agents/plugins.json"}
+AGY_ABSENT = {"absent": True}
+
+
+def _agy_json_object(text, path):
+    def unique(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"{path}: duplicate JSON key {key}")
+            obj[key] = value
+        return obj
+    if text is None:
+        return {}
+    try:
+        data = json.loads(text, object_pairs_hook=unique)
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"{path}: invalid JSON: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: JSON root must be an object")
+    if "exclude" in data and (not isinstance(data["exclude"], list) or
+                              any(not isinstance(x, str) for x in data["exclude"])):
+        raise ValueError(f"{path}: exclude must be an array of strings")
+    values = data.get("exclude", [])
+    if len(set(values)) != len(values):
+        raise ValueError(f"{path}: duplicate exclude values")
+    return data
+
+
+def _agy_restore_read():
+    path = SETS_FILE + ".restore"
+    text = _regular_file_text(path)
+    data = _agy_json_object(text, path)
+    return data
+
+
+def _agy_git_state(project_dir, rel):
+    repo = git_repository(project_dir)
+    if not repo:
+        return {"tracked": False, "status": None, "repository": None}
+    root_rel = os.path.relpath(os.path.join(project_dir, rel), repo["root"])
+    tracked = _git_read(repo["root"], "ls-files", "--error-unmatch", "--", root_rel) is not None
+    status = _git_read(repo["root"], "status", "--porcelain=v1", "--untracked-files=all", "--", root_rel)
+    if status is None:
+        raise ValueError(f"{rel}: cannot read Git status")
+    return {"tracked": tracked, "status": status, "repository": repo}
+
+
+def _agy_exclude_plan(project_dir, group, inventory):
+    """Read-only plan; inventory maps skills/plugins to measured runtime names.
+
+    group has included `skills`, explicit `agy_plugins`, and optional
+    `ambiguous_skills`; callers must resolve source identity before supplying it.
+    None for agy_plugins means the existing group has no agy selection.
+    """
+    project_dir = os.path.abspath(project_dir)
+    if not os.path.isdir(project_dir) or os.path.realpath(project_dir) != project_dir:
+        raise ValueError("checkout is missing or uses a symlink")
+    if not isinstance(group, dict) or not isinstance(inventory, dict):
+        raise ValueError("group and inventory must be objects")
+    restore = _agy_restore_read()
+    saved = restore.get(project_dir, {}).get("agy", {})
+    if restore.get(project_dir, {}).get("agy_pending"):
+        raise ValueError("recovery required before another apply")
+    identity = _checkout_identity(project_dir)
+    if any("identity" in rec and rec["identity"] != identity for rec in saved.values()):
+        raise ValueError("checkout identity changed; recovery required")
+    files = []
+    for kind, rel in AGY_EXCLUDE_FILES.items():
+        try:
+            path = _project_file_path(project_dir, rel)
+            before = _regular_file_text(path)
+            data = _agy_json_object(before, rel)
+            previous = saved.get(rel, {})
+            owned = list(previous.get("owned", []))
+            if any(not isinstance(x, str) for x in owned) or len(set(owned)) != len(owned):
+                raise ValueError(f"{rel}: invalid ownership record")
+            values = list(data.get("exclude", []))
+            selection = group.get("skills", []) if kind == "skills" else group.get("agy_plugins")
+            candidates = inventory.get(kind, [])
+            if not isinstance(candidates, list) or any(not isinstance(x, str) for x in candidates):
+                raise ValueError(f"{rel}: invalid inventory")
+            if selection is not None and (not isinstance(selection, list) or any(not isinstance(x, str) for x in selection)):
+                raise ValueError(f"{rel}: invalid group selection")
+            ambiguous = set(group.get("ambiguous_skills", [])) if kind == "skills" else set()
+            wanted = set(selection or [])
+            targets = set(candidates) - wanted - ambiguous if selection is not None else set(owned) & set(values)
+            reasons = [f"{x}: same name has group and outside sources" for x in sorted(ambiguous & set(candidates))]
+            if selection is None:
+                reasons.append("explicit agy plugin selection required")
+            reasons += [f"{x}: excluded by user" for x in sorted(wanted & set(values) - set(owned))]
+            if kind == "plugins":
+                reasons += [f"{x}: disabled globally" for x in sorted(wanted & set(inventory.get("disabled_plugins", [])))]
+            # HUD-owned names no longer needed are removed, even on group changes.
+            keep_owned = [x for x in owned if x in values and x in targets]
+            out = [x for x in values if x not in owned or x in targets]
+            already = sorted(targets & set(out))
+            added = sorted(targets - set(out))
+            out.extend(added)
+            new_owned = keep_owned + added
+            key_created = previous.get("key_created", "exclude" not in data)
+            file_created = previous.get("file_created", before is None)
+            if out:
+                data["exclude"] = out
+            elif key_created:
+                data.pop("exclude", None)
+            elif "exclude" in data:
+                data["exclude"] = []
+            after = None if file_created and not data and not new_owned else (
+                json.dumps(data, ensure_ascii=False, indent=2) + "\n" if before is None or out != values or
+                ("exclude" in data) != ("exclude" in _agy_json_object(before, rel)) else before)
+            if before is None and not out:
+                after = None
+            state = _agy_git_state(project_dir, rel)
+            files.append({"path": rel, "before": before, "after": after, "current": values,
+                          "value": out, "added": added, "already": already, "reasons": reasons,
+                          "blocked": None, "git": state, "approval_required": before != after,
+                          "tracked_approval_required": state["tracked"] and before != after,
+                          "record": {"path": rel, "key": "exclude",
+                                     "before": previous.get("before", AGY_ABSENT if before is None or "exclude" not in _agy_json_object(before, rel) else values),
+                                     "wrote": out, "owned": new_owned, "key_created": key_created,
+                                     "file_created": file_created, "identity": identity}})
+        except (OSError, ValueError) as e:
+            files.append({"path": rel, "blocked": str(e), "approval_required": False})
+    return {"project": project_dir, "identity": identity, "group": copy.deepcopy(group),
+            "inventory": copy.deepcopy(inventory), "previous": copy.deepcopy(saved), "files": files}
+
+
+def _agy_exclude_recover_locked(project_dir):
+    """Reverse only pending writes which still equal the HUD output."""
+    restore = _agy_restore_read()
+    record = restore.get(project_dir, {})
+    pending = record.get("agy_pending")
+    if not pending:
+        return True, ""
+    if pending.get("identity") != _checkout_identity(project_dir):
+        return False, "checkout identity changed; recovery required"
+    errors = []
+    for item in reversed(pending["writes"]):
+        try:
+            path = _project_file_path(project_dir, item["path"])
+            current = _regular_file_text(path)
+            if current == item["before"]:
+                continue
+            if current != item["after"]:
+                raise ValueError("changed during recovery")
+            _replace_text(path, item["before"])
+        except (OSError, ValueError) as e:
+            errors.append(f"{item['path']}: {e}")
+    if errors:
+        return False, "; ".join(errors)
+    if pending["previous"]:
+        record["agy"] = pending["previous"]
+    else:
+        record.pop("agy", None)
+    record.pop("agy_pending", None)
+    if not record:
+        restore.pop(project_dir, None)
+    write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+    return True, ""
+
+
+def _agy_exclude_recover(project_dir):
+    with _group_transaction():
+        return _agy_exclude_recover_locked(project_dir)
+
+
+def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_release=False):
+    """Apply an unchanged plan only after overall and tracked-file approval."""
+    try:
+        with _group_transaction():
+            project = plan["project"]
+            if not approved:
+                return False, "approval required"
+            blocked = [item["blocked"] for item in plan["files"] if item.get("blocked")]
+            if blocked and not partial_release:
+                return False, "; ".join(blocked)
+            if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
+                return False, "tracked file approval required"
+            fresh = _agy_exclude_plan(project, plan["group"], plan["inventory"])
+            if fresh != plan:
+                return False, "plan changed; preview again"
+            restore = _agy_restore_read()
+            record = restore.setdefault(project, {})
+            writes = [{k: item[k] for k in ("path", "before", "after")} for item in plan["files"] if not item.get("blocked") and item["before"] != item["after"]]
+            record["agy_pending"] = {"previous": plan["previous"], "writes": writes, "identity": plan["identity"]}
+            write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+            try:
+                for item in writes:
+                    path = _project_file_path(project, item["path"])
+                    if _regular_file_text(path) != item["before"] or _agy_git_state(project, item["path"]) != next(f["git"] for f in plan["files"] if f["path"] == item["path"]):
+                        raise ValueError(f"{item['path']}: changed before write")
+                    _replace_text(path, item["after"])
+                for item in writes:
+                    if _regular_file_text(_project_file_path(project, item["path"])) != item["after"]:
+                        raise ValueError(f"{item['path']}: write verification failed")
+                current = _agy_restore_read()
+                dest = current[project]
+                owned = {f["path"]: plan["previous"][f["path"]] for f in plan["files"] if f.get("blocked") and f["path"] in plan["previous"]}
+                owned.update({f["path"]: f["record"] for f in plan["files"] if not f.get("blocked") and f["record"]["owned"]})
+                if owned:
+                    dest["agy"] = owned
+                else:
+                    dest.pop("agy", None)
+                dest.pop("agy_pending", None)
+                if not dest:
+                    current.pop(project, None)
+                write_json(SETS_FILE + ".restore", current, ensure_ascii=False, indent=2)
+                return (False, "; ".join(blocked)) if blocked else (True, "")
+            except (OSError, ValueError) as e:
+                try:
+                    ok, error = _agy_exclude_recover_locked(project)
+                    return False, str(e) + ("; recovery required: " + error if not ok else "")
+                except (OSError, ValueError) as recovery_error:
+                    return False, f"{e}; recovery required: {recovery_error}"
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return False, str(e)
+
+
+def _agy_exclude_release(project_dir, approved=False, approved_paths=()):
+    """Plan and release owned entries, preserving all user entries."""
+    plan = _agy_exclude_plan(project_dir, {"skills": [], "agy_plugins": []}, {"skills": [], "plugins": []})
+    return _agy_exclude_apply(plan, approved, approved_paths, partial_release=True)
+
+
 def _assign_set(name, project_dir):
     """세트를 프로젝트에 적용한다. 스킬 링크도 플러그인 on/off도 이 프로젝트에만 걸린다
     (플러그인은 settings.local.json의 enabledPlugins에 쓴다).

@@ -1,0 +1,195 @@
+"""File outcomes for design-A §§ 1–3, 5 and isol's per-file approval decision."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class AgyExcludeTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="agy-engine-")
+        base = Path(self.temp.name).resolve()
+        self.project = base / "project"
+        self.project.mkdir()
+        self.home = base / "home"
+        self.home.mkdir()
+        self.data = base / "hud"
+        self.data.mkdir()
+        self.env = patch.dict(os.environ, {"HOME": str(self.home), "AGENT_HUD_HOME": str(self.data)})
+        self.env.start()
+        spec = importlib.util.spec_from_file_location("agy_hud", ROOT / "server.py")
+        self.hud = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.hud)
+        self.run_git("init", "-q")
+        self.group = {"skills": ["inside"], "agy_plugins": ["keep-plugin"]}
+        self.inventory = {"skills": ["inside", "outside"], "plugins": ["keep-plugin", "off-plugin"]}
+        self.skills = self.project / ".agents/skills.json"
+        self.plugins = self.project / ".agents/plugins.json"
+
+    def tearDown(self):
+        self.env.stop()
+        self.temp.cleanup()
+
+    def run_git(self, *args):
+        subprocess.run(["git", "-C", str(self.project), *args], check=True, capture_output=True,
+                       env={**os.environ, "HOME": str(self.home), "GIT_CONFIG_NOSYSTEM": "1"})
+
+    def plan(self, group=None, inventory=None):
+        return self.hud._agy_exclude_plan(str(self.project), group or self.group, inventory or self.inventory)
+
+    def apply(self, plan=None, **kwargs):
+        return self.hud._agy_exclude_apply(plan or self.plan(), **kwargs)
+
+    def make(self, path, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+
+    def test_absent_and_approval_and_release(self):
+        # design-A §2: only create when needed and delete HUD-created empty files.
+        plan = self.plan()
+        self.assertFalse(self.apply(plan)[0])
+        self.assertFalse(self.skills.exists())
+        self.assertTrue(self.apply(plan, approved=True)[0])
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+        self.assertEqual(json.loads(self.plugins.read_text())["exclude"], ["off-plugin"])
+        self.assertTrue(self.hud._agy_exclude_release(str(self.project), approved=True)[0])
+        self.assertFalse(self.skills.exists())
+        self.assertFalse(self.plugins.exists())
+
+    def test_tracked_file_requires_separate_approval(self):
+        # isol decision, design-A §3: each tracked file requires explicit approval.
+        self.make(self.skills, '{"exclude": ["user"], "other": 1}\n')
+        self.make(self.plugins, '{}\n')
+        self.run_git("add", ".agents/skills.json", ".agents/plugins.json")
+        original = self.skills.read_text(), self.plugins.read_text()
+        plan = self.plan()
+        self.assertFalse(self.apply(plan, approved=True, approved_paths=[".agents/skills.json"])[0])
+        self.assertEqual((self.skills.read_text(), self.plugins.read_text()), original)
+        self.assertTrue(self.apply(plan, approved=True, approved_paths=[".agents/skills.json", ".agents/plugins.json"])[0])
+        self.assertEqual(json.loads(self.skills.read_text()), {"exclude": ["user", "outside"], "other": 1})
+        self.assertTrue(self.hud._agy_exclude_release(str(self.project), approved=True,
+                        approved_paths=[".agents/skills.json", ".agents/plugins.json"])[0])
+        self.assertEqual(json.loads(self.skills.read_text()), {"exclude": ["user"], "other": 1})
+        self.assertEqual(json.loads(self.plugins.read_text()), {})
+
+    def test_owned_switch_preserves_user_order_and_existing_exclude(self):
+        # design-A §§1–2: user-owned names survive and group transitions remove only HUD-owned names.
+        self.make(self.skills, '{"before": 1, "exclude": ["user", "outside"], "after": 2}')
+        self.assertTrue(self.apply(approved=True)[0])
+        changed = {"skills": ["outside"], "agy_plugins": ["off-plugin"]}
+        self.assertTrue(self.apply(self.plan(group=changed), approved=True)[0])
+        data = json.loads(self.skills.read_text())
+        self.assertEqual(list(data), ["before", "exclude", "after"])
+        self.assertEqual(data["exclude"], ["user", "outside", "inside"])
+        self.assertTrue(self.hud._agy_exclude_release(str(self.project), approved=True)[0])
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user", "outside"])
+
+    def test_block_bad_files_without_writes(self):
+        # design-A §2: invalid JSON, schema, duplicate values or links stop before any write.
+        for text in ('{', '{"exclude": 3}', '{"exclude": ["x", "x"]}', '{"a": 1, "a": 2}'):
+            with self.subTest(text=text):
+                self.make(self.skills, text)
+                plan = self.plan()
+                self.assertTrue(plan["files"][0]["blocked"])
+                self.assertFalse(self.apply(plan, approved=True)[0])
+                self.assertEqual(self.skills.read_text(), text)
+                self.assertFalse(self.plugins.exists())
+        self.skills.unlink()
+        target = self.home / "target.json"
+        target.write_text('{}')
+        self.skills.symlink_to(target)
+        self.assertTrue(self.plan()["files"][0]["blocked"])
+        self.assertFalse(self.apply(approved=True)[0])
+        self.assertEqual(target.read_text(), '{}')
+
+    def test_plan_stale_and_ambiguous_names(self):
+        # design-A §§1,3: same-name sources cannot be excluded; changed plans need new preview.
+        group = {"skills": ["inside"], "agy_plugins": [], "ambiguous_skills": ["outside"]}
+        plan = self.plan(group=group)
+        self.assertTrue(plan["files"][0]["reasons"])
+        self.assertNotIn("outside", plan["files"][0]["added"])
+        self.make(self.skills, '{"changed": true}')
+        self.assertFalse(self.apply(plan, approved=True)[0])
+        self.assertEqual(self.skills.read_text(), '{"changed": true}')
+
+    def test_partial_release_leaves_damaged_file_record(self):
+        # design-A §2: a damaged file does not prevent safe restoration of other files.
+        self.assertTrue(self.apply(approved=True)[0])
+        self.skills.write_text("{")
+        ok, error = self.hud._agy_exclude_release(str(self.project), approved=True)
+        self.assertFalse(ok, error)
+        self.assertEqual(self.skills.read_text(), "{")
+        self.assertFalse(self.plugins.exists())
+        record = json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)]
+        self.assertIn(".agents/skills.json", record["agy"])
+        self.assertNotIn(".agents/plugins.json", record["agy"])
+
+    def test_interrupted_recovery_keeps_user_edit(self):
+        # design-A §5: a third value survives and recovery remains pending.
+        plan = self.plan()
+        replace = self.hud._replace_text
+        def interfere(path, text):
+            if path == str(self.plugins) and text is not None:
+                self.skills.write_text('{"exclude": ["user edit"]}')
+                raise OSError("interrupted")
+            return replace(path, text)
+        with patch.object(self.hud, "_replace_text", side_effect=interfere):
+            ok, error = self.apply(plan, approved=True)
+        self.assertFalse(ok)
+        self.assertIn("recovery required", error)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user edit"])
+        self.assertIn("agy_pending", json.loads(Path(self.hud.SETS_FILE + ".restore").read_text())[str(self.project)])
+        self.assertFalse(self.hud._agy_exclude_recover(str(self.project))[0])
+
+    def test_process_interruption_leaves_recoverable_record(self):
+        # design-A §5: pending record survives a process interruption and retry restores prior files.
+        plan = self.plan()
+        replace = self.hud._replace_text
+        def stop(path, text):
+            if path == str(self.plugins) and text is not None:
+                raise SystemExit("simulated process exit")
+            return replace(path, text)
+        with patch.object(self.hud, "_replace_text", side_effect=stop):
+            with self.assertRaises(SystemExit):
+                self.apply(plan, approved=True)
+        self.assertTrue(self.skills.exists())
+        with self.assertRaisesRegex(ValueError, "recovery required"):
+            self.plan()
+        self.assertTrue(self.hud._agy_exclude_recover(str(self.project))[0])
+        self.assertFalse(self.skills.exists())
+        self.assertTrue(self.apply(approved=True)[0])
+
+    def test_no_plugin_selection_preserves_prior_ownership(self):
+        # design-A §1: old groups without tool-specific selection do not turn plugins off implicitly.
+        self.assertTrue(self.apply(approved=True)[0])
+        plan = self.plan(group={"skills": ["inside"]})
+        plugin = plan["files"][1]
+        self.assertIn("off-plugin", plugin["value"])
+        self.assertTrue(plugin["reasons"])
+        self.assertTrue(self.apply(plan, approved=True)[0])
+        self.assertEqual(json.loads(self.plugins.read_text())["exclude"], ["off-plugin"])
+
+    def test_failed_second_write_rolls_back(self):
+        # design-A §5: rollback only this transaction's writes after an interruption.
+        plan = self.plan()
+        replace = self.hud._replace_text
+        def fail_second(path, text):
+            if path == str(self.plugins) and text is not None:
+                raise OSError("injected failure")
+            return replace(path, text)
+        with patch.object(self.hud, "_replace_text", side_effect=fail_second):
+            ok, error = self.apply(plan, approved=True)
+        self.assertFalse(ok, error)
+        self.assertFalse(self.skills.exists())
+        self.assertFalse(self.plugins.exists())
+        self.assertTrue(self.apply(approved=True)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
