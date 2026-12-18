@@ -512,7 +512,8 @@ async function assignSet(name, btn, scope, fromGroup){
       const rows = Object.entries(d.results || {});
       const failed = rows.filter(([, result]) => !result.ok);
       const skipped = rows.filter(([, result]) => result.skipped);
-      if(d.ok) alert([t().group_repo_done(rows.length - skipped.length), ...skipped.map(([path, result]) => t().group_repo_skipped(path, result.skipped))].join('\n'));
+      const warnings = rows.filter(([, result]) => result.ok && result.error);
+      if(d.ok) alert([t().group_repo_done(rows.length - skipped.length), ...skipped.map(([path, result]) => t().group_repo_skipped(path, result.skipped)), ...warnings.map(([path, result]) => `${path} — ${result.error}`)].join('\n'));
       else alert([d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error);
     } else if(!d.ok) alert(t().assign_failed + (d.error || t().error));
     else if(d.error) alert(d.error);

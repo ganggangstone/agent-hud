@@ -4184,6 +4184,13 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
             if rollback_errors:
                 verify_error += "; rollback incomplete: " + "; ".join(rollback_errors)
             return False, verify_error
+    if not errors and not name and not agy_inflight:
+        remaining_agy = sorted(restore.get(project_dir, {}).get("agy", {}))
+        if remaining_agy:
+            return True, ("agy exclusions remain: " + ", ".join(remaining_agy) +
+                          ". For approval and release, apply this group again in HUD and approve OFF, "
+                          "or run agent-hud apply with an empty group and the preview fingerprint "
+                          "using --agy-fingerprint and --approve-agy-files for tracked files.")
     return (not errors), ("partly applied: " + "; ".join(errors))[:300] if errors else ""
 
 

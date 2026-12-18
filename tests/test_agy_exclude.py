@@ -227,6 +227,27 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertTrue(ok, error)
         self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user"])
 
+    def test_unapproved_release_reports_remaining_agy_to_cli_and_mcp(self):
+        # gap D9: OFF without agy approval preserves owned entries and says how to release them.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        for via in ("mcp", "cli"):
+            preview = self.hud._agy_group_preview(str(self.project), "work")
+            self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+            if via == "mcp":
+                result = self.hud._mcp_set_active_task_group(str(self.project), None)
+                self.assertTrue(result["ok"])
+                message = result["error"]
+            else:
+                output = io.StringIO()
+                with redirect_stdout(output), patch("sys.stderr", output):
+                    self.assertEqual(self.hud.cli_apply("", str(self.project)), 0)
+                message = output.getvalue()
+            self.assertIn(".agents/skills.json", message)
+            self.assertIn("approval", message.lower())
+            self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
     def test_symlinked_project_allows_approved_group(self):
         # gap D4a: a project alias denotes the same checkout.
         alias = self.project.parent / "alias"
