@@ -5045,6 +5045,7 @@ agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더
 agent-hud apply --off [폴더]    적용 해제
 agent-hud apply <이름|--off> [폴더] --agy-fingerprint <지문> --approve-agy-files [파일...]  승인 적용
 agent-hud apply <이름|--off> --repo [폴더]  같은 저장소의 현재 워크트리에 적용 또는 해제
+  --agy-approvals-json <JSON>   워크트리 경로별 project·fingerprint·files 승인 객체
 agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
 agent-hud worktrees [폴더]      같은 저장소의 worktree와 스킬 파일 상태
 agent-hud worktrees apply [폴더] 저장된 스킬 구성 추가 (세션 시작 전 선택 사항)
