@@ -1,5 +1,7 @@
 """File outcomes for design-A §§ 1–3, 5 and isol's per-file approval decision."""
 import importlib.util
+import io
+from contextlib import redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -109,6 +111,52 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(result["preview"]["plan"]["files"][0]["added"], ["outside"])
         self.assertFalse(self.skills.exists())
         self.assertFalse(Path(self.hud.SETS_FILE + ".restore").exists())
+
+    def test_unapproved_mcp_returns_preview_without_adding_excludes(self):
+        # design-A §3: old MCP requests keep Claude behavior and return a plan,
+        # without writing new agy settings until explicit user approval.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        result = self.hud._mcp_set_active_task_group(str(self.project), "work")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["agy_preview"]["plan"]["files"][0]["added"], ["outside"])
+        self.assertFalse(self.skills.exists())
+        self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "work")
+
+    def test_unapproved_cli_returns_plan_and_does_not_write_agy(self):
+        # design-A §3: existing CLI application returns an unapproved plan.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(self.hud.cli_apply("work", str(self.project)), 0)
+        self.assertIn('"added": [\n          "outside"', output.getvalue())
+        self.assertFalse(self.skills.exists())
+
+    def test_unapproved_activate_returns_plan_and_does_not_write_agy(self):
+        # design-A §3: activation without approval changes only existing group behavior.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/activate"
+                request = urllib.request.Request(url, data=json.dumps({"project": str(self.project), "group": "work"}).encode(),
+                                                 headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as response:
+                    result = json.load(response)
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["agy_preview"]["plan"]["files"][0]["added"], ["outside"])
+        self.assertFalse(self.skills.exists())
 
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.

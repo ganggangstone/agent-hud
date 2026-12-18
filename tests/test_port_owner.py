@@ -56,7 +56,9 @@ def check_http(port):
     with patch.object(hud, "PROJECT_DIR", "/known"), patch.object(hud, "known_projects", return_value=["/known"]), \
             patch.object(hud, "assign_set", return_value=(True, "")) as assign, \
             patch.object(hud, "snapshot_group", return_value=(True, "")) as snapshot:
-        assert post("/api/activate") == (200, {"ok": True, "error": ""})
+        status, result = post("/api/activate")
+        assert status == 200 and result["ok"] is True and result["error"] == ""
+        assert "agy_preview" in result
         assign.assert_called_once_with("", "/known")
         assert post("/api/group", b'{"action":"snapshot","group":"video"}') == (
             400, {"ok": False, "error": "unknown project"})

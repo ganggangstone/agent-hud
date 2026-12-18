@@ -4436,7 +4436,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._api_error("bad request")
             if scope == "repo":
                 return self._send_json(assign_set_repo(group, project, from_group))
+            try:
+                preview = _agy_public_preview(_agy_group_preview(project, group))
+            except (OSError, ValueError) as e:
+                preview = {"error": str(e)}
             ok, err = assign_set(group, project)
+            return self._send_json({"ok": ok, "error": err, "agy_preview": preview})
         elif route == "/api/claudeconnect":
             ok, err = connect_claude(project, bool(payload.get("keep")))
         elif route == "/api/linkdirs":
@@ -4547,6 +4552,10 @@ def cli_apply(group, project_dir):
         print(f"해당 Task Group이 없습니다: {group}", file=sys.stderr)
         print("agent-hud groups 로 목록을 볼 수 있습니다.", file=sys.stderr)
         return 1
+    try:
+        preview = _agy_public_preview(_agy_group_preview(project_dir, group))
+    except (OSError, ValueError) as e:
+        preview = {"error": str(e)}
     register_project(project_dir)      # 대시보드 목록에도 올려둔다
     ok, err = assign_set(group, project_dir)
     if not ok:
@@ -4555,6 +4564,8 @@ def cli_apply(group, project_dir):
     what = f'"{group}" 적용' if group else "적용 해제"
     print(f"{what} — {project_dir}")
     print("작업 지침과 플러그인 변경은 새 세션에서 확인하세요.")
+    print("agy 변경 미리보기 (승인 전):")
+    print(json.dumps(preview, ensure_ascii=False, indent=2))
     for line in _agent_command_lines(_agent_status_here(project_dir) if group else None):
         print(line)
     return 0
@@ -4668,9 +4679,13 @@ def _mcp_set_active_task_group(project, task_group):
         project = _registered_task_project(project)
         if task_group == "":
             raise ValueError("Use null to deactivate a Task Group.")
+        try:
+            preview = _agy_public_preview(_agy_group_preview(project, task_group or ""))
+        except (OSError, ValueError) as e:
+            preview = {"error": str(e)}
         ok, error = _assign_set("" if task_group is None else task_group, project)
         result = _task_group_status(project)
-        return {**result, "ok": ok, "error": error or result["error"],
+        return {**result, "ok": ok, "error": error or result["error"], "agy_preview": preview,
                 "next_session": "Start a new agent session in this project to verify the effective instructions and skills.",
                 **_mcp_agent_commands(project, ok and task_group)}
 
@@ -4733,7 +4748,9 @@ def cli_mcp():
 
     @mcp.tool()
     def set_active_task_group(project: str, task_group: str | None) -> dict:
-        """On user request, change a registered absolute project path's Task Group. Pass null to deactivate it."""
+        """On user request, change a registered absolute project path's Task Group. Pass null to deactivate it.
+        The agy_preview is read-only. Show it to the user and obtain their approval before any agy change;
+        this tool currently does not write agy settings."""
         return _mcp_set_active_task_group(project, task_group)
 
     mcp.run(transport="stdio")
