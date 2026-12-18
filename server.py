@@ -323,6 +323,7 @@ def collect_groups(ctx):
             "name": gname,
             "assigned": gname == assigned,
             "instructions": entry.get("instructions", ""),
+            "agy_plugins": entry.get("agy_plugins"),
             "status": _task_group_status(project_dir, entry=entry) if gname == assigned else None,
             # 지금 설치돼 있지 않은 구성원도 보여서 그룹에서 뺄 수 있게 한다
             "members": [plugin_member(m, entry, flat) if m in installed else
@@ -3606,7 +3607,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             git_exclude = rules[0] if eligible else None
             files.append({"path": rel, "before": before, "after": after, "current": values,
                           "value": out, "added": added, "already": already, "reasons": reasons,
-                          "blocked": None, "git": state, "git_exclude": git_exclude,
+                          "blocked": None, "git": state, "created": before is None and after is not None, "git_exclude": git_exclude,
                           "git_exclude_note": "공용 Git 제외는 다른 워크트리에도 적용됩니다" if git_exclude else (git_reason or "미추적 파일을 자동으로 숨기지 않습니다"),
                           "approval_required": before != after,
                           "tracked_approval_required": state["tracked"] and before != after,
@@ -4370,8 +4371,6 @@ def _agy_group_cells(project_dir, group, entry):
     def state(kind, rel):
         if kind == "plugins" and entry.get("agy_plugins") is None:
             return "unmanaged"
-        if kind == "skills" and ".agents/skills" not in link_dirs(project_dir):
-            return "unmanaged"
         item = by_path.get(rel)
         if not item or item.get("blocked"):
             return "missing"
@@ -4382,8 +4381,15 @@ def _agy_group_cells(project_dir, group, entry):
             return "missing"
         if selected & (current - owned):
             return "missing"
-        if kind == "plugins" and selected & set(preview["plan"]["inventory"].get("disabled_plugins", [])):
-            return "missing"
+        if kind == "plugins":
+            discovered = preview["agy_plugins"]["candidates"]
+            if selected - {plugin["name"] for plugin in discovered}:
+                return "missing"
+            if selected & set(preview["plan"]["inventory"].get("disabled_plugins", [])):
+                return "missing"
+            if any(plugin["name"] in selected and any("/" in rule and plugin["path"].endswith(rule)
+                   for rule in current - owned) for plugin in discovered):
+                return "missing"
         candidates = set(preview["plan"]["inventory"].get(kind, [])) - selected
         if kind == "plugins":
             candidates |= set(preview["plan"]["inventory"].get("disabled_plugins", [])) - selected
@@ -4714,6 +4720,17 @@ MANIFEST_JSON = json.dumps({
 }).encode()
 
 
+def _agy_recovery_public(project):
+    try:
+        pending = _agy_restore_read().get(os.path.abspath(project), {}).get("agy_pending")
+        if pending and pending.get("fingerprint"):
+            return {"project": os.path.abspath(project), "fingerprint": pending["fingerprint"],
+                    "paths": [item["path"] for item in pending.get("writes", [])]}
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     _PROJECT_POST = {
         "/api/toggle", "/api/skilltoggle", "/api/activate", "/api/agy-preview",
@@ -4865,17 +4882,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if worktrees is None:
                     return self._api_error("Could not list repository worktrees.")
                 previews = {}
+                from_group = payload.get("from_group")
+                if from_group is not None and not isinstance(from_group, str):
+                    return self._api_error("bad request")
+                assigned = read_json(SETS_FILE, {})
                 for row in worktrees:
                     path = row["path"]
                     try:
                         if not row["available"]:
                             raise ValueError("Worktree is unavailable.")
+                        current = assigned.get(path, "")
+                        if not group and from_group and current not in ("", from_group):
+                            previews[path] = {"ok": True, "skipped": current}
+                            continue
                         previews[path] = {"ok": True, "preview": _agy_public_preview(_agy_group_preview(path, group))}
                     except (OSError, ValueError) as exc:
-                        previews[path] = {"ok": False, "error": str(exc)}
+                        previews[path] = {"ok": False, "error": str(exc), "recovery": _agy_recovery_public(path)}
                 return self._send_json({"ok": all(item["ok"] for item in previews.values()), "previews": previews})
             except (OSError, ValueError) as e:
-                return self._api_error(str(e))
+                return self._send_json({"ok": False, "error": str(e), "recovery": _agy_recovery_public(project)})
         elif route == "/api/activate":
             scope = payload.get("scope", "project")
             group = payload.get("group", "")

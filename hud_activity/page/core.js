@@ -426,11 +426,86 @@ async function linkSkill(names, on, el, source){
   polling = true;
   await tick();
 }
+function agyReason(reason){
+  const suffixes = [[': excluded by user', 'agy_user_excluded'], [': disabled globally', 'agy_global_off'],
+    [': same name has group and outside sources', 'agy_same_name']];
+  for(const [suffix, key] of suffixes) if(reason.endsWith(suffix)) return reason.slice(0, -suffix.length) + ': ' + t()[key];
+  const phrases = [['invalid JSON', 'agy_invalid_json'], ['exclude must be an array of strings', 'agy_invalid_exclude'],
+    ['duplicate exclude values', 'agy_duplicate'], ['custom plugin paths require discovery', 'agy_custom_plugins'],
+    ['사용자 파일이 있어 자동으로 숨기지 않습니다', 'agy_git_user'],
+    ['미추적 파일을 자동으로 숨기지 않습니다', 'agy_git_visible'],
+    ['공용 Git 제외는 다른 워크트리에도 적용됩니다', 'agy_git_shared']];
+  for(const [phrase, key] of phrases) if(reason.includes(phrase)) return reason.replace(phrase, t()[key]);
+  return reason;
+}
+// Show the server's read-only plan; the confirmation is bound to its fingerprint.
+function agyApprovalDialog(result, scope){
+  return new Promise(resolve => {
+    const el = (tag, cls, text) => { const x = document.createElement(tag); if(cls) x.className = cls; if(text !== undefined) x.textContent = text; return x; };
+    const overlay = el('div', 'agy-overlay');
+    const dialog = el('div', 'agy-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+    const heading = el('h2', '', t().agy_preview_title); dialog.appendChild(heading);
+    const checks = [], approvals = {}, plans = scope === 'repo' ? Object.entries(result.previews || {}) : [[result.preview?.project || result.recovery?.project, {ok: result.ok, preview: result.preview, error: result.error, recovery: result.recovery}]];
+    let eligible = 0;
+    for(const [path, entry] of plans){
+      const box = el('section', 'agy-checkout'); box.appendChild(el('h3', '', path || t().error));
+      if(entry.skipped){ box.appendChild(el('p', '', t().group_repo_skipped(path, entry.skipped))); dialog.appendChild(box); continue; }
+      let preview = entry.preview;
+      if(!entry.ok && entry.recovery?.fingerprint){
+        box.appendChild(el('p', 'agy-warning', t().agy_recovery_note));
+        preview = {project:path, fingerprint:entry.recovery.fingerprint, recovery:true,
+          plan:{files:(entry.recovery.paths || []).map(path => ({path, recovery:true, tracked_approval_required:true}))}};
+      }
+      if(!preview){ box.appendChild(el('p', 'agy-warning', entry.error || t().error)); dialog.appendChild(box); continue; }
+      const files = preview.plan?.files || [];
+      let blocked = false;
+      for(const file of files){
+        const row = el('div', 'agy-file');
+        row.appendChild(el('strong', '', file.path));
+        if(file.blocked){ blocked = true; row.appendChild(el('p', 'agy-warning', agyReason(file.blocked))); }
+        else {
+          if(!file.recovery) row.appendChild(el('p', '', `${t().agy_exclude_key}: ${JSON.stringify(file.current)} → ${JSON.stringify(file.value)}`));
+          if(file.added?.length) row.appendChild(el('p', '', `${t().agy_added}: ${file.added.join(', ')}`));
+          if(file.created) row.appendChild(el('p', '', t().agy_new_file));
+          if(file.git_exclude_note) row.appendChild(el('p', '', agyReason(file.git_exclude_note)));
+          for(const reason of file.reasons || []) row.appendChild(el('p', 'agy-warning', agyReason(reason)));
+          if(file.tracked_approval_required){
+            if(!file.recovery) row.appendChild(el('p', 'agy-warning', t().agy_tracked_warning));
+            const label = el('label', 'agy-approval'); const cb = el('input'); cb.type = 'checkbox';
+            label.append(cb, document.createTextNode(' ' + (file.recovery ? t().agy_recovery_approve : t().agy_tracked_approve))); row.appendChild(label);
+            checks.push({cb, path, file: file.path});
+          }
+        }
+        box.appendChild(row);
+      }
+      for(const conflict of preview.conflicts || []) box.appendChild(el('p', 'agy-warning', `${conflict.name}: ${(conflict.sources || []).join(', ')}`));
+      for(const warning of preview.agy_plugins?.warnings || []) box.appendChild(el('p', 'agy-warning', agyReason(warning)));
+      for(const item of preview.agy_plugins?.candidates || []) if(item.disabled) box.appendChild(el('p', 'agy-warning', `${item.name}: ${t().agy_global_off}`));
+      if(!blocked){ approvals[path] = {project: path, fingerprint: preview.fingerprint, files: []}; eligible++; }
+      dialog.appendChild(box);
+    }
+    const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', t().set_apply);
+    cancel.type = apply.type = 'button';
+    const update = () => { apply.disabled = !eligible || checks.some(x => approvals[x.path] && !x.cb.checked); };
+    for(const check of checks) check.cb.onchange = update;
+    cancel.onclick = () => { overlay.remove(); resolve(null); };
+    apply.onclick = () => {
+      if(apply.disabled) return;
+      for(const check of checks) if(check.cb.checked && approvals[check.path]) approvals[check.path].files.push(check.file);
+      overlay.remove(); resolve(scope === 'repo' ? {agy_approvals: approvals} : {agy_approval: approvals[plans[0][0]]});
+    };
+    actions.append(cancel, apply); dialog.appendChild(actions); overlay.appendChild(dialog); document.body.appendChild(overlay); update(); cancel.focus();
+  });
+}
 async function assignSet(name, btn, scope, fromGroup){
   polling = false; btn.classList.add('busy'); btn.textContent = t().switching;
   const project = currentProjectDir;
   try{
-    const d = await postJSON('/api/activate', {group: name, project, scope, from_group: fromGroup});
+    const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup});
+    if(!preview.ok && scope !== 'repo' && !preview.recovery){ alert(t().assign_failed + (preview.error || t().error)); return; }
+    const approved = await agyApprovalDialog(preview, scope);
+    if(!approved) return;
+    const d = await postJSON('/api/activate', {group: name, project, scope, from_group: fromGroup, ...approved});
     if(scope === 'repo'){
       const rows = Object.entries(d.results || {});
       const failed = rows.filter(([, result]) => !result.ok);
@@ -438,9 +513,9 @@ async function assignSet(name, btn, scope, fromGroup){
       if(d.ok) alert([t().group_repo_done(rows.length - skipped.length), ...skipped.map(([path, result]) => t().group_repo_skipped(path, result.skipped))].join('\n'));
       else alert([d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error);
     } else if(!d.ok) alert(t().assign_failed + (d.error || t().error));
+    else if(d.error) alert(d.error);
   } catch(e){ alert(t().assign_failed + e); }
-  polling = true;
-  await tick();
+  finally { polling = true; btn.classList.remove('busy'); await tick(); }
 }
 // 피드백은 GitHub Issues로 받는다. 코딩 에이전트를 쓰는 사람이 대상이라 GitHub 계정이
 // 걸림돌이 될 가능성이 낮고, 별도 수신 서버를 두는 것보다 이슈 폼 하나가 낫다. 버전은 링크가 미리 채워 보낸다.

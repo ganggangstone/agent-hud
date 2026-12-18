@@ -634,8 +634,8 @@ assert.strictEqual(pill(named(c, 'dev')).textContent, T.en.group_applied_here);
 assert.strictEqual(pill(named(c, 'misc')).textContent, T.en.setup_saved);
 assert.strictEqual(pill(named(c, 'video')), undefined);
 // 단추 구성: 적용 중 = 지침 편집·적용 해제·워크트리, 아니면 적용(1차)
-assert.deepStrictEqual(btnTexts(named(c, 'dev')), [T.en.group_edit_instructions, T.en.set_clear, T.en.group_worktrees_btn(2)]);
-assert.deepStrictEqual(btnTexts(named(c, 'video')), [T.en.group_edit_instructions, T.en.set_apply, T.en.group_worktrees_btn(2)]);
+assert.deepStrictEqual(btnTexts(named(c, 'dev')), [T.en.group_edit_instructions, T.en.agy_plugins_edit, T.en.set_clear, T.en.group_worktrees_btn(2)]);
+assert.deepStrictEqual(btnTexts(named(c, 'video')), [T.en.group_edit_instructions, T.en.agy_plugins_edit, T.en.set_apply, T.en.group_worktrees_btn(2)]);
 assert(byText(named(c, 'video'), T.en.set_apply).className.includes(' p'));
 // 상태 알약 변형
 for(const [status, key] of [[{definition: 'stale', instructions: 'applied'}, 'group_pill_stale'], [{definition: 'unknown'}, 'group_definition_unknown'],
@@ -1411,6 +1411,75 @@ const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
     assert r.returncode == 0, f"탭 클릭 검사 실패:\n{r.stderr}"
 
 
+def check_agy_approval_dialog(js):
+    """Tracked files each require approval before the visible apply action."""
+    function = js[js.index("function agyApprovalDialog("):js.index("async function assignSet(")]
+    script = r"""
+const assert = require('assert');
+class El {
+  constructor(tag){ this.tag=tag; this.children=[]; this.className=''; this._text=''; this.checked=false; this.disabled=false; }
+  set textContent(x){this._text=String(x)} get textContent(){return this._text+this.children.map(x=>x.textContent).join('')}
+  appendChild(x){this.children.push(x); return x} append(...xs){this.children.push(...xs)}
+  setAttribute(){} focus(){} remove(){this.removed=true}
+  find(fn, out=[]){for(const x of this.children){if(fn(x))out.push(x); x.find(fn,out)} return out}
+}
+const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
+const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', agy_added:'Added', agy_new_file:'New file',
+  agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
+  agy_global_off:'Disabled globally', agy_recovery_note:'Recovery needed', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
+const t = () => text;
+""" + function + r"""
+(async () => {
+  const file = path => ({path, current:[], value:['x'], added:['x'], reasons:[], tracked_approval_required:true, approval_required:true});
+  const result = {ok:true, preview:{project:'/p', fingerprint:'hash', plan:{files:[file('one'),file('two')]}, conflicts:[], agy_plugins:{candidates:[],warnings:[]}}};
+  const pending = agyApprovalDialog(result, 'project');
+  const root = document.body.children[0];
+  const apply = root.find(x=>x.tag==='button' && x.textContent==='Apply')[0];
+  const boxes = root.find(x=>x.tag==='input');
+  assert(root.textContent.includes(text.agy_tracked_warning));
+  assert.strictEqual(apply.disabled,true); boxes[0].checked=true; boxes[0].onchange(); assert.strictEqual(apply.disabled,true);
+  boxes[1].checked=true; boxes[1].onchange(); assert.strictEqual(apply.disabled,false); apply.onclick();
+  assert.deepStrictEqual(await pending, {agy_approval:{project:'/p',fingerprint:'hash',files:['one','two']}});
+  const pendingRecovery = agyApprovalDialog({ok:false,error:'pending',recovery:{project:'/p',fingerprint:'recover',paths:['one']}}, 'project');
+  const recovery = document.body.children[1], applyRecovery = recovery.find(x=>x.tag==='button'&&x.textContent==='Apply')[0];
+  const recoveryBox = recovery.find(x=>x.tag==='input')[0];
+  assert(recovery.textContent.includes('Recovery needed')); assert.strictEqual(applyRecovery.disabled,true);
+  recoveryBox.checked=true; recoveryBox.onchange(); applyRecovery.onclick();
+  assert.deepStrictEqual(await pendingRecovery,{agy_approval:{project:'/p',fingerprint:'recover',files:['one']}});
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"agy 승인 창 검사 실패:\n{result.stderr}"
+
+
+def check_agy_plugin_editor(js):
+    """The UI distinguishes unmanaged plugins from an explicit empty selection."""
+    function = js[js.index("async function editAgyPlugins("):js.index("function renderGroupCard(")]
+    script = r"""
+const assert=require('assert');
+class El {constructor(tag){this.tag=tag;this.children=[];this.className='';this._text='';this.checked=false;this.disabled=false}
+set textContent(x){this._text=String(x)} get textContent(){return this._text+this.children.map(x=>x.textContent).join('')}
+appendChild(x){this.children.push(x);return x} append(...xs){this.children.push(...xs)} setAttribute(){} focus(){} remove(){}
+find(fn,out=[]){for(const x of this.children){if(fn(x))out.push(x);x.find(fn,out)}return out}}
+const document={body:new El('body'),createElement:t=>new El(t),createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
+const text={agy_plugins_title:'Plugins',agy_plugins_unmanaged:'Unmanaged',agy_plugins_empty:'Clear all',agy_global_off:'Off',
+  agy_cancel:'Cancel',agy_plugins_save:'Save',group_update_failed:'Failed',error:'Error'};
+const t=()=>text; let currentProjectDir='/p', sent=null; const alert=()=>{}; const tick=async()=>{};
+const postJSON=async(path,data)=>{if(path==='/api/agy-preview')return {ok:true,preview:{agy_plugins:{candidates:[{name:'plug',disabled:false}],warnings:[]}}};sent=data;return {ok:true}};
+""" + function + r"""
+(async()=>{
+  await editAgyPlugins({name:'work',agy_plugins:null});
+  const root=document.body.children[0], inputs=root.find(x=>x.tag==='input');
+  assert.strictEqual(inputs[0].checked,true); assert.strictEqual(inputs[1].disabled,true);
+  inputs[0].checked=false; inputs[0].onchange(); assert.strictEqual(inputs[1].disabled,false);
+  await root.find(x=>x.tag==='button'&&x.textContent==='Save')[0].onclick();
+  assert.deepStrictEqual(sent.agy_plugins,[]);
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"agy 플러그인 선택 검사 실패:\n{result.stderr}"
+
+
 def check_type_scale():
     """글자 크기는 11/12/13/15/20px 다섯 단계만 쓴다(#50). <style> 안의 font-size와 font 약식을 본다."""
     css = re.search(r"<style>(.*?)</style>", hud.PAGE, re.S).group(1)
@@ -1442,6 +1511,8 @@ def main():
     check_skills_table(max(blocks, key=len))
     check_instructions_table(max(blocks, key=len))
     check_post_json(max(blocks, key=len))
+    check_agy_approval_dialog(max(blocks, key=len))
+    check_agy_plugin_editor(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
     check_groups_cards(max(blocks, key=len))

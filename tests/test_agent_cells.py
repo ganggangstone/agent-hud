@@ -63,7 +63,10 @@ def main():
         assert st["agy_command"] in printed(hud.cli_groups), "groups 가 agy 명령을 안 보인다"
         assert hud.AGY_BASIS in printed(hud.cli_groups), "agy 명령에 근거 범위(agy acp 실측·대화형 미확인)를 적지 않았다"
         assert st["agy_command"] in printed(hud.cli_apply_repo, "g", proj), "apply --repo 가 체크아웃별 agy 명령을 안 보인다"
-        assert hud._mcp_get_active_task_group(proj)["agent_commands"] == {"Antigravity": st["agy_command"]}
+        mcp_status = hud._mcp_get_active_task_group(proj)
+        assert mcp_status["agent_commands"] == {"Antigravity": st["agy_command"]}
+        assert mcp_status["agent_cells"] == st["cells"] and mcp_status["agy_versions"] == hud.AGY_VERSIONS
+        assert "그룹 밖 스킬 숨김 대상 없음" in printed(hud.cli_groups)
         assert hud._mcp_set_active_task_group(proj, "g")["agent_commands"] == {"Antigravity": st["agy_command"]}
         card = hud.build_state(proj)
         group = next(g for p in card["panels"] if "groups" in p for g in p["groups"] if g["assigned"])

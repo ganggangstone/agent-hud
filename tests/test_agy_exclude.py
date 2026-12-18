@@ -395,6 +395,8 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(status["agy_recovery"], "required")
         self.assertEqual(status["agy_recovery_fingerprint"], preview["fingerprint"])
         self.assertEqual(status["agy_recovery_paths"], [".agents/skills.json"])
+        self.assertEqual(self.hud._agy_recovery_public(str(self.project)),
+                         {"project": str(self.project), "fingerprint": preview["fingerprint"], "paths": [".agents/skills.json"]})
         before = self.skills.read_bytes()
         self.assertFalse(self.hud.assign_set_approved("work", str(self.project), "wrong", [])[0])
         self.assertEqual(self.skills.read_bytes(), before)
@@ -778,6 +780,33 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(cell(), "auto")
         self.plugins.write_text('{"exclude": []}')
         self.assertEqual(cell(), "missing")
+
+    def test_repo_off_preview_skips_checkouts_with_another_group(self):
+        # design-A §4: repository OFF preview matches the checkouts that OFF can change.
+        self.run_git("config", "user.name", "Test")
+        self.run_git("config", "user.email", "test@example.invalid")
+        self.make(self.project / "README", "test\n")
+        self.run_git("add", "README")
+        self.run_git("commit", "-qm", "base")
+        other = self.project.parent / "other"
+        self.run_git("worktree", "add", "--detach", str(other))
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}, "other": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
+        self.assertTrue(self.hud.assign_set("other", str(other))[0])
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/agy-preview"
+                data = json.dumps({"project": str(self.project), "group": "", "scope": "repo", "from_group": "work"}).encode()
+                with urllib.request.urlopen(urllib.request.Request(url, data=data)) as response:
+                    result = json.load(response)
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertEqual(result["previews"][str(other)]["skipped"], "other")
+        self.assertIn("preview", result["previews"][str(self.project)])
 
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.

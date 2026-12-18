@@ -107,7 +107,13 @@ function paintBody(d){
     c.appendChild(gcEl('h1', '', t().ob_settings));
     const b = gcEl('button', 'gc-b', t().ob_show); b.type = 'button';
     b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; renderOnboarding(d.onboarding, true); };
-    c.appendChild(b); app.appendChild(c);
+    c.appendChild(b);
+    const group = d.panels.find(panel => panel.groups)?.groups?.find(item => item.assigned);
+    if(group && typeof groupAgentLines === 'function'){
+      const comparison = groupAgentLines(group);
+      if(comparison) c.appendChild(comparison);
+    }
+    app.appendChild(c);
   }
   for(const p of d.panels){
     if(p.title !== activeTab) continue;
