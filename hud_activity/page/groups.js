@@ -285,7 +285,7 @@ function groupAgentLines(g){
     });
     note.appendChild(line);
   }
-  note.appendChild(gcEl('div', '', t().group_agents_basis));
+  note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `agy ${g.agy_versions}` : ''}`));
   return note;
 }
 function renderGroupsTab(c, p, d, sp){

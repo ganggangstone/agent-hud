@@ -4351,7 +4351,52 @@ def _group_disk_outcome(project_dir, group, rows):
 
 
 AGENT_CELLS = ("visible", "exclude", "manual", "plugin")   # 그룹 스킬 보임, 그룹 밖 숨김, 이름 칠 때만, 플러그인 켜기·끄기
-AGY_BASIS = "Antigravity 판정은 agy 1.5.32 의 agy acp 실측 기준입니다(대화형 화면은 확인하지 않았습니다)."
+AGY_VERSIONS = "1.5.32·1.6.0"
+AGY_BASIS = f"Antigravity 판정은 agy {AGY_VERSIONS}에서 agy acp로 확인한 결과입니다(대화형 화면은 확인하지 않았습니다)."
+
+
+def _agy_group_cells(project_dir, group, entry):
+    """Derive the two supported cells from the disk and HUD ownership."""
+    saved = read_json(SETS_FILE + ".restore", {}).get(project_dir, {})
+    if saved.get("agy_pending"):
+        return {"exclude": "recovery", "plugin": "recovery"}, {"error": "recovery required"}
+    try:
+        preview = _agy_group_preview(project_dir, group)
+    except (OSError, ValueError) as exc:
+        return {"exclude": "missing", "plugin": "missing"}, {"error": str(exc)}
+    by_path = {item["path"]: item for item in preview["plan"]["files"]}
+    old = preview["plan"]["previous"]
+
+    def state(kind, rel):
+        if kind == "plugins" and entry.get("agy_plugins") is None:
+            return "unmanaged"
+        if kind == "skills" and ".agents/skills" not in link_dirs(project_dir):
+            return "unmanaged"
+        item = by_path.get(rel)
+        if not item or item.get("blocked"):
+            return "missing"
+        selected = set(preview["plan"]["group"].get("skills" if kind == "skills" else "agy_plugins") or [])
+        owned = set(old.get(rel, {}).get("owned", []))
+        current = set(item["current"])
+        if kind == "skills" and preview["conflicts"]:
+            return "missing"
+        if selected & (current - owned):
+            return "missing"
+        if kind == "plugins" and selected & set(preview["plan"]["inventory"].get("disabled_plugins", [])):
+            return "missing"
+        candidates = set(preview["plan"]["inventory"].get(kind, [])) - selected
+        if kind == "plugins":
+            candidates |= set(preview["plan"]["inventory"].get("disabled_plugins", [])) - selected
+        if owned - current:
+            return "missing"
+        if item["before"] != item["after"]:
+            return "stale" if old.get(rel) else "approval"
+        if not candidates and not owned:
+            return "none"
+        return "auto" if owned else "done"
+
+    return {"exclude": state("skills", AGY_EXCLUDE_FILES["skills"]),
+            "plugin": state("plugins", AGY_EXCLUDE_FILES["plugins"])}, _agy_public_preview(preview)
 
 
 def _group_agent_status(project_dir, group, rows):
@@ -4372,6 +4417,7 @@ def _group_agent_status(project_dir, group, rows):
     drift = {d["name"] for d in _override_drift(project_dir, entry)} if not stale else set()
     manual = set(flat["manual"])
     plugins = known_plugin_names()
+    agy_cells, agy_detail = _agy_group_cells(project_dir, group, entry)
     cells = {
         "Claude Code": {
             "visible": "unmanaged" if not managed else visible(cc),
@@ -4382,11 +4428,11 @@ def _group_agent_status(project_dir, group, rows):
                       "missing" if plugins & set(cc["missing"]) else "auto"},
         "Codex": {"visible": visible(cx), "exclude": "cmd" if codex_cmd else "none" if not codex_hits else "done",
                   "manual": "unsupported", "plugin": "unsupported"},
-        "Antigravity": {"visible": visible(agy), "exclude": "unsupported", "manual": "unsupported", "plugin": "unsupported"},
+        "Antigravity": {"visible": visible(agy), "exclude": agy_cells["exclude"], "manual": "unsupported", "plugin": agy_cells["plugin"]},
     }
     if stale:
-        cells = {a: {c: v if v == "unsupported" else "stale" for c, v in row.items()} for a, row in cells.items()}
-    return {"disk_outcome": outcome, "cells": cells,
+        cells = {a: {c: v if v in ("unsupported", "recovery", "unmanaged") else "stale" for c, v in row.items()} for a, row in cells.items()}
+    return {"disk_outcome": outcome, "cells": cells, "agy_detail": agy_detail, "agy_versions": AGY_VERSIONS,
             "codex_command": "" if stale else codex_cmd,
             "agy_command": "" if stale else _agy_command(project_dir, agy["add_dirs"])}
 
@@ -4402,6 +4448,13 @@ def _agent_status_here(project_dir):
 def _agent_command_lines(status):
     """CLI 가 보여 줄 실행 명령 안내(명령은 복사만 하고 Agent HUD 가 실행하지 않는다)."""
     lines = []
+    if status:
+        labels = {"auto": "자동 적용", "done": "이미 충족", "none": "대상 없음", "missing": "누락",
+                  "approval": "적용 승인 필요", "stale": "다시 적용 필요", "recovery": "복구 필요",
+                  "unmanaged": "이 폴더에서 관리 안 함", "unsupported": "HUD에서 미적용"}
+        agy = status["cells"]["Antigravity"]
+        lines.append("Antigravity: 그룹 밖 스킬 숨김 " + labels.get(agy["exclude"], agy["exclude"]) +
+                     " · 플러그인 켜기·끄기 " + labels.get(agy["plugin"], agy["plugin"]))
     if status and status["codex_command"]:
         lines += ["Codex: 그룹 밖 전역 스킬은 Agent HUD 가 아직 프로젝트 설정으로 끄지 않습니다. 이 명령으로 띄우면 그 실행에서만 숨겨집니다.",
                   status["codex_command"]]
@@ -5115,7 +5168,10 @@ def _mcp_agent_commands(project, wanted):
     status = _agent_status_here(project) if wanted else None
     commands = {name: status[key] for name, key in (("Codex", "codex_command"), ("Antigravity", "agy_command"))
                 if status and status[key]}
-    return {"agent_commands": commands, "agent_commands_note": AGY_BASIS} if commands else {}
+    result = {"agent_cells": status["cells"], "agy_detail": status["agy_detail"], "agy_versions": AGY_VERSIONS} if status else {}
+    if commands:
+        result.update(agent_commands=commands, agent_commands_note=AGY_BASIS)
+    return result
 
 
 def _mcp_set_active_task_group(project, task_group, agy_approval=None):

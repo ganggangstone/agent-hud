@@ -47,8 +47,9 @@ def main():
         assert st["cells"]["Antigravity"]["visible"] == "cmd" and st["cells"]["Codex"]["visible"] == "auto", st["cells"]
         assert st["cells"]["Claude Code"] == {"visible": "auto", "exclude": "auto", "manual": "none", "plugin": "none"}, st["cells"]
         assert st["agy_command"] == f"cd {shlex.quote(proj)} && agy --add-dir {shlex.quote(os.path.dirname(source))}", st["agy_command"]
-        assert all(st["cells"][a][c] == "unsupported" for a in ("Codex", "Antigravity") for c in ("manual", "plugin"))
-        assert st["cells"]["Antigravity"]["exclude"] == "unsupported" and st["cells"]["Codex"]["exclude"] == "none"
+        assert all(st["cells"][a]["manual"] == "unsupported" for a in ("Codex", "Antigravity"))
+        assert st["cells"]["Codex"]["plugin"] == "unsupported" and st["cells"]["Antigravity"]["plugin"] == "unmanaged"
+        assert st["cells"]["Antigravity"]["exclude"] == "none" and st["cells"]["Codex"]["exclude"] == "none"
 
         # 카드·CLI(apply·groups)·MCP(get·set)가 같은 값을 쓴다: 같은 폴더의 같은 명령을 어디서든 얻는다
         import contextlib, io

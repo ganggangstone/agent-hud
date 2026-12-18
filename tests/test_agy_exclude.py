@@ -736,6 +736,49 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertNotIn("/.agents/skills.json\n", (self.project / ".git/info/exclude").read_text())
         self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "none")
 
+    def test_agi_cells_follow_disk_ownership_and_pending_recovery(self):
+        # design-A §6: older groups are read-only, user values are already
+        # satisfied, owned values are automatic, removed values are missing,
+        # and an interrupted change reports recovery needed.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
+        def cells():
+            return self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]
+        self.assertEqual(cells()["exclude"], "approval")
+        self.assertEqual(cells()["plugin"], "unmanaged")
+        self.assertEqual(cells()["manual"], "unsupported")
+        self.assertFalse(self.skills.exists())
+        self.make(self.skills, '{"exclude": ["outside"]}')
+        self.assertEqual(cells()["exclude"], "done")
+        self.skills.unlink()
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertEqual(cells()["exclude"], "auto")
+        self.skills.write_text('{"exclude": []}')
+        self.assertEqual(cells()["exclude"], "missing")
+        self.skills.write_text('{"exclude": ["outside"]}')
+        preview = self.hud._agy_group_preview(str(self.project), "")
+        with patch.object(self.hud, "_assign_set", side_effect=SystemExit("interrupted")):
+            with self.assertRaises(SystemExit):
+                self.hud.assign_set_approved("", str(self.project), preview["fingerprint"], [])
+        self.assertEqual(cells()["exclude"], "recovery")
+
+    def test_agi_plugin_cell_tracks_selection_and_exclude(self):
+        # design-A §§1,6: explicit empty choice needs approval; a HUD-owned
+        # exclusion is automatic and removing it is missing.
+        self.make(self.home / ".gemini/config/plugins/zzplug/plugin.json", '{"name":"zzplug"}')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": [], "agy_plugins": []}}))
+        self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
+        def cell():
+            return self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]["plugin"]
+        self.assertEqual(cell(), "approval")
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertEqual(cell(), "auto")
+        self.plugins.write_text('{"exclude": []}')
+        self.assertEqual(cell(), "missing")
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()
