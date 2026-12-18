@@ -3827,6 +3827,15 @@ def _codex_toml_plan(project_dir, desired):
             data = tomllib.loads(before or "")
         except ValueError as exc:
             raise ValueError(f"{rel}: invalid TOML: {exc}") from exc
+        for section in ("plugins", "skills"):
+            if section in data and not isinstance(data[section], dict):
+                raise ValueError(f"{rel}: {section} must be a table")
+        for plugin, setting in data.get("plugins", {}).items():
+            if not isinstance(setting, dict) or ("enabled" in setting and not isinstance(setting["enabled"], bool)):
+                raise ValueError(f"{rel}: plugins.{plugin}.enabled must be a boolean in a table")
+        bundled = data.get("skills", {}).get("bundled")
+        if bundled is not None and (not isinstance(bundled, dict) or ("enabled" in bundled and not isinstance(bundled["enabled"], bool))):
+            raise ValueError(f"{rel}: skills.bundled.enabled must be a boolean in a table")
         owned = copy.deepcopy(prior.get("owned", {}))
         if not isinstance(owned, dict):
             raise ValueError(f"{rel}: invalid ownership record")
@@ -3910,6 +3919,144 @@ def _codex_toml_plan(project_dir, desired):
         item = {"path": rel, "blocked": str(exc), "approval_required": False}
     return {"engine": "codex", "project": project_dir, "identity": identity,
             "desired": copy.deepcopy(desired), "previous": copy.deepcopy(saved), "files": [item]}
+
+
+def _codex_group_preview(project_dir, name, approved_enable=()):
+    """Inspect only locally confirmed Codex plugins and bundled skills."""
+    import tomllib
+    project_dir = os.path.abspath(project_dir)
+    entries = read_sets()
+    if name and name not in entries:
+        raise ValueError("unknown set")
+    entry = entries.get(name, {})
+    selection = entry.get("codex_plugins") if name else []
+    if not isinstance(approved_enable, (list, tuple)) or any(not isinstance(x, str) for x in approved_enable):
+        raise ValueError("invalid explicitly enabled Codex plugins")
+    home = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+    config_path = os.path.join(home, "config.toml")
+    warnings = []
+    user_digest = None
+    try:
+        with open(config_path, "rb") as source:
+            user_bytes = source.read()
+        user_digest = hashlib.sha256(user_bytes).hexdigest()
+        user = tomllib.loads(user_bytes.decode("utf-8"))
+    except FileNotFoundError:
+        user = {}
+    except (OSError, ValueError, UnicodeError) as exc:
+        user = {}
+        warnings.append(f"{config_path}: {exc}")
+    user_plugins = user.get("plugins", {})
+    if not isinstance(user_plugins, dict):
+        warnings.append(f"{config_path}: plugins must be a table")
+        user_plugins = {}
+    user_skills = user.get("skills", {})
+    user_bundled = user_skills.get("bundled", {}) if isinstance(user_skills, dict) else None
+    if not isinstance(user_bundled, dict) or ("enabled" in user_bundled and not isinstance(user_bundled["enabled"], bool)):
+        warnings.append(f"{config_path}: skills.bundled.enabled must be a boolean in a table")
+        user_bundled = {}
+    try:
+        project_text = _regular_file_text(_project_file_path(project_dir, ".codex/config.toml"))
+        project_config = tomllib.loads(project_text or "")
+    except (OSError, ValueError):
+        project_config = {}
+    repo = git_repository(project_dir)
+    projects = user.get("projects", {})
+    root = repo["root"] if repo else None
+    trust_entry = projects.get(root, {}) if root and isinstance(projects, dict) else {}
+    trust_value = trust_entry.get("trust_level") if isinstance(trust_entry, dict) else None
+    trust = trust_value if trust_value in ("trusted", "untrusted") else "unknown"
+    cache = os.path.join(home, "plugins", "cache")
+    supported, unsupported, candidates = [], [], []
+    for market in sorted(os.listdir(cache)) if os.path.isdir(cache) and not os.path.islink(cache) else ():
+        market_path = os.path.join(cache, market)
+        if not os.path.isdir(market_path) or os.path.islink(market_path):
+            continue
+        for plugin in sorted(os.listdir(market_path)):
+            base = os.path.join(market_path, plugin)
+            if not os.path.isdir(base) or os.path.islink(base) or "@" in market or "@" in plugin:
+                continue
+            identifier = plugin + "@" + market
+            remote = os.path.lexists(os.path.join(base, ".codex-remote-plugin-install.json"))
+            versions = [os.path.join(base, v) for v in os.listdir(base)
+                        if os.path.isdir(os.path.join(base, v)) and not os.path.islink(os.path.join(base, v))]
+            configured = identifier in user_plugins and isinstance(user_plugins[identifier], dict)
+            enabled = user_plugins.get(identifier, {}).get("enabled") if configured else None
+            valid_enabled = enabled is None or isinstance(enabled, bool)
+            reason = "remote plugin unverified" if remote else "installation not confirmed" if not configured else "multiple or missing cached versions" if len(versions) != 1 else "invalid user enabled value" if not valid_enabled else ""
+            manifest = os.path.join(versions[0], ".codex-plugin", "plugin.json") if len(versions) == 1 else ""
+            manifest_digest = None
+            if not reason:
+                try:
+                    raw = _regular_file_text(manifest)
+                    metadata = json.loads(raw) if raw is not None else None
+                    if not isinstance(metadata, dict) or not isinstance(metadata.get("name"), str) or not metadata["name"]:
+                        raise ValueError("invalid plugin manifest")
+                    manifest_digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                except (OSError, ValueError) as exc:
+                    reason = "unverified plugin manifest: " + str(exc)
+            candidates.append({"id": identifier, "path": base, "user_enabled": enabled, "reason": reason,
+                               "manifest_digest": manifest_digest})
+            (unsupported if reason else supported).append(identifier)
+    bundled = os.path.join(home, "skills", ".system")
+    found = {}
+    if os.path.isdir(bundled) and not os.path.islink(bundled):
+        _scan_skill_root(bundled, bundled, ["Codex"], found)
+    builtin = [{"name": _frontmatter(item["path"])[0], "path": os.path.realpath(os.path.dirname(item["path"])),
+                "fingerprint": _agy_skill_digest(item["path"])}
+               for item in found.values() if "Codex" in item["agents"]]
+    flat = _expand_group(project_dir, entry)
+    sources = skill_sources(project_dir)
+    selected_builtin = []
+    for item in builtin:
+        for member in flat["skills"]:
+            source = flat["sources"].get(member) or sources.get(member)
+            if member == item["name"] and (not source or os.path.realpath(source) == item["path"]):
+                selected_builtin.append(item["name"])
+    desired, protected = {}, []
+    accepted = set(approved_enable)
+    if accepted - set(selection or ()) or accepted - set(supported):
+        raise ValueError("explicit approval must name a selected supported Codex plugin")
+    if name and selection is not None:
+        for candidate in candidates:
+            identifier = candidate["id"]
+            if identifier not in supported:
+                continue
+            selected = identifier in selection
+            if selected and candidate["user_enabled"] is False and identifier not in accepted:
+                protected.append(identifier)
+                continue
+            if not selected and candidate["user_enabled"] is False:
+                # An existing project true is handled by the file plan below.
+                try:
+                    project_value = project_config.get("plugins", {}).get(identifier, {}).get("enabled")
+                except AttributeError:
+                    project_value = None
+                if project_value is not True:
+                    continue
+            desired[json.dumps(["plugins", identifier, "enabled"])] = selected
+    try:
+        project_bundled = project_config.get("skills", {}).get("bundled", {}).get("enabled")
+    except AttributeError:
+        project_bundled = None
+    user_bundled_off = user_bundled.get("enabled") is False
+    if name and builtin and not selected_builtin and not (user_bundled_off and project_bundled is not True):
+        desired[json.dumps(["skills", "bundled", "enabled"])] = False
+    plan = _codex_toml_plan(project_dir, desired)
+    discovered_ids = {candidate["id"] for candidate in candidates}
+    missing_ids = sorted(set(selection or ()) - discovered_ids)
+    builtin_status = "available" if os.path.isdir(bundled) and not os.path.islink(bundled) else "unknown"
+    if builtin_status == "unknown":
+        warnings.append(f"{bundled}: bundled skills not yet available for inspection")
+    result = {"project": project_dir, "group_name": name, "definition": entry,
+              "trust": trust, "selection": selection, "protected": sorted(protected), "user_config_digest": user_digest,
+              "inventory": {"supported": sorted(supported), "unsupported": sorted(unsupported), "not_found": missing_ids, "candidates": candidates,
+                            "other_effects": "plugin app and MCP effects unverified"},
+              "builtin": {"candidates": builtin, "selected": sorted(set(selected_builtin)), "user_disabled": user_bundled_off, "status": builtin_status},
+              "warnings": warnings, "plan": plan}
+    raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return result
 
 
 def _agy_exclude_plan(project_dir, group, inventory, kinds=None):

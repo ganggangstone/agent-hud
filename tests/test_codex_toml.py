@@ -246,6 +246,7 @@ class CodexTomlPatchTest(unittest.TestCase):
         original = self.hud._group_definition_hash(self.hud.read_sets()["work"])
         self.assertTrue(self.hud.modify_group("codex_plugins", "work", [])[0])
         self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], [])
+
         self.assertNotEqual(self.hud._group_definition_hash(self.hud.read_sets()["work"]), original)
         self.hud._mcp_edit_task_group("work", "codex_plugins", codex_plugins=["plug@mkt"])
         self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], ["plug@mkt"])
@@ -265,6 +266,71 @@ class CodexTomlPatchTest(unittest.TestCase):
             finally:
                 server.shutdown(); thread.join()
         self.assertEqual(self.hud.read_sets()["work"]["codex_plugins"], [])
+    def test_preview_lists_confirmed_local_candidates_and_protects_user_off(self):
+        # design-A §§1,3 and isol decision: user-off remains off unless that ID is explicitly selected for activation.
+        codex = Path(os.environ['CODEX_HOME'])
+        def plugin(name, *, remote=False):
+            root = codex / 'plugins/cache/mkt' / name
+            manifest = root / '1.0.0/.codex-plugin/plugin.json'; manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({'name': name, 'version': '1.0.0'}))
+            if remote:
+                (root / '.codex-remote-plugin-install.json').write_text('{}')
+        for name in ('active', 'off', 'remote', 'cached'):
+            plugin(name, remote=name == 'remote')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n'
+            '[plugins."active@mkt"]\nenabled=true\n[plugins."off@mkt"]\nenabled=false\n'
+            '[plugins."remote@mkt"]\nenabled=true\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": [], "codex_plugins": ["off@mkt"]},
+                                                        "none": {"skills": [], "plugins": [], "codex_plugins": None}}))
+        preview = self.hud._codex_group_preview(str(self.project), 'work')
+        self.assertEqual(preview['trust'], 'trusted')
+        self.assertEqual(set(preview['inventory']['supported']), {'active@mkt', 'off@mkt'})
+        self.assertEqual(set(preview['inventory']['unsupported']), {'remote@mkt', 'cached@mkt'})
+        self.assertEqual(preview['protected'], ['off@mkt'])
+        self.assertNotIn(json.dumps(['plugins', 'off@mkt', 'enabled']), preview['plan']['desired'])
+        self.assertEqual(preview['plan']['desired'][json.dumps(['plugins', 'active@mkt', 'enabled'])], False)
+        approved = self.hud._codex_group_preview(str(self.project), 'work', ['off@mkt'])
+        self.assertTrue(approved['plan']['desired'][json.dumps(['plugins', 'off@mkt', 'enabled'])])
+        manifest = codex / 'plugins/cache/mkt/off/1.0.0/.codex-plugin/plugin.json'
+        manifest.write_text('{"name":"renamed","version":"1.0.0"}')
+        self.assertNotEqual(preview['fingerprint'], self.hud._codex_group_preview(str(self.project), 'work')['fingerprint'])
+        unmanaged = self.hud._codex_group_preview(str(self.project), 'none')
+        self.assertIsNone(unmanaged['selection'])
+        self.assertFalse(unmanaged['plan']['desired'])
+
+    def test_builtin_group_selection_and_project_trust_are_reported(self):
+        # remeasure-A3: bundled=false hides all builtins only in a trusted project.
+        codex = Path(os.environ['CODEX_HOME'])
+        builtin = codex / 'skills/.system/builtin/SKILL.md'; builtin.parent.mkdir(parents=True)
+        builtin.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"hide": {"skills": [], "plugins": []},
+            "keep": {"skills": ["builtin"], "sources": {"builtin": str(builtin.parent)}, "plugins": []}}))
+        hidden = self.hud._codex_group_preview(str(self.project), 'hide')
+        key = json.dumps(['skills', 'bundled', 'enabled'])
+        self.assertIs(hidden['plan']['desired'][key], False)
+        keep = self.hud._codex_group_preview(str(self.project), 'keep')
+        self.assertNotIn(key, keep['plan']['desired'])
+        self.assertEqual(keep['builtin']['selected'], ['builtin'])
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[skills.bundled]\nenabled=false\n')
+        already_off = self.hud._codex_group_preview(str(self.project), 'hide')
+        self.assertNotIn(key, already_off['plan']['desired'])
+        self.assertTrue(already_off['builtin']['user_disabled'])
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="untrusted"\n')
+        self.assertEqual(self.hud._codex_group_preview(str(self.project), 'hide')['trust'], 'untrusted')
+
+    def test_plan_blocks_wrong_section_types_without_writing(self):
+        # design-A §2: invalid settings types stop before changing the file.
+        self.config.parent.mkdir()
+        key = json.dumps(['skills', 'bundled', 'enabled'])
+        for invalid in ('plugins = []\n', '[skills]\nbundled = "off"\n', '[plugins."a@m"]\nenabled = "no"\n'):
+            with self.subTest(invalid=invalid):
+                self.config.write_text(invalid)
+                plan = self.hud._codex_toml_plan(str(self.project), {key: False})
+                self.assertTrue(plan['files'][0]['blocked'])
+                self.assertFalse(self.hud._agy_exclude_apply(plan, approved=True)[0])
+                self.assertEqual(self.config.read_text(), invalid)
+
 
 
 if __name__ == "__main__":
