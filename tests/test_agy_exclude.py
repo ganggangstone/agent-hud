@@ -1132,6 +1132,17 @@ class AgyExcludeTest(unittest.TestCase):
         finally:
             os.umask(old)
 
+    def test_release_removes_only_hud_created_empty_agents_directory(self):
+        # gap D14: remove an empty directory made by HUD; keep a pre-existing one.
+        self.assertFalse((self.project / ".agents").exists())
+        self.assertTrue(self.apply(approved=True)[0])
+        self.assertTrue(self.hud._agy_exclude_release(str(self.project), approved=True)[0])
+        self.assertFalse((self.project / ".agents").exists())
+        (self.project / ".agents").mkdir()
+        self.assertTrue(self.apply(approved=True)[0])
+        self.assertTrue(self.hud._agy_exclude_release(str(self.project), approved=True)[0])
+        self.assertTrue((self.project / ".agents").is_dir())
+
     def test_release_restores_original_json_bytes(self):
         # gap D5: user formatting, CRLF and absence of final newline survive apply/OFF.
         original = b'{\r\n    "other": 1,\r\n    "exclude": ["user"]\r\n}'

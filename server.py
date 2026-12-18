@@ -3661,6 +3661,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             new_owned = keep_owned + added
             key_created = previous.get("key_created", "exclude" not in data)
             file_created = previous.get("file_created", before is None)
+            dir_created = previous.get("dir_created", before is None and not os.path.lexists(os.path.join(project_dir, ".agents")))
             if out:
                 data["exclude"] = out
             elif key_created:
@@ -3693,7 +3694,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                           "record": {"path": rel, "key": "exclude",
                                      "before": previous.get("before", AGY_ABSENT if before is None or "exclude" not in _agy_json_object(before, rel) else values),
                                      "wrote": out, "owned": new_owned, "key_created": key_created,
-                                     "file_created": file_created, "identity": identity,
+                                     "file_created": file_created, "dir_created": dir_created, "identity": identity,
                                      "original_text": original_text, "last_written_text": after}})
         except (OSError, ValueError) as e:
             files.append({"path": rel, "blocked": str(e), "approval_required": False})
@@ -3879,6 +3880,11 @@ def _agy_exclude_finalize_locked(project_dir):
         restore.pop(project_dir)
     _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
+    if any(item.get("dir_created") for item in pending.get("previous", {}).values()):
+        try:
+            os.rmdir(_project_file_path(project_dir, ".agents"))
+        except (OSError, ValueError):
+            pass  # A non-empty, absent, user-owned or inaccessible directory stays intact.
     return "; ".join(warnings)
 
 
