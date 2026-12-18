@@ -322,6 +322,12 @@ function groupAgentLines(g){
     });
     note.appendChild(line);
   }
+  for(const detail of g.agy_detail?.missing || []){
+    const line = gcEl('div', 'gc-miss');
+    line.textContent = [t().agy_missing_detail, detail.path, (detail.names || []).join(', '),
+      ...(detail.reasons || []).map(agyReason)].filter(Boolean).join(' · ');
+    note.appendChild(line);
+  }
   note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `agy ${g.agy_versions}` : ''}`));
   return note;
 }

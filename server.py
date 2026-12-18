@@ -424,10 +424,16 @@ def _agy_links(project_dir, wanted, rows):
     스킬 행(rows)에서 agy 가 이미 읽는 같은 원본(전역 폴더 등)은 어느 쪽도 아니다.
     플러그인에서 펼친 스킬은 .agents/skills 에 연결되지 않는다."""
     seen = {(s["folder"], s["real_source"]) for row in rows for s in row["skills"] if "Antigravity" in s["agents"]}
+    rules = _agy_project_exclusions(project_dir, ".agents/skills.json")
     missing, outside = [], {}
     for name, source in wanted.items():
         link = os.path.join(project_dir, ".agents", "skills", name)
         if (name, source) in seen:
+            continue
+        md = os.path.join(source, "SKILL.md") if source else ""
+        runtime_name = _frontmatter(md)[0] if md and os.path.isfile(md) else name
+        if any(("/" not in rule and rule == runtime_name) or ("/" in rule and link.endswith(rule)) for rule in rules):
+            missing.append(name)
             continue
         if not os.path.isfile(os.path.join(link, "SKILL.md")) or os.path.realpath(link) != source:
             missing.append(name)
@@ -1251,7 +1257,7 @@ def _outside_workdir(folder, workdir):
     return os.path.commonpath([os.path.realpath(folder), base]) != base
 
 
-def _scan_skill_root(root, label, agents, found, prefix=None, workdir=None):
+def _scan_skill_root(root, label, agents, found, prefix=None, workdir=None, agy_exclude=()):
     """링크거나 내용이 똑같은 스킬만 한 행으로 합친다. 내용이 다르면 행을 나누고, 에이전트는 먼저 찾은
     쪽에 둔다. Claude Code만 전역이 프로젝트를 이긴다(공식 문서). Codex는 내용이 다르면 모두 읽는다(0.166 실측).
     prefix를 주면 Codex 내장·플러그인 스킬로 보고, 선언한 이름에 prefix를 붙이며 목록에 안 나오는 것은 뺀다."""
@@ -1275,6 +1281,12 @@ def _scan_skill_root(root, label, agents, found, prefix=None, workdir=None):
                 "name": name, "agents": [], "roots": [], "path": md, "real": real, "codex_paths": set(), "codex_discovered": set()}
         row["roots"].append(label)
         agents = list(root_agents)
+        if "Antigravity" in agents and agy_exclude:
+            runtime_name = _frontmatter(md)[0]
+            discovered = os.path.abspath(os.path.dirname(md))
+            if any(("/" not in rule and runtime_name == rule) or
+                   ("/" in rule and discovered.endswith(rule)) for rule in agy_exclude):
+                agents.remove("Antigravity")
         if workdir and "Antigravity" in agents and (
                 _outside_workdir(os.path.join(root, name), workdir) or _outside_workdir(md, workdir)):
             agents.remove("Antigravity")
@@ -2168,22 +2180,45 @@ def _skills_disabled_elsewhere(project_dir):
     return _codex_skill_rules(), {"Copilot": cop}
 
 
+def _agy_project_exclusions(project_dir, rel):
+    """Only valid project exclusions are applied; invalid settings stay unknown."""
+    try:
+        path = _project_file_path(project_dir, rel)
+        return _agy_json_object(_regular_file_text(path), rel).get("exclude", [])
+    except (OSError, ValueError):
+        return []
+
+
 def _skill_root_index(project_dir):
     """스킬 폴더들을 훑어 {이름: (볼 수 있는 에이전트, 어느 폴더)}."""
     found = {}
+    skill_excludes = _agy_project_exclusions(project_dir, ".agents/skills.json")
+    plugin_excludes = _agy_project_exclusions(project_dir, ".agents/plugins.json")
     for rel, agents in SKILL_ROOTS_PROJECT:
-        _scan_skill_root(os.path.join(project_dir, rel.replace("/", os.sep)), rel, agents, found, workdir=project_dir)
+        _scan_skill_root(os.path.join(project_dir, rel.replace("/", os.sep)), rel, agents, found, workdir=project_dir,
+                         agy_exclude=skill_excludes if "Antigravity" in agents else ())
     for rel, agents in SKILL_ROOTS_HOME:
         if rel == ".codex/skills":
             agents = ["Cursor"] + ([] if os.environ.get("CODEX_HOME") else ["Codex"])
-        _scan_skill_root(os.path.join(HOME, rel.replace("/", os.sep)), "~/" + rel, agents, found)
+        _scan_skill_root(os.path.join(HOME, rel.replace("/", os.sep)), "~/" + rel, agents, found,
+                         agy_exclude=skill_excludes if "Antigravity" in agents and rel != ".gemini/antigravity-cli/skills" else ())
+    builtin = os.path.join(HOME, ".gemini", "antigravity-cli", "builtin", "skills")
+    _scan_skill_root(builtin, "~/.gemini/antigravity-cli/builtin/skills", ["Antigravity"], found,
+                     agy_exclude=skill_excludes)
     codex_home = os.environ.get("CODEX_HOME")
     if codex_home:
         _scan_skill_root(os.path.join(codex_home, "skills"), "$CODEX_HOME/skills", ["Codex"], found)
-    plugins = os.path.join(HOME, ".gemini", "antigravity-cli", "plugins")
-    for name in sorted(os.listdir(plugins)) if os.path.isdir(plugins) else []:
-        rel = f".gemini/antigravity-cli/plugins/{name}/skills"
-        _scan_skill_root(os.path.join(HOME, rel.replace("/", os.sep)), "~/" + rel, ["Antigravity"], found)
+    try:
+        plugins = _agy_plugin_inventory(project_dir)
+        for plugin in plugins:
+            name, directory = plugin["name"], plugin["path"]
+            excluded = any(("/" not in rule and name == rule) or ("/" in rule and directory.endswith(rule))
+                           for rule in plugin_excludes)
+            if not plugin["disabled"] and not excluded:
+                root = os.path.join(directory, "skills")
+                _scan_skill_root(root, root, ["Antigravity"], found)
+    except (OSError, ValueError):
+        pass
     _scan_codex_bundled(found)
     return found
 
@@ -3650,7 +3685,7 @@ def _agy_group_preview(project_dir, name):
     conflicts = []
     for runtime, source in sorted(selected.items()):
         paths = sorted({item["path"] for item in candidates if item["name"] == runtime})
-        if source and any(path != source for path in paths):
+        if source and any(not _same_skill_file(os.path.join(path, "SKILL.md"), os.path.join(source, "SKILL.md")) for path in paths):
             conflicts.append({"name": runtime, "selected": source, "sources": paths})
     warnings = _agy_plugin_discovery_warnings(project_dir)
     try:
@@ -4413,8 +4448,19 @@ def _agy_group_cells(project_dir, group, entry):
             return "none"
         return "auto" if owned else "done"
 
-    return {"exclude": state("skills", AGY_EXCLUDE_FILES["skills"]),
-            "plugin": state("plugins", AGY_EXCLUDE_FILES["plugins"])}, _agy_public_preview(preview)
+    cells = {"exclude": state("skills", AGY_EXCLUDE_FILES["skills"]),
+             "plugin": state("plugins", AGY_EXCLUDE_FILES["plugins"])}
+    detail = _agy_public_preview(preview)
+    detail["missing"] = []
+    for kind, rel in AGY_EXCLUDE_FILES.items():
+        cell = "exclude" if kind == "skills" else "plugin"
+        if cells[cell] != "missing":
+            continue
+        item = by_path.get(rel, {})
+        names = sorted(set(old.get(rel, {}).get("owned", [])) - set(item.get("current", [])))
+        reasons = ([item["blocked"]] if item.get("blocked") else []) + item.get("reasons", [])
+        detail["missing"].append({"path": rel, "names": names, "reasons": reasons})
+    return cells, detail
 
 
 def _group_agent_status(project_dir, group, rows):

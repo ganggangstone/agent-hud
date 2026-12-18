@@ -759,6 +759,9 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(cells()["exclude"], "auto")
         self.skills.write_text('{"exclude": []}')
         self.assertEqual(cells()["exclude"], "missing")
+        detail = self.hud._agent_status_here(str(self.project))["agy_detail"]["missing"]
+        self.assertEqual(detail[0]["path"], ".agents/skills.json")
+        self.assertEqual(detail[0]["names"], ["outside"])
         self.skills.write_text('{"exclude": ["outside"]}')
         preview = self.hud._agy_group_preview(str(self.project), "")
         with patch.object(self.hud, "_assign_set", side_effect=SystemExit("interrupted")):
@@ -826,6 +829,72 @@ class AgyExcludeTest(unittest.TestCase):
         preview = self.hud._agy_group_preview(str(self.project), "work")
         self.assertEqual(preview["plan"]["files"][0]["added"], ["outside"])
         self.assertEqual(self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]["exclude"], "approval")
+
+    def test_applied_agi_excludes_reach_inventory_status_and_tokens(self):
+        # design-A §§1,6 and think-aloud B: after approval the excluded outside
+        # name is not visible to agy, while equal group sources are not conflicts.
+        selected = self.home / ".claude/skills/review/SKILL.md"
+        twin = self.home / ".agents/skills/review/SKILL.md"
+        outside = self.home / ".agents/skills/doc-polisher/SKILL.md"
+        same = "---\nname: review\ndescription: review\n---\nbody\n"
+        self.make(selected, same); self.make(twin, same)
+        self.make(outside, "---\nname: doc-polisher\ndescription: doc\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": ["review"],
+            "sources": {"review": str(selected.parent)}, "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertFalse(preview["conflicts"])
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        index = self.hud._skill_root_index(str(self.project))
+        doc = [hit for hit in index.values() if hit["name"] == "doc-polisher"]
+        self.assertTrue(doc)
+        self.assertTrue(all("Antigravity" not in hit["agents"] for hit in doc))
+        self.assertNotIn("doc-polisher", self.hud._still_visible(str(self.project), self.hud.read_sets()["work"]).get("Antigravity", []))
+        data = self.hud.collect_skills({"project_dir": str(self.project)})
+        doc_skills = [sk for row in data["rows"] for sk in row["skills"] if sk["folder"] == "doc-polisher"]
+        self.assertTrue(doc_skills)
+        self.assertTrue(all("Antigravity" not in sk["agents"] for sk in doc_skills))
+        self.assertEqual(self.hud._agent_status_here(str(self.project))["cells"]["Antigravity"]["exclude"], "auto")
+        agy_names = {sk["folder"] for row in data["rows"] for sk in row["skills"] if "Antigravity" in sk["agents"]}
+        self.assertNotIn("doc-polisher", agy_names)
+        self.assertEqual(data["tokens"]["agents"]["Antigravity"]["skills"], len(agy_names))
+
+    def test_agi_path_exclusion_falls_back_to_another_same_name_source(self):
+        # controls.md B7: a path exclusion removes just that copy and the next
+        # source is shown; other agents remain unaffected.
+        project = self.project / ".agents/skills/shared/SKILL.md"
+        global_md = self.home / ".agents/skills/shared/SKILL.md"
+        self.make(project, "---\nname: shared\ndescription: project\n---\nproject\n")
+        self.make(global_md, "---\nname: shared\ndescription: global\n---\nglobal\n")
+        self.make(self.skills, json.dumps({"exclude": ["/project/.agents/skills/shared"]}))
+        hits = [v for v in self.hud._skill_root_index(str(self.project)).values() if v["name"] == "shared"]
+        visible = [v for v in hits if "Antigravity" in v["agents"]]
+        self.assertEqual([os.path.realpath(v["path"]) for v in visible], [str(global_md)])
+        self.assertTrue(any("Codex" in v["agents"] and v["real"] == str(project) for v in hits))
+
+    def test_agi_excluded_plugin_skill_leaves_inventory(self):
+        # design-A §1 and ACP measurement: plugins.json exclusion hides plugin
+        # skills even though skills.json name exclusions do not.
+        plugin = self.home / ".gemini/config/plugins/zzplug"
+        self.make(plugin / "plugin.json", '{"name":"zzplug"}')
+        self.make(plugin / "skills/plugskill/SKILL.md", "---\nname: plugskill\ndescription: x\n---\nbody\n")
+        before = self.hud._skill_root_index(str(self.project))
+        self.assertTrue(any(v["name"] == "plugskill" and "Antigravity" in v["agents"] for v in before.values()))
+        self.make(self.plugins, '{"exclude": ["zzplug"]}')
+        after = self.hud._skill_root_index(str(self.project))
+        self.assertFalse(any(v["name"] == "plugskill" and "Antigravity" in v["agents"] for v in after.values()))
+
+    def test_excluded_group_skill_is_reported_missing_instead_of_needing_command(self):
+        # design-A §6: an excluded group source is not shown in the next agy session.
+        source = self.project / ".agents/skills/selected/SKILL.md"
+        self.make(source, "---\nname: selected\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{"exclude": ["selected"]}')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": ["selected"],
+            "sources": {"selected": str(source.parent)}, "plugins": []}}))
+        self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
+        status = self.hud._agent_status_here(str(self.project))
+        self.assertIn("selected", status["disk_outcome"]["Antigravity"]["missing"])
+        self.assertEqual(status["cells"]["Antigravity"]["visible"], "missing")
 
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
