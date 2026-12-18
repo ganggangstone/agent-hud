@@ -1413,7 +1413,7 @@ const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
 
 def check_agy_approval_dialog(js):
     """Tracked files each require approval before the visible apply action."""
-    function = js[js.index("function agyApprovalDialog("):js.index("async function assignSet(")]
+    function = js[js.index("function agyReason("):js.index("async function assignSet(")]
     script = r"""
 const assert = require('assert');
 class El {
@@ -1426,7 +1426,7 @@ class El {
 const document = {body:new El('body'), createElement:t=>new El(t), createTextNode:s=>{const x=new El('#text');x.textContent=s;return x}};
 const text = {agy_preview_title:'Review', agy_exclude_key:'Excluded names', agy_added:'Added', agy_new_file:'New file',
   agy_tracked_warning:'Team-managed file · this change will appear in Git diff', agy_tracked_approve:'Approve this file',
-  agy_global_off:'Disabled globally', agy_recovery_note:'Recovery needed', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
+  agy_invalid_json:'Invalid JSON', agy_global_off:'Disabled globally', agy_recovery_note:'Recovery needed', agy_recovery_approve:'Approve recovery', agy_cancel:'Cancel', set_apply:'Apply', error:'Error'};
 const t = () => text;
 """ + function + r"""
 (async () => {
@@ -1446,6 +1446,11 @@ const t = () => text;
   assert(recovery.textContent.includes('Recovery needed')); assert.strictEqual(applyRecovery.disabled,true);
   recoveryBox.checked=true; recoveryBox.onchange(); applyRecovery.onclick();
   assert.deepStrictEqual(await pendingRecovery,{agy_approval:{project:'/p',fingerprint:'recover',files:['one']}});
+  const repo = agyApprovalDialog({ok:false,previews:{'/good':{ok:true,preview:{project:'/good',fingerprint:'ok',plan:{files:[]}}},
+    '/bad':{ok:true,preview:{project:'/bad',fingerprint:'bad',plan:{files:[{path:'broken',blocked:'broken: invalid JSON'}]}}}}},'repo');
+  const repoRoot = document.body.children[2], repoApply = repoRoot.find(x=>x.tag==='button'&&x.textContent==='Apply')[0];
+  assert(repoRoot.textContent.includes('Invalid JSON')); assert.strictEqual(repoApply.disabled,false); repoApply.onclick();
+  assert.deepStrictEqual(await repo,{agy_approvals:{'/good':{project:'/good',fingerprint:'ok',files:[]}}});
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
