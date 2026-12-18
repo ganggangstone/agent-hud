@@ -44,6 +44,11 @@ def main():
 
         # 프로젝트 밖을 가리키는 링크: agy 는 실행 명령이 필요하고, 그 명령은 대상의 부모 폴더를 준다. Codex·Claude 는 자동.
         st = status(proj)
+        # B2 단계 6: 플러그인은 그룹 스킬 수의 분모에 넣지 않는다.
+        json.dump({"g": {"plugins": ["missing@market"], "skills": ["s"], "sources": {"s": source}}}, open(hud.MODES_FILE, "w"))
+        check = hud._group_disk_outcome(proj, "g", hud.collect_skills({"project_dir": proj})["rows"])["Claude Code"]
+        assert check["expected"] == 2 and check["skills_expected"] == 1 and check["skills_found"] == 1, check
+        json.dump({"g": {"plugins": [], "skills": ["s"], "sources": {"s": source}}}, open(hud.MODES_FILE, "w"))
         assert st["cells"]["Antigravity"]["visible"] == "cmd" and st["cells"]["Codex"]["visible"] == "auto", st["cells"]
         assert st["cells"]["Claude Code"] == {"visible": "auto", "exclude": "auto", "manual": "none", "plugin": "none"}, st["cells"]
         assert st["agy_command"] == f"cd {shlex.quote(proj)} && agy --add-dir {shlex.quote(os.path.dirname(source))}", st["agy_command"]

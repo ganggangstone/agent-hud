@@ -522,6 +522,10 @@ const group = {name: 'Write', status: {definition: 'current', last_apply: 'compl
 }, setup_actions: {outline: {kind: 'share', source: origin}}};
 const box = new El('div');
 renderGroupOutcome(box, group, currentProjectDir);
+const skillCounts = new El('div');
+renderGroupOutcome(skillCounts, {...group, still_visible:{Codex:['outside']}, cells:{Codex:{exclude:'cmd'}},
+  disk_outcome:{Codex:{found:2,expected:3,skills_found:1,skills_expected:1,missing:[],instructions:null}}}, currentProjectDir);
+assert(skillCounts.textContent.includes('1/1') && skillCounts.textContent.includes('outside') && skillCounts.textContent.includes(T.en.group_state_cmd));
 assert.strictEqual(box.find(e => e.textContent === T.en.disk_verify_copy).length, 0);
 assert(box.find(e => e.className === 'gc-disk').length === 1 && box.find(e => e.textContent === T.en.group_reapply).length === 1);
 const link = box.find(e => e.tag === 'button' && e.textContent === T.en.group_share_claude)[0];

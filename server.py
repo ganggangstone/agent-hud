@@ -4538,6 +4538,7 @@ def _group_disk_outcome(project_dir, group, rows):
             missing, outside = _agy_links(project_dir, wanted, rows)
             results[agent] = {
                 "expected": len(wanted), "found": len(wanted) - len(missing) - len(outside), "missing": missing,
+                "skills_expected": len(wanted), "skills_found": len(wanted) - len(missing) - len(outside),
                 # 링크는 있으나 대상이 작업 폴더 밖이라 agy 를 --add-dir 로 띄워야 보이는 스킬과 그 폴더
                 "needs_dir": sorted(outside), "add_dirs": sorted(set(outside.values())),
                 "instructions": bool(instruction_paths.intersection(exposed[agent])) if task_text else None,
@@ -4551,12 +4552,14 @@ def _group_disk_outcome(project_dir, group, rows):
         # 플러그인에서 펼친 스킬은 Claude Code만 읽는다
         wanted = {n: src for n, src in expected_skills.items() if agent == "Claude Code" or n not in flat["expanded"]}
         missing = [name for name, source in wanted.items() if (name, source) not in found]
+        skills_found = len(wanted) - len(missing)
         if agent == "Claude Code":
             enabled = {row["name"] for row in rows if row["enabled"] is True}
             missing.extend(name for name in plugins if name not in enabled)
         expected = len(wanted) + (len(plugins) if agent == "Claude Code" else 0)
         results[agent] = {
             "expected": expected, "found": expected - len(missing), "missing": missing,
+            "skills_expected": len(wanted), "skills_found": skills_found,
             "instructions": bool(instruction_paths.intersection(exposed[agent])) if task_text else None,
         }
     return results

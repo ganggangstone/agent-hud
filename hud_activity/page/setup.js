@@ -244,7 +244,7 @@ function renderGroupOutcome(container, group, project){
   for(const [agent, check] of Object.entries(outcome)){
     const bad = check.missing.length || check.needs_dir?.length || check.instructions === false;
     const el = agentDot(agent, bad ? ' no' : '');
-    el.appendChild(document.createTextNode(` ${check.found}/${check.expected}`));
+    el.appendChild(document.createTextNode(` ${check.skills_found ?? check.found}/${check.skills_expected ?? check.expected}`));
     if(check.instructions !== null) el.appendChild(document.createTextNode(` · ${t().setup_rules} ${t()[check.instructions ? 'disk_instructions_ok' : 'disk_instructions_missing']}`));
     strip.appendChild(el);
     if(check.needs_dir?.length){
@@ -266,6 +266,16 @@ function renderGroupOutcome(container, group, project){
     }
   }
   for(const el of missingBy) strip.appendChild(el);
+  const remaining = Object.entries(group.still_visible || {}).filter(([, names]) => names.length);
+  if(remaining.length){
+    const note = document.createElement('span'); note.className = 'gc-miss';
+    note.textContent = `${t().disk_remaining}: ${remaining.map(([agent, names]) => `${shortAgent(agent)} (${names.join(', ')})`).join(' · ')}`;
+    strip.appendChild(note);
+  }
+  const commands = Object.entries(group.cells || {}).filter(([, cells]) => cells.exclude === 'cmd').map(([agent]) => shortAgent(agent));
+  if(commands.length){
+    const note = document.createElement('span'); note.className = 'gc-miss'; note.textContent = `${t().group_state_cmd}: ${commands.join(', ')}`; strip.appendChild(note);
+  }
   const button = (text, onclick) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'gc-b gc-bs'; b.textContent = text;
     b.onclick = onclick; strip.appendChild(b); return b;
