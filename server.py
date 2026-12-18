@@ -3372,7 +3372,7 @@ def _agy_git_state(project_dir, rel):
     return {"tracked": tracked, "status": status, "repository": repo}
 
 
-def _agy_exclude_plan(project_dir, group, inventory):
+def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
     """Read-only plan; inventory maps skills/plugins to measured runtime names.
 
     group has included `skills`, explicit `agy_plugins`, and optional
@@ -3391,8 +3391,12 @@ def _agy_exclude_plan(project_dir, group, inventory):
     identity = _checkout_identity(project_dir)
     if any("identity" in rec and rec["identity"] != identity for rec in saved.values()):
         raise ValueError("checkout identity changed; recovery required")
+    kinds = list(AGY_EXCLUDE_FILES) if kinds is None else list(kinds)
+    if any(kind not in AGY_EXCLUDE_FILES for kind in kinds) or len(set(kinds)) != len(kinds):
+        raise ValueError("invalid agy target kinds")
     files = []
-    for kind, rel in AGY_EXCLUDE_FILES.items():
+    for kind in kinds:
+        rel = AGY_EXCLUDE_FILES[kind]
         try:
             path = _project_file_path(project_dir, rel)
             before = _regular_file_text(path)
@@ -3449,7 +3453,54 @@ def _agy_exclude_plan(project_dir, group, inventory):
         except (OSError, ValueError) as e:
             files.append({"path": rel, "blocked": str(e), "approval_required": False})
     return {"project": project_dir, "identity": identity, "group": copy.deepcopy(group),
-            "inventory": copy.deepcopy(inventory), "previous": copy.deepcopy(saved), "files": files}
+            "inventory": copy.deepcopy(inventory), "previous": copy.deepcopy(saved), "files": files, "kinds": kinds}
+
+
+def _agy_group_preview(project_dir, name):
+    """Build a read-only plan using current group definition and skill sources."""
+    project_dir = os.path.abspath(project_dir)
+    groups = read_sets()
+    if name and name not in groups:
+        raise ValueError("unknown set")
+    entry = groups.get(name, {})
+    flat = _expand_group(project_dir, entry)
+    discovered = _agy_skill_inventory(project_dir)
+    sources = skill_sources(project_dir)
+    selected = {}
+    for member in flat["skills"]:
+        if member in flat["expanded"]:
+            continue
+        source = flat["sources"].get(member) or sources.get(member)
+        md = os.path.join(source, "SKILL.md") if source else None
+        runtime = _frontmatter(md)[0] if md and os.path.isfile(md) else member
+        selected[runtime] = os.path.realpath(source) if source else None
+    candidates = discovered["excludable"]
+    conflicts = []
+    for runtime, source in sorted(selected.items()):
+        paths = sorted({item["path"] for item in candidates if item["name"] == runtime})
+        if source and any(path != source for path in paths):
+            conflicts.append({"name": runtime, "selected": source, "sources": paths})
+    group = {"skills": sorted(selected), "ambiguous_skills": [item["name"] for item in conflicts]}
+    inventory = {"skills": sorted({item["name"] for item in candidates})}
+    engine = _agy_exclude_plan(project_dir, group, inventory, kinds=["skills"])
+    result = {"project": project_dir, "group_name": name, "definition": entry,
+              "selected_sources": selected, "sources": discovered, "conflicts": conflicts,
+              "plan": engine}
+    raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return result
+
+
+def _agy_public_preview(preview):
+    """Expose changed keys and names without unrelated settings or restore contents."""
+    public = copy.deepcopy(preview)
+    plan = public["plan"]
+    plan.pop("previous", None)
+    for item in plan["files"]:
+        item.pop("before", None)
+        item.pop("after", None)
+        item.pop("record", None)
+    return public
 
 
 def _agy_exclude_recover_locked(project_dir):
@@ -3503,7 +3554,7 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                 return False, "; ".join(blocked)
             if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
                 return False, "tracked file approval required"
-            fresh = _agy_exclude_plan(project, plan["group"], plan["inventory"])
+            fresh = _agy_exclude_plan(project, plan["group"], plan["inventory"], plan["kinds"])
             if fresh != plan:
                 return False, "plan changed; preview again"
             restore = _agy_restore_read()
@@ -3522,8 +3573,13 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                         raise ValueError(f"{item['path']}: write verification failed")
                 current = _agy_restore_read()
                 dest = current[project]
-                owned = {f["path"]: plan["previous"][f["path"]] for f in plan["files"] if f.get("blocked") and f["path"] in plan["previous"]}
-                owned.update({f["path"]: f["record"] for f in plan["files"] if not f.get("blocked") and f["record"]["owned"]})
+                owned = copy.deepcopy(plan["previous"])
+                for item in plan["files"]:
+                    if not item.get("blocked"):
+                        if item["record"]["owned"]:
+                            owned[item["path"]] = item["record"]
+                        else:
+                            owned.pop(item["path"], None)
                 if owned:
                     dest["agy"] = owned
                 else:
@@ -4234,7 +4290,7 @@ MANIFEST_JSON = json.dumps({
 
 class Handler(http.server.BaseHTTPRequestHandler):
     _PROJECT_POST = {
-        "/api/toggle", "/api/skilltoggle", "/api/activate",
+        "/api/toggle", "/api/skilltoggle", "/api/activate", "/api/agy-preview",
         "/api/claudeconnect", "/api/linkdirs", "/api/linkskill",
     }
     _JSON_POST = _PROJECT_POST | {"/api/worktrees", "/api/group", "/api/register", "/api/unregister"}
@@ -4363,6 +4419,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                        payload.get("member", "") or payload.get("plugin", ""),
                                        payload.get("kind", "plugin"), payload.get("source"),
                                        payload.get("plugin") if payload.get("member") else None)
+        elif route == "/api/agy-preview":
+            group = payload.get("group", "")
+            if not isinstance(group, str):
+                return self._api_error("bad request")
+            try:
+                return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group))})
+            except (OSError, ValueError) as e:
+                return self._api_error(str(e))
         elif route == "/api/activate":
             scope = payload.get("scope", "project")
             group = payload.get("group", "")

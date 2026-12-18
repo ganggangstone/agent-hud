@@ -4,6 +4,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import socketserver
+import threading
+import urllib.request
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -63,6 +66,49 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual({item["skill_file"] for item in same}, {str(paths[0]), str(paths[1])})
         self.assertEqual([item["skill_file"] for item in inventory["unsupported"]], [str(paths[2])])
         self.assertNotEqual(same[0]["fingerprint"], same[1]["fingerprint"])
+
+    def test_group_preview_keeps_selected_runtime_name_and_source_paths(self):
+        # design-A §§1,3: a name shared by a selected source and another source
+        # cannot be blocked as a whole; preview is read-only and names paths.
+        chosen = self.project / ".agents/skills/selected/SKILL.md"
+        other = self.home / ".agents/skills/other/SKILL.md"
+        outside = self.home / ".gemini/config/skills/third/SKILL.md"
+        self.make(chosen, "---\nname: shared\ndescription: selected\n---\none\n")
+        self.make(other, "---\nname: shared\ndescription: other\n---\ntwo\n")
+        self.make(outside, "---\nname: outside\ndescription: outside\n---\nthree\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": ["selected"],
+            "sources": {"selected": str(chosen.parent)}, "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        item = preview["plan"]["files"][0]
+        self.assertEqual(item["added"], ["outside"])
+        self.assertEqual(set(preview["conflicts"][0]["sources"]), {str(chosen.parent), str(other.parent)})
+        self.assertFalse(self.skills.exists())
+        self.assertFalse(Path(self.hud.SETS_FILE + ".restore").exists())
+        outside.write_text(outside.read_text() + "changed\n")
+        self.assertNotEqual(preview["fingerprint"], self.hud._agy_group_preview(str(self.project), "work")["fingerprint"])
+
+    def test_preview_api_is_read_only(self):
+        # design-A §3: preview reads the current checkout without writing files.
+        self.make(self.home / ".agents/skills/outside/SKILL.md",
+                  "---\nname: outside\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/agy-preview"
+                request = urllib.request.Request(url, data=json.dumps({"project": str(self.project), "group": "work"}).encode(),
+                                                 headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as response:
+                    result = json.load(response)
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["preview"]["plan"]["files"][0]["added"], ["outside"])
+        self.assertFalse(self.skills.exists())
+        self.assertFalse(Path(self.hud.SETS_FILE + ".restore").exists())
 
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
