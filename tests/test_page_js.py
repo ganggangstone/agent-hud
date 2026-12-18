@@ -761,7 +761,7 @@ const T_ = T.en, row_ = (v, x, m, p) => `${T_.group_cell_visible} ${v} · ${T_.g
 const S_ = k => T_['group_state_' + k];
 assert.strictEqual(cell(card0, 'Claude Code'), 'Claude Code — ' + row_(S_('auto'), S_('auto'), S_('auto'), S_('auto')));
 assert.strictEqual(cell(card0, 'Codex'), 'Codex — ' + row_(S_('missing'), S_('cmd'), S_('unsupported'), S_('unsupported')));   // 누락을 「자동 적용」으로 덮지 않는다
-assert.strictEqual(cell(card0, 'Antigravity'), 'Antigravity — ' + row_(S_('auto'), S_('unsupported'), S_('unsupported'), S_('unsupported')));
+assert.strictEqual(cell(card0, 'Antigravity'), 'Antigravity — ' + row_(S_('auto'), S_('unsupported'), S_('unsupported'), S_('unsupported')) + ` (${T_.agy_inline_basis})`);
 assert(card0.textContent.includes(T_.group_agents_basis), 'agy 근거 범위와 「HUD에서 미적용」의 뜻을 카드 본문에 적는다');
 const cellsOf = over => ({...cur.cells, ...over});
 const mixed = cards(draw([{...cur, cells: cellsOf({
@@ -770,7 +770,9 @@ const mixed = cards(draw([{...cur, cells: cellsOf({
   Antigravity: {visible: 'cmd', exclude: 'unsupported', manual: 'unsupported', plugin: 'unsupported'}})}]))[0];
 assert.strictEqual(cell(mixed, 'Claude Code'), 'Claude Code — ' + row_(S_('unmanaged'), S_('unmanaged'), S_('none'), S_('unmanaged')));
 assert.strictEqual(cell(mixed, 'Codex'), 'Codex — ' + row_(S_('auto'), S_('done'), S_('unsupported'), S_('unsupported')));
-assert.strictEqual(cell(mixed, 'Antigravity'), 'Antigravity — ' + row_(S_('cmd'), S_('unsupported'), S_('unsupported'), S_('unsupported')));
+assert.strictEqual(cell(mixed, 'Antigravity'), 'Antigravity — ' + row_(S_('cmd'), S_('unsupported'), S_('unsupported'), S_('unsupported')) + ` (${T_.agy_inline_basis})`);
+const unknownBuiltin = cards(draw([{...cur, cells: cellsOf({Codex:{visible:'auto',exclude:'none',bundled:'unknown',manual:'unsupported',plugin:'unmanaged'}})}]))[0];
+assert(cell(unknownBuiltin, 'Codex').includes(T_.codex_builtin_unknown_help));
 const agyCard = cards(draw([{...cur, codex_command: '', agy_command: 'cd /p && agy --add-dir /a', disk_outcome: {...cur.disk_outcome, Antigravity: {found: 0, expected: 1, missing: [], needs_dir: ['outline'], add_dirs: ['/a'], instructions: true}}}]))[0];
 assert(!byText(card0, T_.group_agy_copy) && byText(agyCard, T_.group_agy_copy), 'agy 명령 단추는 명령이 있을 때만');
 const okCard = cards(draw([{...cur, disk_outcome: {'Claude Code': {found: 3, expected: 3, missing: [], instructions: true}}, codex_command: ''}]))[0];

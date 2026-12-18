@@ -344,8 +344,12 @@ function groupAgentLines(g){
       const el = gcEl('span', '', `${names[cell]} ${t()['group_state_' + state]}`);
       const tip = state === 'cmd' ? tips.cmd[agent] : tips[state];
       if(tip) el.title = tip;
+      if(agent === 'Codex' && cell === 'bundled' && (state === 'unknown' || state === 'trust')){
+        el.appendChild(gcEl('span', '', ` (${state === 'unknown' ? t().codex_builtin_unknown_help : t().codex_trust_help})`));
+      }
       line.appendChild(el);
     });
+    if(agent === 'Antigravity') line.appendChild(gcEl('span', '', ` (${t().agy_inline_basis})`));
     note.appendChild(line);
   }
   for(const detail of g.agy_detail?.missing || []){
