@@ -593,7 +593,7 @@ const shortAgent = a => a.replace(' CLI','');
 let selectedProject = '/p', currentProjectDir = '/p', savedSetup = null, tab = '', calls = [], editor = null;
 const selectTab = v => { tab = v; };
 const editGroup = (...a) => calls.push(['edit', ...a]);
-const assignSet = (...a) => calls.push(['assign', ...a.slice(0, 1), a[2], a[3]]);
+const assignSet = (...a) => { if(!a[4] || confirm(a[4])) calls.push(['assign', ...a.slice(0, 1), a[2], a[3]]); };
 const appendInstructionEditor = (c, name) => { editor = name; };
 const setupSharingOpen = new Set();
 const openSkillSetup = (...a) => calls.push(['setup', a[2]]);
@@ -1451,9 +1451,14 @@ const t = () => text;
 """ + function + r"""
 (async () => {
   const file = path => ({path, current:[], value:['x'], added:['x'], reasons:[], diff:['--- before','+++ after',' "other": 1','- old','+ new'], diff_format:{before:{line_endings:'CRLF',final_newline:false},after:{line_endings:'LF',final_newline:true}}, tracked_approval_required:true, approval_required:true});
-  const result = {ok:true, preview:{project:'/p', fingerprint:'hash', plan:{files:[file('one'),file('two')]}, affected_worktrees:{one:['/p','/other']}, conflicts:[{name:'same',selected:'/selected',sources:['/outside']}], agy_plugins:{candidates:[],warnings:[]}}};
+  Object.assign(text, {summary_title:'Expected', summary_changed:'changed', summary_unchanged:'unchanged', summary_check:'check', summary_blocked:'blocked', summary_codex_keys:n=>`${n} keys`, summary_protected:n=>`${n} protected`, summary_claude:(n,m,c)=>`Claude ${n} ${m} ${c}`, summary_codex:c=>`Codex ${c}`, summary_agy:(n,paths,count,names)=>`agy ${n} ${paths} ${count} ${names}`, group_state_cmd:'needs a launch command'});
+  const sampleSummary={claude:{skills:1,excluded:2,settings_change:true},codex:{changed:true,keys:1,protected:[],trust:'trusted',command_required:true},agy:{files:['.agents/skills.json'],names:['other']}};
+  const expected = agentPreviewSummary({summary:sampleSummary});
+  assert(expected.includes('Claude 1 2 changed') && expected.includes('Codex 1 keys') && expected.includes('needs a launch command') && expected.includes('other'));
+  const result = {ok:true, preview:{project:'/p', fingerprint:'hash', summary:sampleSummary, plan:{files:[file('one'),file('two')]}, affected_worktrees:{one:['/p','/other']}, conflicts:[{name:'same',selected:'/selected',sources:['/outside']}], agy_plugins:{candidates:[],warnings:[]}}};
   const pending = agyApprovalDialog(result, 'project');
   const root = document.body.children[0];
+  assert(root.textContent.includes(expected));
   const apply = root.find(x=>x.tag==='button' && x.textContent==='Apply')[0];
   const boxes = root.find(x=>x.tag==='input');
   assert(root.textContent.includes(text.agy_tracked_warning));
@@ -1512,6 +1517,30 @@ const t = () => text;
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, f"agy 승인 창 검사 실패:\n{result.stderr}"
+
+
+def check_first_confirmation_preview(js):
+    """The first confirmation waits for the same summary shown by the review dialog."""
+    functions = js[js.index('function agentPreviewSummary('):js.index('// 피드백은 GitHub Issues')]
+    script = r"""
+const assert = require('assert');
+let polling=true, currentProjectDir='/p', messages=[], requests=[], releasePreview, text={agy_loading:'Loading', assign_failed:'Failed', error:'Error',
+ summary_title:'Expected', summary_changed:'changed', summary_unchanged:'unchanged', summary_check:'check', summary_blocked:'blocked',
+ summary_codex_keys:n=>`${n} keys`, summary_protected:n=>`${n} protected`, summary_claude:(n,m,c)=>`Claude ${n} ${m} ${c}`,
+ summary_codex:c=>`Codex ${c}`, summary_agy:(n,p,c,names)=>`agy ${n} ${p} ${c} ${names}`, group_state_cmd:'needs a launch command'};
+const t=()=>text, alert=message=>{throw Error(message)}, tick=async()=>{}, confirm=message=>{messages.push(message);return true};
+const postJSON=async (url, body)=>{ requests.push(url); if(url==='/api/activate') return {ok:true};
+  await new Promise(resolve => { releasePreview=resolve; });
+  return {ok:true,preview:{project:'/p',fingerprint:'h',summary:{claude:{skills:1,excluded:0,settings_change:false},codex:{changed:false,keys:0,protected:[],trust:'trusted',command_required:true},agy:{files:['.agents/skills.json'],names:['other']}},plan:{files:[]}}}; };
+""" + functions + r"""
+agyApprovalDialog=async()=>({agy_approval:{project:'/p',fingerprint:'h',files:[]}});
+(async()=>{let btn={classList:{add(){},remove(){}},textContent:''}; const pending=assignSet('work',btn,undefined,undefined,'1/2');
+assert.strictEqual(btn.textContent,'Loading'); assert.strictEqual(messages.length,0); releasePreview(); await pending;
+assert.deepStrictEqual(requests,['/api/agy-preview','/api/activate']); assert(messages[0].includes('1/2') && messages[0].includes('Expected') && messages[0].includes('other') && messages[0].includes('needs a launch command'));
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def check_agy_plugin_editor(js):
@@ -1607,6 +1636,7 @@ def main():
     check_post_json(max(blocks, key=len))
     check_agy_approval_dialog(max(blocks, key=len))
     check_agy_plugin_editor(max(blocks, key=len))
+    check_first_confirmation_preview(max(blocks, key=len))
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
     check_groups_cards(max(blocks, key=len))

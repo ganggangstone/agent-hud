@@ -444,6 +444,18 @@ function agyReason(reason){
   for(const [phrase, key] of phrases) if(reason.includes(phrase)) return reason.replace(phrase, t()[key]);
   return reason;
 }
+function agentPreviewSummary(preview){
+  const s = preview?.summary;
+  if(!s) return '';
+  const cc = s.claude, cx = s.codex, agy = s.agy;
+  const change = cc.settings_change === null ? t().summary_check : cc.settings_change ? t().summary_changed : t().summary_unchanged;
+  const codexChange = cx.blocked ? t().summary_blocked : cx.changed ? t().summary_codex_keys(cx.keys) : t().summary_unchanged;
+  return [t().summary_title, s.stopping ? t().summary_claude_stop : t().summary_claude(cc.skills, cc.excluded, change),
+    t().summary_codex(codexChange) + (cx.command_required ? ` · ${t().group_state_cmd}` : '') +
+      (cx.protected.length ? ` · ${t().summary_protected(cx.protected.length)}` : '') +
+      (cx.trust && cx.trust !== 'trusted' ? ` · ${t().codex_trust_warning}` : ''),
+    t().summary_agy(agy.files.length, agy.files.join(', ') || t().summary_unchanged, agy.names.length, agy.names.join(', ') || '-')].join('\n');
+}
 // Show the server's read-only plan; the confirmation is bound to its fingerprint.
 function agyApprovalDialog(result, scope, stopping = false){
   return new Promise(resolve => {
@@ -451,10 +463,7 @@ function agyApprovalDialog(result, scope, stopping = false){
     const overlay = el('div', 'agy-overlay');
     const dialog = el('div', 'agy-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
     const heading = el('h2', '', stopping ? t().agy_stop_preview_title : t().agy_preview_title); dialog.appendChild(heading);
-    dialog.appendChild(el('p', '', t().agy_scope_help));
-    dialog.appendChild(el('p', '', t().agy_restore_help));
     const checks = [], approvals = {}, plans = scope === 'repo' ? Object.entries(result.previews || {}) : [[result.preview?.project || result.recovery?.project, {ok: result.ok, preview: result.preview, error: result.error, recovery: result.recovery}]];
-    dialog.appendChild(el('p', '', plans.some(([, entry]) => !entry.ok && entry.recovery) ? t().agy_final_recovery : t().agy_final_step));
     let eligible = 0;
     for(const [path, entry] of plans){
       const box = el('section', 'agy-checkout'); box.appendChild(el('h3', '', path || t().error));
@@ -467,6 +476,8 @@ function agyApprovalDialog(result, scope, stopping = false){
       }
       if(!preview){ box.appendChild(el('p', 'agy-warning', entry.error || t().error)); dialog.appendChild(box); continue; }
       const files = preview.plan?.files || [];
+      const summary = agentPreviewSummary(preview);
+      if(summary) box.appendChild(el('p', 'agy-summary', summary));
       let blocked = files.some(file => file.blocked);
       if(blocked) box.appendChild(el('p', 'agy-warning', t().agy_skipped_blocked));
       if(!preview.recovery && !blocked && !files.some(file => file.approval_required)) box.appendChild(el('p', '', t().agy_no_file_changes));
@@ -529,6 +540,9 @@ function agyApprovalDialog(result, scope, stopping = false){
       eligible++;
       dialog.appendChild(box);
     }
+    dialog.appendChild(el('p', '', t().agy_scope_help));
+    dialog.appendChild(el('p', '', t().agy_restore_help));
+    dialog.appendChild(el('p', '', plans.some(([, entry]) => !entry.ok && entry.recovery) ? t().agy_final_recovery : t().agy_final_step));
     const actions = el('div', 'agy-actions'), cancel = el('button', 'gc-b', t().agy_cancel), apply = el('button', 'gc-b p', stopping ? t().set_clear : t().set_apply);
     cancel.type = apply.type = 'button';
     const update = () => { apply.disabled = !eligible || checks.some(x => approvals[x.path] && !x.cb.checked); };
@@ -542,7 +556,7 @@ function agyApprovalDialog(result, scope, stopping = false){
     actions.append(cancel, apply); dialog.appendChild(actions); overlay.appendChild(dialog); document.body.appendChild(overlay); update(); cancel.focus();
   });
 }
-async function assignSet(name, btn, scope, fromGroup){
+async function assignSet(name, btn, scope, fromGroup, confirmation){
   polling = false; btn.classList.add('busy'); btn.textContent = t().agy_loading;
   const project = currentProjectDir;
   try{
@@ -551,6 +565,11 @@ async function assignSet(name, btn, scope, fromGroup){
       btn.textContent = t().agy_loading;
       const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup, codex_enables:codexEnables});
       if(!preview.ok && scope !== 'repo' && !preview.recovery){ alert(t().assign_failed + (preview.error || t().error)); return; }
+      if(confirmation){
+        const summaries = scope === 'repo' ? Object.entries(preview.previews || {}).filter(([, entry]) => entry.preview).map(([path, entry]) => `${path}\n${agentPreviewSummary(entry.preview)}`) : [agentPreviewSummary(preview.preview)];
+        if(!confirm(confirmation + '\n\n' + summaries.filter(Boolean).join('\n\n'))) return;
+        confirmation = null;
+      }
       approved = await agyApprovalDialog(preview, scope, !name);
       if(!approved) return;
       if(!approved.repreview) break;

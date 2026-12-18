@@ -1,5 +1,6 @@
 """TOML patch outcomes; expectations from design-A §§1–2 and remeasure-A3."""
 import importlib.util
+import hashlib
 import io
 from contextlib import redirect_stdout
 import json
@@ -38,6 +39,66 @@ class CodexTomlPatchTest(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self.old_env)
         self.temp.cleanup()
+
+    def test_group_preview_summary_is_read_only_and_uses_plan(self):
+        # User request: summary reflects the same plan without changing files or records.
+        home = Path(os.environ['HOME'])
+        for name in ('keep', 'other'):
+            skill = home / '.agents/skills' / name / 'SKILL.md'
+            skill.parent.mkdir(parents=True)
+            skill.write_text(f'---\nname: {name}\ndescription: test\n---\nbody\n')
+        source = home / '.agents/skills/keep'
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': ['keep'], 'sources': {'keep': str(source)}, 'plugins': []}}))
+        before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (home / '.agents').rglob('*') if p.is_file()}
+        preview = self.hud._agy_group_preview(str(self.project), 'work')
+        summary = self.hud._group_preview_summary(preview)
+        self.assertEqual(summary['claude']['skills'], 1)
+        self.assertTrue(summary['codex']['command_required'])
+        self.assertEqual(summary['agy']['files'], ['.agents/skills.json'])
+        self.assertEqual(summary['agy']['names'], ['other'])
+        self.assertEqual(before, {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (home / '.agents').rglob('*') if p.is_file()})
+        self.assertFalse((self.project / '.agents/skills.json').exists())
+        self.assertFalse(Path(self.hud.SETS_FILE + '.restore').exists())
+
+    def test_group_preview_summary_http_does_not_write(self):
+        # User request: the real preview endpoint leaves project and recovery bytes untouched.
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': [], 'plugins': []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        roots = [self.project, Path(os.environ['AGENT_HUD_HOME'])]
+        def hashes():
+            return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for root in roots for p in root.rglob('*') if p.is_file()}
+        before = hashes()
+        with socketserver.ThreadingTCPServer(('127.0.0.1', 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+            try:
+                url = f'http://127.0.0.1:{server.server_address[1]}/api/agy-preview'
+                req = urllib.request.Request(url, data=json.dumps({'project': str(self.project), 'group': 'work'}).encode(), headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req) as response:
+                    summary = json.load(response)['preview']['summary']
+            finally:
+                server.shutdown(); thread.join()
+        self.assertEqual(summary['claude']['skills'], 0)
+        self.assertEqual(summary['agy']['files'], [])
+        self.assertEqual(hashes(), before)
+
+    def test_group_preview_summary_claude_only_and_codex_config(self):
+        # User request: no changes are explicit; bundled=false reports one Codex key.
+        home = Path(os.environ['HOME'])
+        skill = home / '.claude/skills/keep/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text('---\nname: keep\ndescription: test\n---\nbody\n')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({'work': {'skills': ['keep'], 'sources': {'keep': str(skill.parent)}, 'plugins': []}}))
+        only = self.hud._group_preview_summary(self.hud._agy_group_preview(str(self.project), 'work'))
+        self.assertEqual(only['claude']['skills'], 1)
+        self.assertFalse(only['codex']['changed'])
+        self.assertFalse(only['codex']['command_required'])
+        self.assertEqual(only['agy']['files'], [])
+        bundled = Path(os.environ['CODEX_HOME']) / 'skills/.system/builtin/SKILL.md'
+        bundled.parent.mkdir(parents=True)
+        bundled.write_text('---\nname: builtin\ndescription: test\n---\nbody\n')
+        summary = self.hud._group_preview_summary(self.hud._agy_group_preview(str(self.project), 'work'))
+        self.assertTrue(summary['codex']['changed'])
+        self.assertEqual(summary['codex']['keys'], 1)
 
     def test_existing_table_preserves_comments_crlf_and_other_values(self):
         # design-A §2: edit only the chosen value, preserving original layout.

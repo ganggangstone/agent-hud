@@ -4365,9 +4365,34 @@ def _agy_group_preview(project_dir, name, approved_enable=()):
     return result
 
 
-def _agy_public_preview(preview):
+def _group_preview_summary(preview):
+    """Summarize the read-only plan; this is not a prediction of cell states."""
+    project, entry = preview['project'], preview['definition']
+    flat = _expand_group(project, entry)
+    selected = set(flat['skills'])
+    sources = skill_sources(project)
+    skill_count = sum(1 for name in entry.get('skills', [])
+                      if (flat['sources'].get(name) or sources.get(name)))
+    managed = '.claude/skills' in link_dirs(project)
+    changed = bool(_override_drift(project, entry)) if managed else False
+    codex = preview.get('codex', {})
+    codex_file = next(iter(codex.get('plan', {}).get('files', [])), {})
+    files = [item for item in preview['plan']['files'] if not item.get('blocked') and item.get('approval_required')]
+    names = sorted({name for item in files for name in set(item.get('current', [])) ^ set(item.get('value', []))})
+    return {'stopping': not bool(preview['group_name']),
+            'claude': {'skills': skill_count, 'excluded': len(set(loose_claude_skills(project)) - selected),
+                       'settings_change': True if changed else None if managed else False},
+            'codex': {'changed': bool(codex_file.get('approval_required')), 'blocked': codex_file.get('blocked'),
+                      'keys': len(codex_file.get('current', [])), 'command_required': bool(_codex_command(project, entry)),
+                      'protected': codex.get('protected', []), 'trust': codex.get('trust')},
+            'agy': {'files': [item['path'] for item in files], 'names': names}}
+
+
+def _agy_public_preview(preview, *, summary=False):
     """Expose changed keys and names without unrelated settings or restore contents."""
     public = copy.deepcopy(preview)
+    if summary:
+        public['summary'] = _group_preview_summary(preview)
     plan = public["plan"]
     codex = public.get("codex", {})
     codex_plan = codex.pop("plan", {})
@@ -5973,7 +5998,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         any(not isinstance(x, str) for x in v) for k, v in enables.items()):
                     return self._api_error("bad Codex selections")
                 if scope == "project":
-                    return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group, enables.get(project, [])))})
+                    return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group, enables.get(project, [])), summary=True)})
                 if scope != "repo":
                     return self._api_error("bad request")
                 repo = git_repository(project)
@@ -5996,7 +6021,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         if not group and from_group and current not in ("", from_group):
                             previews[path] = {"ok": True, "skipped": current}
                             continue
-                        previews[path] = {"ok": True, "preview": _agy_public_preview(_agy_group_preview(path, group, enables.get(path, [])))}
+                        previews[path] = {"ok": True, "preview": _agy_public_preview(_agy_group_preview(path, group, enables.get(path, [])), summary=True)}
                     except (OSError, ValueError) as exc:
                         previews[path] = {"ok": False, "error": str(exc), "recovery": _agy_recovery_public(path)}
                 return self._send_json({"ok": all(item["ok"] for item in previews.values()), "previews": previews})

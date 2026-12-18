@@ -405,5 +405,6 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .agy-dialog{box-sizing:border-box;width:min(720px,100%);max-height:90vh;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);padding:16px;overflow-wrap:anywhere}
 .agy-dialog h2{font-size:15px;margin:0 0 12px}.agy-dialog h3{font-size:13px;margin:0 0 8px}
 .agy-checkout,.agy-file{border-top:1px solid var(--line);padding:10px 0}.agy-file p{margin:5px 0}.agy-warning{color:var(--off)}
+.agy-summary{white-space:pre-line}
 .agy-diff summary{cursor:pointer}.agy-diff-lines{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto}.agy-diff-lines span{display:block}.agy-diff-add{color:var(--on)}.agy-diff-remove{color:var(--bad)}
 .agy-approval{display:flex;gap:6px;align-items:flex-start}.agy-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}

@@ -284,8 +284,7 @@ function renderGroupOutcome(container, group, project){
   };
   const reapply = button(t().group_reapply, () => {
     if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
-    if(confirm(groupConfirm(group, project)))
-      assignSet(group.name, reapply);
+    assignSet(group.name, reapply, undefined, undefined, groupConfirm(group, project));
   });
   // 확인 요청문은 Codex 와 Claude Code 만 다룬다. 다른 에이전트(agy 의 실행 명령 필요, AGENTS.override.md 의 지침)가 막지 않는다.
   const matches = ['Claude Code', 'Codex'].every(a => !outcome[a] || (!outcome[a].missing.length && outcome[a].instructions !== false));

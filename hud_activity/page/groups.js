@@ -62,7 +62,7 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
     const b = gcEl('button', 'gc-mi', label); b.type = 'button'; b.role = 'menuitem'; b.disabled = !enabled;
     b.onclick = () => {
       closeGroupMenu();
-      if(confirm(t().group_repo_confirm(label, g.name))) assignSet(name, trigger, 'repo', name ? undefined : g.name);
+      assignSet(name, trigger, 'repo', name ? undefined : g.name, t().group_repo_confirm(label, g.name));
     };
     menu.appendChild(b);
   };
@@ -278,10 +278,8 @@ function renderGroupCard(p, g, newGroup, repoCount, worktrees){
   const apply = gcEl('button', 'gc-b' + (g.assigned ? '' : ' p'), g.assigned ? t().set_clear : t().set_apply); apply.type = 'button';
   apply.onclick = () => {
     if(g.assigned){
-      if(confirm(t().unassign_confirm(g.name, p.project_dir))) assignSet('', apply);
-    } else if(confirm(groupConfirm(g, p.project_dir))){
-      assignSet(g.name, apply);
-    }
+      assignSet('', apply, undefined, undefined, t().unassign_confirm(g.name, p.project_dir));
+    } else assignSet(g.name, apply, undefined, undefined, groupConfirm(g, p.project_dir));
   };
   const editAgy = gcEl('button', 'gc-b', t().agy_plugins_edit); editAgy.type = 'button';
   editAgy.onclick = () => editAgyPlugins(g);

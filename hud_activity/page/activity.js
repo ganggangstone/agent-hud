@@ -105,7 +105,7 @@ function renderOverview(container, activity, groups, m){
     const apply = gcEl('button', 'gc-b gc-lg p', label); apply.type = 'button';
     apply.onclick = () => {
       if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
-      if(confirm(t().group_repo_confirm(label, m.group.name))) assignSet(m.group.name, apply, 'repo');
+      assignSet(m.group.name, apply, 'repo', undefined, t().group_repo_confirm(label, m.group.name));
     };
     head.appendChild(apply);
   }
