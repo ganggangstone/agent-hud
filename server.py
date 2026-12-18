@@ -3680,7 +3680,12 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                 after = original_text
             state = _agy_git_state(project_dir, rel)
             rules = _group_excludes(project_dir, [rel]) if state["repository"] else []
-            git_safe, git_reason = _agy_git_rule_check(project_dir, rel, restore) if rules else (False, "Git 저장소가 아닙니다")
+            # An absent file with nothing to exclude cannot add an ignore rule.
+            # Avoid enumerating every worktree for that no-op preview.
+            if rules and (before is not None or new_owned):
+                git_safe, git_reason = _agy_git_rule_check(project_dir, rel, restore)
+            else:
+                git_safe, git_reason = False, "" if rules else "Git 저장소가 아닙니다"
             eligible = bool(rules and file_created and new_owned and not state["tracked"] and
                             set(data) == {"exclude"} and data["exclude"] == new_owned and git_safe)
             git_exclude = rules[0] if eligible else None
