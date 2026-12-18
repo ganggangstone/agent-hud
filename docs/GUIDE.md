@@ -109,6 +109,8 @@ File changed after approval: `$CODEX_HOME/config.toml` or `~/.codex/config.toml`
 
 MCP is optional. Install the SDK in a dedicated Python environment and point the client to the same data folder the dashboard uses. Run the installed copy of `server.py` so both use the same version.
 
+MCP returns an agy change preview but cannot approve or write agy settings. The user can review and approve those changes in the HUD or with the CLI.
+
 ```bash
 python3 -m venv ~/.agent-hud-mcp
 ~/.agent-hud-mcp/bin/python -m pip install 'mcp>=1.28,<2'

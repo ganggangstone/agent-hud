@@ -109,6 +109,8 @@ agent-hud worktrees apply [폴더]  # 저장된 스킬 구성을 추가
 
 MCP는 선택 기능입니다. 아래 명령으로 SDK를 전용 파이썬 환경에 설치합니다. 에이전트와 대시보드가 같은 버전과 데이터를 쓰도록 대시보드의 `server.py`와 데이터 폴더를 사용합니다.
 
+MCP는 agy 변경 미리보기를 반환하지만 agy 설정을 승인하거나 쓰지 않습니다. 사용자가 HUD 화면이나 CLI에서 변경을 확인하고 승인할 수 있습니다.
+
 ```bash
 python3 -m venv ~/.agent-hud-mcp
 ~/.agent-hud-mcp/bin/python -m pip install 'mcp>=1.28,<2'

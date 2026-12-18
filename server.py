@@ -5287,7 +5287,7 @@ def _mcp_agent_commands(project, wanted):
     return result
 
 
-def _mcp_set_active_task_group(project, task_group, agy_approval=None):
+def _mcp_set_active_task_group(project, task_group):
     with _group_transaction():
         project = _registered_task_project(project)
         if task_group == "":
@@ -5296,11 +5296,7 @@ def _mcp_set_active_task_group(project, task_group, agy_approval=None):
             preview = _agy_public_preview(_agy_group_preview(project, task_group or ""))
         except (OSError, ValueError) as e:
             preview = {"error": str(e)}
-        if agy_approval is None:
-            ok, error = _assign_set("" if task_group is None else task_group, project)
-        else:
-            fingerprint, files = _agy_approval_input(agy_approval, project)
-            ok, error = _agy_group_assign_locked(task_group or "", project, fingerprint, files)
+        ok, error = _assign_set("" if task_group is None else task_group, project)
         result = _task_group_status(project)
         return {**result, "ok": ok, "error": error or result["error"], "agy_preview": preview,
                 "next_session": "Start a new agent session in this project to verify the effective instructions and skills.",
@@ -5366,12 +5362,11 @@ def cli_mcp():
         return _mcp_get_active_task_group(project)
 
     @mcp.tool()
-    def set_active_task_group(project: str, task_group: str | None, agy_approval: dict | None = None) -> dict:
+    def set_active_task_group(project: str, task_group: str | None) -> dict:
         """Change a registered project's Task Group; pass null to deactivate.
-        Show the agy_preview to the user and obtain their approval before passing agy_approval.
-        Approval must contain project, fingerprint, and files (each approved tracked file path).
-        Without agy_approval, agy settings are not changed."""
-        return _mcp_set_active_task_group(project, task_group, agy_approval)
+        agy_preview is read-only; agy settings require user approval through the HUD or CLI.
+        Show the plan to the user and obtain approval before they use either route."""
+        return _mcp_set_active_task_group(project, task_group)
 
     mcp.run(transport="stdio")
     return 0

@@ -285,8 +285,8 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
         self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
 
-    def test_approved_mcp_requires_tracked_file_approval(self):
-        # isol decision and design-A §3: an approved tracked file needs its own check.
+    def test_mcp_cannot_supply_agy_approval(self):
+        # gap D10: an AI cannot authorize agy writes through MCP.
         self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
         self.make(self.skills, '{}\n')
         self.run_git("add", ".agents/skills.json")
@@ -294,13 +294,14 @@ class AgyExcludeTest(unittest.TestCase):
         Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
         preview = self.hud._agy_group_preview(str(self.project), "work")
         approval = {"project": str(self.project), "fingerprint": preview["fingerprint"], "files": []}
-        result = self.hud._mcp_set_active_task_group(str(self.project), "work", approval)
-        self.assertFalse(result["ok"])
-        self.assertEqual(self.skills.read_text(), '{}\n')
         approval["files"] = [".agents/skills.json"]
-        result = self.hud._mcp_set_active_task_group(str(self.project), "work", approval)
+        with self.assertRaises(TypeError):
+            self.hud._mcp_set_active_task_group(str(self.project), "work", approval)
+        self.assertEqual(self.skills.read_text(), '{}\n')
+        result = self.hud._mcp_set_active_task_group(str(self.project), "work")
         self.assertTrue(result["ok"], result)
-        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+        self.assertIn("agy_preview", result)
+        self.assertEqual(self.skills.read_text(), '{}\n')
 
     def test_approved_cli_applies_the_preview(self):
         # design-A §3: CLI writes only with the explicitly approved plan fingerprint.
