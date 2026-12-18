@@ -520,6 +520,150 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertNotIn("zz-plugin-skill", names)
         self.assertNotIn("MARK-PLUGIN-RULE", marks)
 
+    def test_unscanned_configured_plugins_stop_only_managed_plugin_writes(self):
+        # design-A §1: do not claim a complete plugin inventory when entries
+        # reference additional roots that discovery has not examined.
+        self.make(self.plugins, '{"entries": [{"path": "extra"}]}')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"managed": {"skills": [], "plugins": [], "agy_plugins": []},
+                                                       "unmanaged": {"skills": [], "plugins": []}}))
+        unmanaged = self.hud._agy_group_preview(str(self.project), "unmanaged")
+        self.assertTrue(unmanaged["agy_plugins"]["warnings"])
+        self.assertTrue(self.hud.assign_set_approved("unmanaged", str(self.project), unmanaged["fingerprint"], [])[0])
+        before = self.plugins.read_text()
+        managed = self.hud._agy_group_preview(str(self.project), "managed")
+        self.assertTrue(next(x for x in managed["plan"]["files"] if x["path"] == ".agents/plugins.json")["blocked"])
+        self.assertFalse(self.hud.assign_set_approved("managed", str(self.project), managed["fingerprint"], [])[0])
+        self.assertEqual(self.plugins.read_text(), before)
+
+    def test_git_exclude_exact_ownership_and_worktree_union(self):
+        # design-A §3: the shared block is the union, and unrelated user lines survive.
+        self.run_git("config", "user.name", "Test")
+        self.run_git("config", "user.email", "test@example.invalid")
+        self.make(self.project / "README", "test\n")
+        self.run_git("add", "README")
+        self.run_git("commit", "-qm", "base")
+        other = self.project.parent / "other"
+        self.run_git("worktree", "add", "--detach", str(other))
+        ident = self.hud._checkout_identity(str(self.project))
+        other_ident = self.hud._checkout_identity(str(other))
+        line = "/.agents/skills.json"
+        self.make(self.skills, '{"exclude": ["outside"]}')
+        self.make(other / ".agents/skills.json", '{"exclude": ["outside"]}')
+        owned = {".agents/skills.json": {"file_created": True, "owned": ["outside"]}}
+        a = {str(self.project): {**ident, "agy_excludes": [line], "agy": owned},
+             str(other): {**other_ident, "agy_excludes": [line], "agy": owned}}
+        self.hud._write_git_excludes(str(self.project), a, {})
+        info = Path(ident["common_dir"]) / "info/exclude"
+        body = info.read_text()
+        self.assertEqual(body.count(line + "\n"), 1)
+        body = body.replace(self.hud.GROUP_EXCLUDE_BLOCK[1], "/user-rule\n" + self.hud.GROUP_EXCLUDE_BLOCK[1])
+        info.write_text(body + "/outside-rule\n")
+        self.skills.unlink()
+        b = {str(other): a[str(other)]}
+        self.hud._write_git_excludes(str(self.project), b, a)
+        self.assertIn(line + "\n", info.read_text())
+        self.hud._write_git_excludes(str(self.project), {}, b)
+        remaining = info.read_text()
+        self.assertNotIn(line + "\n", remaining)
+        self.assertIn("/user-rule\n", remaining)
+        self.assertIn("/outside-rule\n", remaining)
+
+    def test_approved_created_file_adds_and_removes_git_exclude(self):
+        # design-A §3: only a newly created untracked HUD file gets a rule.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertEqual(preview["plan"]["files"][0]["git_exclude"], "/.agents/skills.json")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        info = self.project / ".git/info/exclude"
+        self.assertIn("/.agents/skills.json\n", info.read_text())
+        self.run_git("check-ignore", ".agents/skills.json")
+        preview = self.hud._agy_group_preview(str(self.project), "")
+        ok, error = self.hud.assign_set_approved("", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertFalse(self.skills.exists())
+        self.assertNotIn("/.agents/skills.json\n", info.read_text())
+
+    def test_existing_untracked_file_is_not_automatically_ignored(self):
+        # design-A §3: an existing user file must remain a Git candidate.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{}')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertIsNone(preview["plan"]["files"][0]["git_exclude"])
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertNotIn("/.agents/skills.json\n", (self.project / ".git/info/exclude").read_text())
+
+    def test_other_checkout_user_file_prevents_automatic_exclude(self):
+        # design-A §3: the shared Git rule must not hide another checkout's file.
+        self.run_git("config", "user.name", "Test")
+        self.run_git("config", "user.email", "test@example.invalid")
+        self.make(self.project / "README", "test\n")
+        self.run_git("add", "README")
+        self.run_git("commit", "-qm", "base")
+        other = self.project.parent / "other"
+        self.run_git("worktree", "add", "--detach", str(other))
+        self.make(other / ".agents/skills.json", '{"user": true}')
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertIsNone(preview["plan"]["files"][0]["git_exclude"])
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertNotIn("/.agents/skills.json\n", (self.project / ".git/info/exclude").read_text())
+        self.assertEqual((other / ".agents/skills.json").read_text(), '{"user": true}')
+
+    def test_worktree_git_rule_lasts_until_last_owned_file_is_released(self):
+        # design-A §3: common Git excludes are the union of active worktrees.
+        self.run_git("config", "user.name", "Test")
+        self.run_git("config", "user.email", "test@example.invalid")
+        self.make(self.project / "README", "test\n")
+        self.run_git("add", "README")
+        self.run_git("commit", "-qm", "base")
+        other = self.project.parent / "other"
+        self.run_git("worktree", "add", "--detach", str(other))
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        for project in (self.project, other):
+            preview = self.hud._agy_group_preview(str(project), "work")
+            ok, error = self.hud.assign_set_approved("work", str(project), preview["fingerprint"], [])
+            self.assertTrue(ok, error)
+        info = self.project / ".git/info/exclude"
+        self.assertIn("/.agents/skills.json\n", info.read_text())
+        preview = self.hud._agy_group_preview(str(self.project), "")
+        self.assertTrue(self.hud.assign_set_approved("", str(self.project), preview["fingerprint"], [])[0])
+        self.assertIn("/.agents/skills.json\n", info.read_text())
+        preview = self.hud._agy_group_preview(str(other), "")
+        self.assertTrue(self.hud.assign_set_approved("", str(other), preview["fingerprint"], [])[0])
+        self.assertNotIn("/.agents/skills.json\n", info.read_text())
+
+    def test_user_adopts_hud_created_file_and_git_rule_is_removed(self):
+        # design-A §3: user content remains and the HUD-owned ignore is reclaimed.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.skills.write_text('{"exclude": ["outside"], "user": true}')
+        preview = self.hud._agy_group_preview(str(self.project), "")
+        ok, error = self.hud.assign_set_approved("", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(json.loads(self.skills.read_text()), {"user": True})
+        self.assertNotIn("/.agents/skills.json\n", (self.project / ".git/info/exclude").read_text())
+
+    def test_incomplete_git_exclude_block_is_preserved_and_reported(self):
+        # design-A §3: do not consume user content when block markers are damaged.
+        info = self.project / ".git/info/exclude"
+        old = info.read_text() + self.hud.GROUP_EXCLUDE_BLOCK[0] + "/user-rule\n"
+        info.write_text(old)
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        item = preview["plan"]["files"][0]
+        self.assertIsNone(item["git_exclude"])
+        self.assertIn("표시가 완전하지", item["git_exclude_note"])
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertEqual(info.read_text(), old)
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()

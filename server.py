@@ -1259,7 +1259,7 @@ def _scan_skill_root(root, label, agents, found, prefix=None, workdir=None):
     root_agents = agents
     for name in sorted(os.listdir(root)):
         md = os.path.join(root, name, "SKILL.md")
-        if not os.path.isfile(md):
+        if not local_path(md) or not os.path.isfile(md):
             continue
         if prefix is not None:
             if _codex_hides(md):
@@ -2700,32 +2700,100 @@ def _group_excludes(project_dir, links):
 _EXCLUDE_LINK = re.compile(r"^/(?:.+/)?\.(?:claude|agents)/skills/[^/]+$")   # HUD 가 링크마다 적는 줄의 모양
 
 
+def _agy_only_owned_json(path, record):
+    """True only while a HUD-created file contains solely HUD-owned entries."""
+    if not record or not record.get("file_created") or not record.get("owned"):
+        return False
+    try:
+        data = _agy_json_object(_regular_file_text(path), path)
+        return set(data) == {"exclude"} and data["exclude"] == record["owned"]
+    except (OSError, ValueError):
+        return False
+
+
+def _agy_git_rule_check(project_dir, rel, restore):
+    repo = git_repository(project_dir)
+    identity = _checkout_identity(project_dir)
+    if not repo or not identity:
+        return False, "Git 저장소를 확인할 수 없습니다"
+    exclude_path = os.path.join(repo["common_dir"], "info", "exclude")
+    if os.path.realpath(exclude_path) != exclude_path:
+        return False, f"Git 제외 경로가 심볼릭 링크입니다: {exclude_path}"
+    try:
+        contents = _regular_file_text(exclude_path) or ""
+    except (OSError, ValueError):
+        return False, f"Git 제외 파일을 읽을 수 없습니다: {exclude_path}"
+    begin, end = GROUP_EXCLUDE_BLOCK
+    if contents.count(begin) != contents.count(end.rstrip()) or contents.count(begin) > 1:
+        return False, f"Git 제외 블록의 표시가 완전하지 않습니다: {exclude_path}"
+    rows = git_worktrees(repo)
+    if rows is None:
+        return False, "워크트리 목록을 확인할 수 없습니다"
+    project_rel = identity["root_rel"]
+    for row in rows:
+        if not row.get("available"):
+            return False, f"워크트리를 확인할 수 없습니다: {row['path']}"
+        checkout = os.path.abspath(os.path.join(row["path"], project_rel))
+        try:
+            path = _project_file_path(checkout, rel)
+        except (OSError, ValueError):
+            return False, f"설정 경로를 확인할 수 없습니다: {checkout}/{rel}"
+        if not os.path.lexists(path):
+            continue
+        entry = restore.get(checkout, {})
+        agy = entry.get("agy", {})
+        if entry.get("agy_pending"):
+            agy = entry["agy_pending"].get("next", agy)
+        record = agy.get(rel)
+        if _agy_git_state(checkout, rel)["tracked"] or not _agy_only_owned_json(path, record):
+            return False, f"사용자 파일이 있어 자동으로 숨기지 않습니다: {path}"
+    return True, ""
+
+
+def _agy_git_rule_safe(project_dir, rel, restore):
+    return _agy_git_rule_check(project_dir, rel, restore)[0]
+
+
 def _record_common_dir(project, record):
     """적용 기록이 어느 저장소의 것인가. 저장 당시의 common dir 이 있으면 그것을, 없는 옛 기록은 지금 그 경로의 저장소를 쓴다."""
     return record.get("common_dir") or (git_repository(project) or {}).get("common_dir")
 
 
-def _write_git_excludes(project_dir, restore):
+def _write_git_excludes(project_dir, restore, previous_restore=None):
     """같은 git common dir를 쓰는 모든 적용 기록의 합집합으로 표시한 블록을 다시 쓴다. 블록 밖은 그대로 둔다.
     블록 안에 사용자가 직접 넣은 줄은 블록 밖으로 옮겨 지우지 않는다."""
     repo = git_repository(project_dir)
     if not repo:
         return
     lines = set()
+    previously_owned = set()
+    for old_project, record in (previous_restore if previous_restore is not None else restore).items():
+        if _record_common_dir(old_project, record) == repo["common_dir"]:
+            previously_owned.update(record.get("excludes", []))
+            previously_owned.update(record.get("exclude_dirty_owned", []))
+            previously_owned.update(record.get("agy_excludes", []))
+            previously_owned.update((record.get("agy_pending") or {}).get("next_excludes", []))
     for project, record in restore.items():
         # 옮긴 체크아웃은 옛 경로가 없어도 gitdir 가 있으면 아직 쓰는 줄이다
         alive = os.path.isdir(project) or os.path.isdir(record.get("gitdir") or "")
-        if record.get("excludes") and alive and _record_common_dir(project, record) == repo["common_dir"]:
-            lines.update(record["excludes"])
+        if alive and _record_common_dir(project, record) == repo["common_dir"]:
+            lines.update(record.get("excludes", []))
+            agy = (record.get("agy_pending") or {}).get("next", record.get("agy", {}))
+            for rel in agy:
+                rule = _group_excludes(project, [rel])
+                if rule and rule[0] in record.get("agy_excludes", []) and _agy_git_rule_safe(project, rel, restore):
+                    lines.add(rule[0])
     path = os.path.join(repo["common_dir"], "info", "exclude")
     # 상위 폴더(info)가 다른 저장소를 가리키는 링크면 그쪽 파일에 쓰게 되므로 막는다
     if os.path.realpath(path) != os.path.join(repo["common_dir"], "info", "exclude"):
         raise ValueError("git exclude path uses a symlink")
     old = _regular_file_text(path) or ""
     begin, end = GROUP_EXCLUDE_BLOCK
-    # 사용자가 끝 표시를 지웠으면 손대지 않는다. 다음 끝 표시까지의 사용자 규칙이 함께 지워지지 않게 한다
-    block = re.compile(f"(?m)^{re.escape(begin)}((?:/.*\n)*){re.escape(end.rstrip())}(?:\n|\\Z)")
-    kept = [line for m in block.finditer(old) for line in m.group(1).splitlines() if not _EXCLUDE_LINK.match(line)]
+    # If a marker is missing or duplicated, avoid consuming any user rules.
+    block = re.compile(f"(?ms)^{re.escape(begin)}(.*?)^{re.escape(end.rstrip())}(?:\n|\\Z)")
+    if old.count(begin) != old.count(end.rstrip()) or old.count(begin) > 1:
+        return  # Preserve a user-edited incomplete block without changing it.
+    kept = [line for m in block.finditer(old) for line in m.group(1).splitlines() if line not in previously_owned]
     text = block.sub("", old)
     if kept:
         text += ("" if text.endswith("\n") or not text else "\n") + "".join(line + "\n" for line in kept)
@@ -2760,6 +2828,7 @@ def _sync_worktree_records(project_dir):
     들어섰으면 그 경로에 남은 옛 기록을 버린다. 호출하는 쪽이 _group_transaction 을 잡고 있어야 한다."""
     restore_file = SETS_FILE + ".restore"
     restore = read_json(restore_file, {})
+    before_restore = copy.deepcopy(restore)
     ident_keys = ("gitdir", "gitdir_id", "common_dir", "root_rel")
     if not any(r.get("gitdir_id") for r in restore.values()):
         return
@@ -2788,7 +2857,7 @@ def _sync_worktree_records(project_dir):
         changed = True
     if changed:
         # 줄을 먼저 고친다. 뒤의 기록 쓰기가 실패해도 다음 조회가 같은 정리를 다시 시도한다
-        _write_git_excludes(project_dir, restore)
+        _write_git_excludes(project_dir, restore, before_restore)
         write_json(restore_file, restore, ensure_ascii=False, indent=2)
         write_json(SETS_FILE, assigned, ensure_ascii=False, indent=2)
 
@@ -3347,15 +3416,25 @@ def _agy_plugin_inventory(project_dir):
              os.path.join(HOME, ".agents", "plugins"),
              os.path.join(HOME, ".gemini", "config", "plugins"),
              os.path.join(HOME, ".gemini", "antigravity-cli", "plugins")]
-    config = read_json(os.path.join(HOME, ".gemini", "config", "config.json"), {})
-    state = config.get("plugins", {}) if isinstance(config, dict) else {}
-    state = state if isinstance(state, dict) else {}
+    config_path = os.path.join(HOME, ".gemini", "config", "config.json")
+    text = _regular_file_text(config_path)
+    try:
+        config = json.loads(text) if text is not None else {}
+    except ValueError as exc:
+        raise ValueError(f"{config_path}: invalid global plugin state") from exc
+    if not isinstance(config, dict) or not isinstance(config.get("plugins", {}), dict):
+        raise ValueError(f"{config_path}: invalid global plugin state")
+    state = config.get("plugins", {})
     plugins = []
     for root in roots:
+        if not local_path(root):
+            continue
         for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
             directory = os.path.join(root, name)
+            if not local_path(directory):
+                continue
             manifest = next((os.path.join(directory, rel) for rel in ("plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json")
-                             if os.path.isfile(os.path.join(directory, rel))), None)
+                             if local_path(os.path.join(directory, rel)) and os.path.isfile(os.path.join(directory, rel))), None)
             if not manifest:
                 continue
             try:
@@ -3369,17 +3448,18 @@ def _agy_plugin_inventory(project_dir):
                 evidence = {"manifest": _agy_skill_digest(manifest)}
                 skill_root = os.path.join(directory, "skills")
                 found = {}
-                _scan_skill_root(skill_root, skill_root, ["Antigravity"], found)
+                if local_path(skill_root):
+                    _scan_skill_root(skill_root, skill_root, ["Antigravity"], found)
                 skills = []
                 for hit in found.values():
                     runtime = _frontmatter(hit["path"])[0]
                     skills.append({"name": runtime, "path": os.path.realpath(hit["path"])})
                     evidence["skill:" + runtime] = _agy_skill_digest(hit["path"])
                 rule_root = os.path.join(directory, "rules")
-                for base, _, files in os.walk(rule_root):
+                for base, _, files in os.walk(rule_root) if local_path(rule_root) else []:
                     for item in sorted(files):
                         path = os.path.join(base, item)
-                        if os.path.isfile(path):
+                        if local_path(path) and os.path.isfile(path):
                             evidence["rule:" + os.path.relpath(path, rule_root)] = _agy_skill_digest(path)
                 plugins.append({"name": name, "path": os.path.realpath(directory), "disabled": disabled,
                                 "skills": sorted(skills, key=lambda item: (item["name"], item["path"])),
@@ -3495,7 +3575,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             reasons = [f"{x}: same name has group and outside sources" for x in sorted(ambiguous & set(candidates))]
             if selection is None:
                 reasons.append("explicit agy plugin selection required")
-            reasons += [f"{x}: excluded by user" for x in sorted(wanted & set(values) - set(owned))]
+            reasons += [f"{x}: excluded by user" for x in sorted((wanted | targets) & set(values) - set(owned))]
             if kind == "plugins":
                 reasons += [f"{x}: disabled globally" for x in sorted(set(inventory.get("disabled_plugins", [])))]
             # HUD-owned names no longer needed are removed, even on group changes.
@@ -3519,9 +3599,16 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             if before is None and not out:
                 after = None
             state = _agy_git_state(project_dir, rel)
+            rules = _group_excludes(project_dir, [rel]) if state["repository"] else []
+            git_safe, git_reason = _agy_git_rule_check(project_dir, rel, restore) if rules else (False, "Git 저장소가 아닙니다")
+            eligible = bool(rules and file_created and new_owned and not state["tracked"] and
+                            set(data) == {"exclude"} and data["exclude"] == new_owned and git_safe)
+            git_exclude = rules[0] if eligible else None
             files.append({"path": rel, "before": before, "after": after, "current": values,
                           "value": out, "added": added, "already": already, "reasons": reasons,
-                          "blocked": None, "git": state, "approval_required": before != after,
+                          "blocked": None, "git": state, "git_exclude": git_exclude,
+                          "git_exclude_note": "공용 Git 제외는 다른 워크트리에도 적용됩니다" if git_exclude else (git_reason or "미추적 파일을 자동으로 숨기지 않습니다"),
+                          "approval_required": before != after,
                           "tracked_approval_required": state["tracked"] and before != after,
                           "warning": "팀이 커밋하는 파일 · 이번 변경이 Git diff에 나타납니다" if state["tracked"] and before != after else "",
                           "record": {"path": rel, "key": "exclude",
@@ -3559,8 +3646,12 @@ def _agy_group_preview(project_dir, name):
         paths = sorted({item["path"] for item in candidates if item["name"] == runtime})
         if source and any(path != source for path in paths):
             conflicts.append({"name": runtime, "selected": source, "sources": paths})
-    plugins = _agy_plugin_inventory(project_dir)
     warnings = _agy_plugin_discovery_warnings(project_dir)
+    try:
+        plugins = _agy_plugin_inventory(project_dir)
+    except (OSError, ValueError) as exc:
+        plugins = []
+        warnings.append(str(exc))
     selection = entry.get("agy_plugins") if name else []
     group = {"skills": sorted(selected), "ambiguous_skills": [item["name"] for item in conflicts],
              "agy_plugins": selection}
@@ -3624,6 +3715,7 @@ def _agy_exclude_recover_locked(project_dir):
             errors.append(f"{item['path']}: {e}")
     if errors:
         return False, "; ".join(errors)
+    before_restore = copy.deepcopy(restore)
     if pending["previous"]:
         record["agy"] = pending["previous"]
     else:
@@ -3631,6 +3723,7 @@ def _agy_exclude_recover_locked(project_dir):
     record.pop("agy_pending", None)
     if not record:
         restore.pop(project_dir, None)
+    _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
     return True, ""
 
@@ -3647,13 +3740,19 @@ def _agy_exclude_finalize_locked(project_dir):
     for item in pending["writes"]:
         if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
             raise ValueError(f"{item['path']}: write verification failed")
+    before_restore = copy.deepcopy(restore)
     if pending["next"]:
         record["agy"] = pending["next"]
     else:
         record.pop("agy", None)
+    if pending.get("next_excludes"):
+        record["agy_excludes"] = pending["next_excludes"]
+    else:
+        record.pop("agy_excludes", None)
     record.pop("agy_pending")
     if not record:
         restore.pop(project_dir)
+    _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
 
 
@@ -3682,8 +3781,14 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                         owned[item["path"]] = item["record"]
                     else:
                         owned.pop(item["path"], None)
+            changed_paths = {item["path"] for item in plan["files"]}
+            untouched = [rel for rel in owned if rel not in changed_paths]
+            next_excludes = {rule for rel in untouched for rule in _group_excludes(project, [rel])
+                             if rule in record.get("agy_excludes", [])}
+            next_excludes.update(item["git_exclude"] for item in plan["files"] if item.get("git_exclude"))
             record["agy_pending"] = {"previous": plan["previous"], "writes": writes,
                                      "identity": plan["identity"], "next": owned,
+                                     "next_excludes": sorted(next_excludes),
                                      "fingerprint": authorization_fingerprint}
             write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
             try:
@@ -3881,17 +3986,20 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False):
     touch_excludes = had_excludes or bool(saved and saved.get("excludes"))
     if touch_excludes:
         try:
-            _write_git_excludes(project_dir, restore)
+            _write_git_excludes(project_dir, restore, before_restore)
             saved.pop("exclude_dirty", None)
+            saved.pop("exclude_dirty_owned", None)
         except (OSError, ValueError) as e:
             saved["exclude_dirty"] = True
+            old = before_restore.get(project_dir, {})
+            saved["exclude_dirty_owned"] = sorted(set(old.get("excludes", [])) | set(old.get("exclude_dirty_owned", [])))
             errors.append(f"git exclude: {e}")
     if errors and atomic:
         rollback_errors = _rollback_group_files(
             project_dir, before_links, _group_link_snapshot(project_dir, snapshot_names), pre, changes)
         if touch_excludes:
             try:
-                _write_git_excludes(project_dir, before_restore)
+                _write_git_excludes(project_dir, before_restore, restore)
             except (OSError, ValueError) as exc:
                 rollback_errors.append(str(exc))
         message = "; ".join(errors)
@@ -3906,7 +4014,7 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False):
         saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry, flat["aliased"])}
     else:
         # A legacy unapproved OFF must not discard ownership of agy settings.
-        remaining = {key: saved[key] for key in ("agy", "agy_pending") if key in saved} if saved else {}
+        remaining = {key: saved[key] for key in ("agy", "agy_pending", "agy_excludes") if key in saved} if saved else {}
         if remaining:
             restore[project_dir] = remaining
         else:
@@ -3926,7 +4034,7 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False):
         rollback_errors = _rollback_group_files(project_dir, before_links, after_links, pre, changes)
         if touch_excludes:
             try:
-                _write_git_excludes(project_dir, before_restore)
+                _write_git_excludes(project_dir, before_restore, restore)
             except (OSError, ValueError) as exclude_error:
                 rollback_errors.append(str(exclude_error))
         if restore_written and not rollback_errors:
