@@ -470,6 +470,56 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(self.hud._group_definition_hash(self.hud.read_sets()["work"]), original)
         self.assertFalse(self.hud.modify_group("agy_plugins", "work", ["dup", "dup"])[0])
 
+    def test_agy_plugin_acp_exclusion_restore_and_global_disabled(self):
+        # design-A §§1,7: explicit [] disables plugin skill and rule until OFF;
+        # globally disabled remains disabled even when the group selects it.
+        plugin = self.home / ".gemini/config/plugins/zzplug"
+        self.make(plugin / "plugin.json", '{"name":"different-display-name"}')
+        self.make(plugin / "skills/zz-plugin-skill/SKILL.md", "---\nname: zz-plugin-skill\ndescription: test\n---\nbody\n")
+        self.make(plugin / "rules/AGENTS.md", "MARK-PLUGIN-RULE\n")
+        modes = Path(self.hud.MODES_FILE)
+        modes.write_text(json.dumps({"work": {"skills": [], "plugins": [], "agy_plugins": []},
+                                     "unmanaged": {"skills": [], "plugins": []},
+                                     "selected": {"skills": [], "plugins": [], "agy_plugins": ["zzplug"]}}))
+        probe = "/Users/isol/rnd/agent-hud-parity/2026-12-17-research/scripts/agy_probe.py"
+        def probe_model():
+            proc = subprocess.run(["python3", probe, "--home", str(self.home), "--cwd", str(self.project)],
+                                  check=True, capture_output=True, text=True, timeout=90)
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["main_requests"], 1)
+            return {item[0] for item in data["model"]}, data["marks"]
+        names, marks = probe_model()
+        self.assertIn("zz-plugin-skill", names)
+        self.assertIn("MARK-PLUGIN-RULE", marks)
+        unmanaged = self.hud._agy_group_preview(str(self.project), "unmanaged")
+        self.assertIsNone(unmanaged["agy_plugins"]["selection"])
+        self.assertEqual(unmanaged["agy_plugins"]["candidates"][0]["name"], "zzplug")
+        self.assertTrue(self.hud.assign_set_approved("unmanaged", str(self.project), unmanaged["fingerprint"], [])[0])
+        self.assertFalse(self.plugins.exists())
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertEqual(next(item for item in preview["plan"]["files"] if item["path"] == ".agents/plugins.json")["added"], ["zzplug"])
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        names, marks = probe_model()
+        self.assertNotIn("zz-plugin-skill", names)
+        self.assertNotIn("MARK-PLUGIN-RULE", marks)
+        preview = self.hud._agy_group_preview(str(self.project), "")
+        ok, error = self.hud.assign_set_approved("", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertFalse(self.plugins.exists())
+        names, marks = probe_model()
+        self.assertIn("zz-plugin-skill", names)
+        self.assertIn("MARK-PLUGIN-RULE", marks)
+        subprocess.run(["agy", "plugin", "disable", "zzplug"], cwd=self.project, check=True,
+                       env={**os.environ, "HOME": str(self.home)}, capture_output=True)
+        preview = self.hud._agy_group_preview(str(self.project), "selected")
+        self.assertTrue(preview["agy_plugins"]["candidates"][0]["disabled"])
+        ok, error = self.hud.assign_set_approved("selected", str(self.project), preview["fingerprint"], [])
+        self.assertTrue(ok, error)
+        names, marks = probe_model()
+        self.assertNotIn("zz-plugin-skill", names)
+        self.assertNotIn("MARK-PLUGIN-RULE", marks)
+
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
         plan = self.plan()

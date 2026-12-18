@@ -3341,6 +3341,70 @@ def _agy_skill_inventory(project_dir):
     return result
 
 
+def _agy_plugin_inventory(project_dir):
+    """Discover plugins at agy's normal project and user customization roots."""
+    roots = [os.path.join(project_dir, ".agents", "plugins"),
+             os.path.join(HOME, ".agents", "plugins"),
+             os.path.join(HOME, ".gemini", "config", "plugins"),
+             os.path.join(HOME, ".gemini", "antigravity-cli", "plugins")]
+    config = read_json(os.path.join(HOME, ".gemini", "config", "config.json"), {})
+    state = config.get("plugins", {}) if isinstance(config, dict) else {}
+    state = state if isinstance(state, dict) else {}
+    plugins = []
+    for root in roots:
+        for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+            directory = os.path.join(root, name)
+            manifest = next((os.path.join(directory, rel) for rel in ("plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json")
+                             if os.path.isfile(os.path.join(directory, rel))), None)
+            if not manifest:
+                continue
+            try:
+                with open(manifest, encoding="utf-8") as f:
+                    metadata = json.load(f)
+                if not isinstance(metadata, dict):
+                    continue
+                preference = state.get(name)
+                enabled = preference.get("enabled") if isinstance(preference, dict) else None
+                disabled = enabled is False or (enabled is not True and metadata.get("disabled") is True)
+                evidence = {"manifest": _agy_skill_digest(manifest)}
+                skill_root = os.path.join(directory, "skills")
+                found = {}
+                _scan_skill_root(skill_root, skill_root, ["Antigravity"], found)
+                skills = []
+                for hit in found.values():
+                    runtime = _frontmatter(hit["path"])[0]
+                    skills.append({"name": runtime, "path": os.path.realpath(hit["path"])})
+                    evidence["skill:" + runtime] = _agy_skill_digest(hit["path"])
+                rule_root = os.path.join(directory, "rules")
+                for base, _, files in os.walk(rule_root):
+                    for item in sorted(files):
+                        path = os.path.join(base, item)
+                        if os.path.isfile(path):
+                            evidence["rule:" + os.path.relpath(path, rule_root)] = _agy_skill_digest(path)
+                plugins.append({"name": name, "path": os.path.realpath(directory), "disabled": disabled,
+                                "skills": sorted(skills, key=lambda item: (item["name"], item["path"])),
+                                "evidence": evidence})
+            except (OSError, ValueError, TypeError):
+                raise ValueError(f"{directory}: plugin metadata is unreadable")
+    return sorted(plugins, key=lambda item: (item["name"], item["path"]))
+
+
+def _agy_plugin_discovery_warnings(project_dir):
+    """Do not claim a complete inventory when configs add or inherit paths."""
+    warnings = []
+    for path in (os.path.join(project_dir, ".agents", "plugins.json"),
+                 os.path.join(HOME, ".agents", "plugins.json"),
+                 os.path.join(HOME, ".gemini", "config", "plugins.json")):
+        try:
+            text = _regular_file_text(path)
+            data = _agy_json_object(text, path)
+            if data.get("entries") or data.get("inherits"):
+                warnings.append(f"{path}: custom plugin paths require discovery")
+        except (OSError, ValueError) as exc:
+            warnings.append(f"{path}: {exc}")
+    return warnings
+
+
 def _agy_json_object(text, path):
     def unique(pairs):
         obj = {}
@@ -3433,7 +3497,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                 reasons.append("explicit agy plugin selection required")
             reasons += [f"{x}: excluded by user" for x in sorted(wanted & set(values) - set(owned))]
             if kind == "plugins":
-                reasons += [f"{x}: disabled globally" for x in sorted(wanted & set(inventory.get("disabled_plugins", [])))]
+                reasons += [f"{x}: disabled globally" for x in sorted(set(inventory.get("disabled_plugins", [])))]
             # HUD-owned names no longer needed are removed, even on group changes.
             keep_owned = [x for x in owned if x in values and x in targets]
             out = [x for x in values if x not in owned or x in targets]
@@ -3495,10 +3559,27 @@ def _agy_group_preview(project_dir, name):
         paths = sorted({item["path"] for item in candidates if item["name"] == runtime})
         if source and any(path != source for path in paths):
             conflicts.append({"name": runtime, "selected": source, "sources": paths})
-    group = {"skills": sorted(selected), "ambiguous_skills": [item["name"] for item in conflicts]}
-    inventory = {"skills": sorted({item["name"] for item in candidates}) if name else []}
-    engine = _agy_exclude_plan(project_dir, group, inventory, kinds=["skills"])
+    plugins = _agy_plugin_inventory(project_dir)
+    warnings = _agy_plugin_discovery_warnings(project_dir)
+    selection = entry.get("agy_plugins") if name else []
+    group = {"skills": sorted(selected), "ambiguous_skills": [item["name"] for item in conflicts],
+             "agy_plugins": selection}
+    inventory = {"skills": sorted({item["name"] for item in candidates}) if name else [],
+                 "plugins": sorted({item["name"] for item in plugins if not item["disabled"]}) if name else [],
+                 "disabled_plugins": sorted({item["name"] for item in plugins if item["disabled"]})}
+    previous = _agy_restore_read().get(project_dir, {}).get("agy", {})
+    manage_plugins = selection is not None and (bool(name) or AGY_EXCLUDE_FILES["plugins"] in previous)
+    kinds = ["skills", "plugins"] if manage_plugins else ["skills"]
+    engine = _agy_exclude_plan(project_dir, group, inventory, kinds=kinds)
+    if warnings and selection is not None and name:
+        for item in engine["files"]:
+            if item["path"] == AGY_EXCLUDE_FILES["plugins"]:
+                item["blocked"] = "; ".join(warnings)
     result = {"project": project_dir, "group_name": name, "definition": entry,
+              "agy_plugins": {"selection": selection, "candidates": plugins, "warnings": warnings,
+                              "unsupported_skills": [{"name": skill["name"], "path": skill["path"],
+                                                       "reason": "skills.json name exclusion does not hide plugin skills"}
+                                                      for plugin in plugins for skill in plugin["skills"]]},
               "previous_assignment": read_json(SETS_FILE, {}).get(project_dir),
               "selected_sources": selected, "selected_fingerprints": selected_fingerprints,
               "sources": discovered, "conflicts": conflicts,
