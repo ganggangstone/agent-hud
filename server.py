@@ -1107,6 +1107,18 @@ def _codex_toml_patch(text, path, value):
         actual = tomllib.loads(result)
     except ValueError as exc:
         raise ValueError(f"unsupported TOML layout: {exc}") from exc
+    if absent:
+        # Removing a dotted key can also remove its implicit empty tables;
+        # explicit user tables remain in the parsed result and are retained.
+        for depth in range(len(path) - 2, -1, -1):
+            expected_parent, actual_parent = expected, actual
+            for component in path[:depth]:
+                expected_parent = expected_parent.get(component, {}) if isinstance(expected_parent, dict) else {}
+                actual_parent = actual_parent.get(component, {}) if isinstance(actual_parent, dict) else {}
+            component = path[depth]
+            if isinstance(expected_parent, dict) and expected_parent.get(component) == {} and (
+                    not isinstance(actual_parent, dict) or component not in actual_parent):
+                del expected_parent[component]
     if actual != expected:
         raise ValueError("TOML edit changed an unplanned value")
     return result
@@ -3781,6 +3793,117 @@ def _agy_git_state(project_dir, rel):
     return {"tracked": tracked, "status": status, "repository": repo}
 
 
+def _codex_toml_plan(project_dir, desired):
+    """Read-only Codex plan in the existing group write/restore contract.
+
+    desired maps JSON-encoded semantic key paths to booleans. The caller is
+    responsible for choosing installed plugins and protecting user-off values.
+    """
+    import tomllib
+    project_dir = os.path.abspath(project_dir)
+    if not os.path.isdir(project_dir) or not local_path(project_dir) or not isinstance(desired, dict):
+        raise ValueError("invalid checkout or Codex selection")
+    restore = _agy_restore_read()
+    saved = restore.get(project_dir, {}).get("codex", {})
+    if restore.get(project_dir, {}).get("agy_pending"):
+        raise ValueError("recovery required before another apply")
+    identity = _checkout_identity(project_dir)
+    if any("identity" in rec and rec["identity"] != identity for rec in saved.values()):
+        raise ValueError("checkout identity changed; recovery required")
+    rel = ".codex/config.toml"
+    prior = saved.get(rel, {})
+    try:
+        target = _project_file_path(project_dir, rel)
+        before = _regular_file_text(target)
+        try:
+            data = tomllib.loads(before or "")
+        except ValueError as exc:
+            raise ValueError(f"{rel}: invalid TOML: {exc}") from exc
+        owned = copy.deepcopy(prior.get("owned", {}))
+        if not isinstance(owned, dict):
+            raise ValueError(f"{rel}: invalid ownership record")
+
+        def parse_key(encoded):
+            try:
+                key = json.loads(encoded)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("invalid Codex key path") from exc
+            if not isinstance(key, list) or not all(isinstance(part, str) and part for part in key):
+                raise ValueError("invalid Codex key path")
+            if not (key == ["skills", "bundled", "enabled"] or
+                    len(key) == 3 and key[0] == "plugins" and key[2] == "enabled" and "@" in key[1]):
+                raise ValueError("unsupported Codex key path")
+            return tuple(key)
+
+        def value_at(document, key):
+            node = document
+            for component in key:
+                if not isinstance(node, dict):
+                    raise ValueError(f"{rel}: TOML path is not a table")
+                if component not in node:
+                    return AGY_ABSENT
+                node = node[component]
+            if not isinstance(node, bool):
+                raise ValueError(f"{rel}: enabled must be a boolean")
+            return node
+
+        if any(not isinstance(value, bool) for value in desired.values()):
+            raise ValueError("Codex desired values must be booleans")
+        keys = {encoded: parse_key(encoded) for encoded in set(desired) | set(owned)}
+        if len(set(keys.values())) != len(keys):
+            raise ValueError("duplicate Codex semantic key")
+        result = before or ""
+        next_owned = {}
+        changes, satisfied = [], []
+        for encoded in sorted(keys):
+            key = keys[encoded]
+            old_record = owned.get(encoded)
+            current = value_at(data, key)
+            if old_record is not None and (not isinstance(old_record, dict) or "before" not in old_record or
+                                           not isinstance(old_record.get("wrote"), bool)):
+                raise ValueError(f"{rel}: invalid ownership record")
+            wanted = desired.get(encoded, AGY_ABSENT)
+            if wanted == AGY_ABSENT:
+                if old_record and current == old_record["wrote"]:
+                    restored = old_record["before"]
+                    if restored != AGY_ABSENT and not isinstance(restored, bool):
+                        raise ValueError(f"{rel}: invalid original value")
+                    result = _codex_toml_patch(result, key, restored)
+                    changes.append({"key": key, "before": current, "after": restored})
+                continue
+            if current == wanted:
+                satisfied.append({"key": key, "value": current})
+                if old_record and current == old_record["wrote"]:
+                    next_owned[encoded] = old_record
+                continue
+            result = _codex_toml_patch(result, key, wanted)
+            initial = old_record["before"] if old_record and current == old_record["wrote"] else current
+            next_owned[encoded] = {"before": initial, "wrote": wanted}
+            changes.append({"key": key, "before": current, "after": wanted})
+        original = prior.get("original_text", before)
+        file_created = prior.get("file_created", before is None)
+        if not next_owned and file_created and not result.strip():
+            after = None
+        elif not next_owned and isinstance(original, str) and before == prior.get("last_written_text") and tomllib.loads(result) == tomllib.loads(original):
+            after = original
+        elif before is None and not result:
+            after = None
+        else:
+            after = result
+        git = _agy_git_state(project_dir, rel)
+        record = {"path": rel, "key": "toml", "owned": next_owned, "identity": identity,
+                  "original_text": original, "last_written_text": after, "file_created": file_created}
+        item = {"path": rel, "before": before, "after": after, "current": changes, "value": changes,
+                "added": [], "already": satisfied, "reasons": [], "blocked": None, "git": git,
+                "created": before is None and after is not None, "git_exclude": None,
+                "approval_required": before != after, "tracked_approval_required": git["tracked"] and before != after,
+                "record": record}
+    except (OSError, ValueError, TypeError) as exc:
+        item = {"path": rel, "blocked": str(exc), "approval_required": False}
+    return {"engine": "codex", "project": project_dir, "identity": identity,
+            "desired": copy.deepcopy(desired), "previous": copy.deepcopy(saved), "files": [item]}
+
+
 def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
     """Read-only plan; inventory maps skills/plugins to measured runtime names.
 
@@ -4036,14 +4159,16 @@ def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
     if errors:
         return False, "; ".join(errors)
     before_restore = copy.deepcopy(restore)
+    namespace = pending.get("namespace", "agy")
     if pending["previous"]:
-        record["agy"] = pending["previous"]
+        record[namespace] = pending["previous"]
     else:
-        record.pop("agy", None)
+        record.pop(namespace, None)
     record.pop("agy_pending", None)
     if not record:
         restore.pop(project_dir, None)
-    _write_git_excludes(project_dir, restore, before_restore)
+    if namespace == "agy":
+        _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
     return True, ""
 
@@ -4057,12 +4182,13 @@ def _agy_exclude_finalize_locked(project_dir):
     restore = _agy_restore_read()
     record = restore[project_dir]
     pending = record["agy_pending"]
+    namespace = pending.get("namespace", "agy")
     for item in pending["writes"]:
         if _regular_file_text(_project_file_path(project_dir, item["path"])) != item["after"]:
             raise ValueError(f"{item['path']}: write verification failed")
     next_excludes = set(pending.get("next_excludes", []))
     warnings = []
-    for rel in pending["next"]:
+    for rel in pending["next"] if namespace == "agy" else ():
         rules = _group_excludes(project_dir, [rel])
         if rules and rules[0] in next_excludes:
             safe, reason = _agy_git_rule_check(project_dir, rel, restore)
@@ -4071,19 +4197,21 @@ def _agy_exclude_finalize_locked(project_dir):
                 warnings.append(reason)
     before_restore = copy.deepcopy(restore)
     if pending["next"]:
-        record["agy"] = pending["next"]
+        record[namespace] = pending["next"]
     else:
-        record.pop("agy", None)
-    if next_excludes:
-        record["agy_excludes"] = sorted(next_excludes)
-    else:
-        record.pop("agy_excludes", None)
+        record.pop(namespace, None)
+    if namespace == "agy":
+        if next_excludes:
+            record["agy_excludes"] = sorted(next_excludes)
+        else:
+            record.pop("agy_excludes", None)
     record.pop("agy_pending")
     if not record:
         restore.pop(project_dir)
-    _write_git_excludes(project_dir, restore, before_restore)
+    if namespace == "agy":
+        _write_git_excludes(project_dir, restore, before_restore)
     write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
-    if any(item.get("dir_created") for item in pending.get("previous", {}).values()):
+    if namespace == "agy" and any(item.get("dir_created") for item in pending.get("previous", {}).values()):
         try:
             os.rmdir(_project_file_path(project_dir, ".agents"))
         except (OSError, ValueError):
@@ -4103,7 +4231,11 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                 return False, "; ".join(blocked)
             if any(item.get("tracked_approval_required") and item["path"] not in approved_paths for item in plan["files"]):
                 return False, "tracked file approval required"
-            fresh = _agy_exclude_plan(project, plan["group"], plan["inventory"], plan["kinds"])
+            namespace = plan.get("engine", "agy")
+            if namespace not in ("agy", "codex"):
+                return False, "unknown settings engine"
+            fresh = (_codex_toml_plan(project, plan["desired"]) if namespace == "codex" else
+                     _agy_exclude_plan(project, plan["group"], plan["inventory"], plan["kinds"]))
             if fresh != plan:
                 return False, "plan changed; preview again"
             restore = _agy_restore_read()
@@ -4125,6 +4257,8 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
                                      "identity": plan["identity"], "next": owned,
                                      "next_excludes": sorted(next_excludes),
                                      "fingerprint": authorization_fingerprint}
+            if namespace != "agy":
+                record["agy_pending"]["namespace"] = namespace
             if target_group is not None:
                 record["agy_pending"]["target_group"] = target_group
             write_json(SETS_FILE + ".restore", restore, ensure_ascii=False, indent=2)
@@ -4351,7 +4485,7 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
         saved["applied_definition"] = {"name": name, "hash": _group_definition_hash(entry, flat["aliased"])}
     else:
         # A legacy unapproved OFF must not discard ownership of agy settings.
-        remaining = {key: saved[key] for key in ("agy", "agy_pending", "agy_excludes") if key in saved} if saved else {}
+        remaining = {key: saved[key] for key in ("agy", "agy_pending", "agy_excludes", "codex") if key in saved} if saved else {}
         if remaining:
             restore[project_dir] = remaining
         else:

@@ -3,9 +3,11 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -16,8 +18,11 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.old_env = dict(os.environ)
         root = Path(self.temp.name)
         os.environ.update(HOME=str(root / "home"), CODEX_HOME=str(root / "codex"), AGENT_HUD_HOME=str(root / "hud"))
-        for directory in ("home", "codex", "hud"):
+        for directory in ("home", "codex", "hud", "project"):
             (root / directory).mkdir()
+        self.project = root / "project"
+        self.config = self.project / ".codex/config.toml"
+        subprocess.run(["git", "-C", str(self.project), "init", "-q"], check=True)
         spec = importlib.util.spec_from_file_location("codex_toml_hud", ROOT / "server.py")
         self.hud = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.hud)
@@ -92,6 +97,104 @@ class CodexTomlPatchTest(unittest.TestCase):
         source = '[skills.bundled]\nenabled = false # my note\n'
         with self.assertRaises(ValueError):
             self.hud._codex_toml_patch(source, ("skills", "bundled", "enabled"), self.hud.AGY_ABSENT)
+
+    def test_plan_apply_release_preserves_original_bytes(self):
+        # design-A §§2,5: restore only HUD-owned keys and the unchanged original bytes.
+        self.config.parent.mkdir()
+        original = b'# user\r\n[plugins."plug@mkt"]\r\nenabled=true # value\r\nother="kept"'
+        self.config.write_bytes(original)
+        desired = {json.dumps(["plugins", "plug@mkt", "enabled"]): False,
+                   json.dumps(["skills", "bundled", "enabled"]): False}
+        plan = self.hud._codex_toml_plan(str(self.project), desired)
+        self.assertFalse(self.hud._agy_exclude_apply(plan)[0])
+        self.assertEqual(self.config.read_bytes(), original)
+        self.assertTrue(self.hud._agy_exclude_apply(plan, approved=True)[0])
+        self.assertEqual(tomllib.loads(self.config.read_text())["plugins"]["plug@mkt"]["enabled"], False)
+        release = self.hud._codex_toml_plan(str(self.project), {})
+        self.assertTrue(self.hud._agy_exclude_apply(release, approved=True)[0])
+        self.assertEqual(self.config.read_bytes(), original)
+
+    def test_tracked_absent_invalid_and_symlink_files(self):
+        # isol approval decision and design-A §§2–3: no writes without the required approval.
+        key = json.dumps(["skills", "bundled", "enabled"])
+        desired = {key: False}
+        fresh = self.hud._codex_toml_plan(str(self.project), desired)
+        self.assertTrue(self.hud._agy_exclude_apply(fresh, approved=True)[0])
+        self.assertTrue(self.config.exists())
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertFalse(self.config.exists())
+        self.config.write_text('# user\n')
+        subprocess.run(["git", "-C", str(self.project), "add", ".codex/config.toml"], check=True)
+        plan = self.hud._codex_toml_plan(str(self.project), desired)
+        self.assertFalse(self.hud._agy_exclude_apply(plan, approved=True)[0])
+        self.assertEqual(self.config.read_text(), '# user\n')
+        self.assertTrue(self.hud._agy_exclude_apply(plan, approved=True, approved_paths=[".codex/config.toml"])[0])
+        self.config.write_text('[broken\n')
+        self.assertTrue(self.hud._codex_toml_plan(str(self.project), {})["files"][0]["blocked"])
+        self.config.unlink()
+        other = self.project.parent / 'untouched'; other.write_text('safe')
+        self.config.symlink_to(other)
+        self.assertTrue(self.hud._codex_toml_plan(str(self.project), desired)["files"][0]["blocked"])
+        self.assertEqual(other.read_text(), 'safe')
+
+    def test_interruption_uses_existing_pending_recovery(self):
+        # design-A §5: interruption retains a recovery record and reverses only this write.
+        plan = self.hud._codex_toml_plan(str(self.project), {json.dumps(["skills", "bundled", "enabled"]): False})
+        with patch.object(self.hud, "_agy_exclude_finalize_locked", side_effect=SystemExit("stop")):
+            with self.assertRaises(SystemExit):
+                self.hud._agy_exclude_apply(plan, approved=True)
+        self.assertTrue(self.config.exists())
+        self.assertTrue(self.hud._agy_exclude_recover(str(self.project))[0])
+        self.assertFalse(self.config.exists())
+
+    def test_release_preserves_user_edits_and_drops_ownership(self):
+        # design-A §2: user changes after HUD writes are preserved on release.
+        self.config.parent.mkdir()
+        self.config.write_text('[plugins."plug@mkt"]\nenabled = true\nother = "before"\n')
+        key = json.dumps(["plugins", "plug@mkt", "enabled"])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False}), approved=True)[0])
+        self.config.write_text(self.config.read_text().replace('other = "before"', 'other = "user edit"').replace('enabled = false', 'enabled = true'))
+        result = self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)
+        self.assertTrue(result[0], result)
+        self.assertEqual(tomllib.loads(self.config.read_text())["plugins"]["plug@mkt"], {"enabled": True, "other": "user edit"})
+        saved = self.hud._agy_restore_read().get(str(self.project), {})
+        self.assertFalse(saved.get("codex"))
+
+    def test_unchanged_user_value_is_not_owned(self):
+        # design-A §2: an already satisfied user value does not become HUD-owned.
+        self.config.parent.mkdir()
+        original = '[skills.bundled]\nenabled = false # user\n'
+        self.config.write_text(original)
+        key = json.dumps(["skills", "bundled", "enabled"])
+        plan = self.hud._codex_toml_plan(str(self.project), {key: False})
+        self.assertTrue(self.hud._agy_exclude_apply(plan, approved=True)[0])
+        self.assertFalse(self.hud._agy_restore_read().get(str(self.project), {}).get("codex"))
+        self.assertEqual(self.config.read_text(), original)
+
+    def test_unapproved_group_off_preserves_codex_ownership(self):
+        # design-A §§3,5: legacy apply/OFF does not write Codex or discard its restore record.
+        key = json.dumps(["skills", "bundled", "enabled"])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False}), approved=True)[0])
+        before = self.config.read_bytes()
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        self.assertTrue(self.hud.assign_set("work", str(self.project))[0])
+        self.assertTrue(self.hud.assign_set("", str(self.project))[0])
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertTrue(self.hud._agy_restore_read().get(str(self.project), {}).get("codex"))
+
+    def test_codex_write_and_release_preserve_existing_agy_ownership(self):
+        # design-A §5: reusing the transaction record must not consume another agent's ownership.
+        agy_plan = self.hud._agy_exclude_plan(str(self.project), {"skills": [], "agy_plugins": None},
+                                              {"skills": ["outside"], "plugins": []}, kinds=["skills"])
+        self.assertTrue(self.hud._agy_exclude_apply(agy_plan, approved=True)[0])
+        agy_file = self.project / '.agents/skills.json'
+        before_file = agy_file.read_bytes()
+        before_owner = self.hud._agy_restore_read()[str(self.project)]["agy"]
+        key = json.dumps(["skills", "bundled", "enabled"])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False}), approved=True)[0])
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        self.assertEqual(agy_file.read_bytes(), before_file)
+        self.assertEqual(self.hud._agy_restore_read()[str(self.project)]["agy"], before_owner)
 
 
 if __name__ == "__main__":
