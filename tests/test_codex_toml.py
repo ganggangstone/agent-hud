@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import tomllib
@@ -16,7 +17,7 @@ class CodexTomlPatchTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="codex-toml-")
         self.old_env = dict(os.environ)
-        root = Path(self.temp.name)
+        root = Path(self.temp.name).resolve()
         os.environ.update(HOME=str(root / "home"), CODEX_HOME=str(root / "codex"), AGENT_HUD_HOME=str(root / "hud"))
         for directory in ("home", "codex", "hud", "project"):
             (root / directory).mkdir()
@@ -195,6 +196,34 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
         self.assertEqual(agy_file.read_bytes(), before_file)
         self.assertEqual(self.hud._agy_restore_read()[str(self.project)]["agy"], before_owner)
+
+    def test_actual_codex_plugin_and_builtin_disappear_then_return(self):
+        # remeasure-A3 and design-A §7: local Codex prompt input changes after approved apply and OFF.
+        codex = Path(os.environ["CODEX_HOME"])
+        plugin = codex / 'plugins/cache/mkt/plug/1.0.0'
+        skill = plugin / 'skills/zz-codex-engine/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text('---\nname: zz-codex-engine\ndescription: sentinel\n---\nbody\n')
+        manifest = plugin / '.codex-plugin/plugin.json'; manifest.parent.mkdir()
+        manifest.write_text('{"name":"plug","version":"1.0.0"}')
+        (codex / 'config.toml').write_text(f'[projects."{self.project}"]\ntrust_level="trusted"\n[plugins."plug@mkt"]\nenabled=true\n')
+        def names():
+            proc = subprocess.run(['codex', 'debug', 'prompt-input', 'hello'], cwd=self.project,
+                                  env=os.environ.copy(), check=True, text=True, capture_output=True, timeout=30)
+            return set(re.findall(r'- ([A-Za-z0-9:_-]+): \(file', proc.stdout))
+        before = names()
+        self.assertIn('plug:zz-codex-engine', before)
+        self.assertIn('imagegen', before)
+        desired = {json.dumps(['plugins', 'plug@mkt', 'enabled']): False,
+                   json.dumps(['skills', 'bundled', 'enabled']): False}
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), desired), approved=True)[0])
+        after = names()
+        self.assertNotIn('plug:zz-codex-engine', after)
+        self.assertNotIn('imagegen', after)
+        self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {}), approved=True)[0])
+        restored = names()
+        self.assertIn('plug:zz-codex-engine', restored)
+        self.assertIn('imagegen', restored)
 
 
 if __name__ == "__main__":
