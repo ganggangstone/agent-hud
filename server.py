@@ -3446,6 +3446,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
                           "value": out, "added": added, "already": already, "reasons": reasons,
                           "blocked": None, "git": state, "approval_required": before != after,
                           "tracked_approval_required": state["tracked"] and before != after,
+                          "warning": "팀이 커밋하는 파일 · 이번 변경이 Git diff에 나타납니다" if state["tracked"] and before != after else "",
                           "record": {"path": rel, "key": "exclude",
                                      "before": previous.get("before", AGY_ABSENT if before is None or "exclude" not in _agy_json_object(before, rel) else values),
                                      "wrote": out, "owned": new_owned, "key_created": key_created,
@@ -3466,7 +3467,7 @@ def _agy_group_preview(project_dir, name):
     flat = _expand_group(project_dir, entry)
     discovered = _agy_skill_inventory(project_dir)
     sources = skill_sources(project_dir)
-    selected = {}
+    selected, selected_fingerprints = {}, {}
     for member in flat["skills"]:
         if member in flat["expanded"]:
             continue
@@ -3474,6 +3475,7 @@ def _agy_group_preview(project_dir, name):
         md = os.path.join(source, "SKILL.md") if source else None
         runtime = _frontmatter(md)[0] if md and os.path.isfile(md) else member
         selected[runtime] = os.path.realpath(source) if source else None
+        selected_fingerprints[runtime] = _agy_skill_digest(md) if md and os.path.isfile(md) else None
     candidates = discovered["excludable"]
     conflicts = []
     for runtime, source in sorted(selected.items()):
@@ -3485,7 +3487,8 @@ def _agy_group_preview(project_dir, name):
     engine = _agy_exclude_plan(project_dir, group, inventory, kinds=["skills"])
     result = {"project": project_dir, "group_name": name, "definition": entry,
               "previous_assignment": read_json(SETS_FILE, {}).get(project_dir),
-              "selected_sources": selected, "sources": discovered, "conflicts": conflicts,
+              "selected_sources": selected, "selected_fingerprints": selected_fingerprints,
+              "sources": discovered, "conflicts": conflicts,
               "plan": engine}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     result["fingerprint"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -3943,6 +3946,7 @@ def assign_set_repo(name, project_dir, only_group=None, agy_approvals=None):
                 return {"ok": False, "error": "Could not list repository worktrees.", "results": results}
             for row in rows:
                 path = row["path"]
+                preview = None
                 try:
                     actual = git_repository(path) if row["available"] else None
                     if actual != {"root": path, "common_dir": repo["common_dir"]}:
@@ -3953,13 +3957,20 @@ def assign_set_repo(name, project_dir, only_group=None, agy_approvals=None):
                         results[path] = {"ok": True, "error": "", "skipped": current}
                         continue
                     if agy_approvals is None:
+                        try:
+                            preview = _agy_public_preview(_agy_group_preview(path, name))
+                        except (OSError, ValueError) as exc:
+                            preview = {"error": str(exc)}
                         ok, error = _assign_set(name, path)
                     else:
+                        preview = None
                         fingerprint, files = _agy_approval_input(agy_approvals.get(path), path)
                         ok, error = _agy_group_assign_locked(name, path, fingerprint, files)
                 except (OSError, ValueError) as e:
                     ok, error = False, str(e)
                 results[path] = {"ok": ok, "error": error}
+                if agy_approvals is None and preview is not None:
+                    results[path]["agy_preview"] = preview
             success = all(r["ok"] for r in results.values())
             changed = any(r["ok"] or r["error"].startswith("partly applied:") for r in results.values())
             if (name and changed) or (not name and success):
@@ -4545,7 +4556,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(group, str):
                 return self._api_error("bad request")
             try:
-                return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group))})
+                scope = payload.get("scope", "project")
+                if scope == "project":
+                    return self._send_json({"ok": True, "preview": _agy_public_preview(_agy_group_preview(project, group))})
+                if scope != "repo":
+                    return self._api_error("bad request")
+                repo = git_repository(project)
+                if not repo or local_path(project) != repo["root"]:
+                    return self._api_error("Select a repository checkout root.")
+                worktrees = git_worktrees(repo)
+                if worktrees is None:
+                    return self._api_error("Could not list repository worktrees.")
+                previews = {}
+                for row in worktrees:
+                    path = row["path"]
+                    try:
+                        if not row["available"]:
+                            raise ValueError("Worktree is unavailable.")
+                        previews[path] = {"ok": True, "preview": _agy_public_preview(_agy_group_preview(path, group))}
+                    except (OSError, ValueError) as exc:
+                        previews[path] = {"ok": False, "error": str(exc)}
+                return self._send_json({"ok": all(item["ok"] for item in previews.values()), "previews": previews})
             except (OSError, ValueError) as e:
                 return self._api_error(str(e))
         elif route == "/api/activate":
@@ -4660,6 +4691,11 @@ def cli_apply_repo(group, project_dir, approvals=None):
     result = assign_set_repo(group, os.path.abspath(project_dir), agy_approvals=approvals)
     if result["ok"]:
         print(f'워크트리 {len(result["results"])}곳에 반영했습니다. 새 세션에서 확인하세요.')
+        if approvals is None:
+            for path, item in result["results"].items():
+                if "agy_preview" in item:
+                    print(f"[{path}] agy 변경 미리보기 (승인 전):")
+                    print(json.dumps(item["agy_preview"], ensure_ascii=False, indent=2))
         for path in result["results"] if group else ():
             lines = _agent_command_lines(_agent_status_here(path))
             if lines:

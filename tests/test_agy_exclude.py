@@ -323,6 +323,20 @@ class AgyExcludeTest(unittest.TestCase):
         self.run_git("worktree", "add", "--detach", str(other))
         self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        Path(self.hud.PROJECTS_FILE).write_text(json.dumps({str(self.project): 1}))
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), self.hud.Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/api/agy-preview"
+                data = json.dumps({"project": str(self.project), "group": "work", "scope": "repo"}).encode()
+                with urllib.request.urlopen(urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})) as response:
+                    previews = json.load(response)
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertEqual(set(previews["previews"]), {str(self.project), str(other)})
+        self.assertTrue(previews["ok"])
         first = self.hud._agy_group_preview(str(self.project), "work")
         approvals = {str(self.project): {"project": str(self.project), "fingerprint": first["fingerprint"], "files": []},
                      str(other): {"project": str(other), "fingerprint": "stale", "files": []}}
@@ -354,6 +368,87 @@ class AgyExcludeTest(unittest.TestCase):
                 thread.join()
         self.assertTrue(result["ok"], result)
         self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
+    def test_cli_command_accepts_fingerprint_and_file_approval(self):
+        # design-A §3: the actual CLI arguments approve a specific tracked file.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{}\n')
+        self.run_git("add", ".agents/skills.json")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        cmd = ["python3", str(ROOT / "server.py"), "apply", "work", str(self.project),
+               "--agy-fingerprint", preview["fingerprint"], "--approve-agy-files", ".agents/skills.json"]
+        result = subprocess.run(cmd, text=True, capture_output=True, env=os.environ.copy(), timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["outside"])
+
+    def test_interruption_recovery_requires_the_original_approved_plan(self):
+        # latest recovery decision: reads report pending; an approved retry may
+        # restore only that transaction, then requires a fresh preview.
+        self.make(self.home / ".agents/skills/outside/SKILL.md", "---\nname: outside\ndescription: x\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        with patch.object(self.hud, "_assign_set", side_effect=SystemExit("interrupted")):
+            with self.assertRaises(SystemExit):
+                self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertEqual(self.hud._task_group_status(str(self.project))["agy_recovery"], "required")
+        before = self.skills.read_bytes()
+        self.assertFalse(self.hud.assign_set_approved("work", str(self.project), "wrong", [])[0])
+        self.assertEqual(self.skills.read_bytes(), before)
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("preview again", error)
+        self.assertFalse(self.skills.exists())
+        fresh = self.hud._agy_group_preview(str(self.project), "work")
+        self.assertTrue(self.hud.assign_set_approved("work", str(self.project), fresh["fingerprint"], [])[0])
+
+    def test_switch_removes_only_owned_names_from_first_group(self):
+        # design-A §§1–2: changing groups releases HUD-owned names that enter
+        # the new group, without disturbing a pre-existing user exclusion.
+        outside = self.home / ".agents/skills/outside/SKILL.md"
+        self.make(outside, "---\nname: outside\ndescription: x\n---\nbody\n")
+        self.make(self.skills, '{"exclude": ["user"]}')
+        Path(self.hud.MODES_FILE).write_text(json.dumps({
+            "one": {"skills": [], "plugins": []},
+            "two": {"skills": ["outside"], "sources": {"outside": str(outside.parent)}, "plugins": []}}))
+        one = self.hud._agy_group_preview(str(self.project), "one")
+        self.assertTrue(self.hud.assign_set_approved("one", str(self.project), one["fingerprint"], [])[0])
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user", "outside"])
+        two = self.hud._agy_group_preview(str(self.project), "two")
+        ok, error = self.hud.assign_set_approved("two", str(self.project), two["fingerprint"], [])
+        self.assertTrue(ok, error)
+        self.assertEqual(json.loads(self.skills.read_text())["exclude"], ["user"])
+
+    def test_approved_plan_rejects_group_or_source_changes(self):
+        # design-A §3: the selected definition and observed sources are re-read
+        # before any project file is written.
+        outside = self.home / ".agents/skills/outside/SKILL.md"
+        self.make(outside, "---\nname: outside\ndescription: x\n---\nbody\n")
+        modes = Path(self.hud.MODES_FILE)
+        modes.write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        outside.write_text(outside.read_text() + "changed\n")
+        self.assertFalse(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertFalse(self.skills.exists())
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        modes.write_text(json.dumps({"work": {"skills": [], "plugins": [], "instructions": "Changed"}}))
+        self.assertFalse(self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])[0])
+        self.assertFalse(self.skills.exists())
+        self.assertFalse((self.project / "AGENTS.md").exists())
+
+    def test_approved_plan_detects_selected_source_outside_scanned_roots(self):
+        # design-A §3: selected original content must be rechecked even if it
+        # lives outside agy's ordinary discovery roots.
+        source = self.project.parent / "library" / "skill" / "SKILL.md"
+        self.make(source, "---\nname: selected\ndescription: test\n---\nbody\n")
+        Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": ["selected"],
+            "sources": {"selected": str(source.parent)}, "plugins": []}}))
+        preview = self.hud._agy_group_preview(str(self.project), "work")
+        source.write_text(source.read_text() + "changed\n")
+        ok, error = self.hud.assign_set_approved("work", str(self.project), preview["fingerprint"], [])
+        self.assertFalse(ok)
+        self.assertIn("preview again", error)
+        self.assertFalse(self.skills.exists())
 
     def test_absent_and_approval_and_release(self):
         # design-A §2: only create when needed and delete HUD-created empty files.
