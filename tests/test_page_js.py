@@ -1447,6 +1447,7 @@ const t = () => text;
   const apply = root.find(x=>x.tag==='button' && x.textContent==='Apply')[0];
   const boxes = root.find(x=>x.tag==='input');
   assert(root.textContent.includes(text.agy_tracked_warning));
+  assert(!root.textContent.includes('Added:'));
   assert(root.textContent.includes('/p, /other') && root.textContent.includes('/selected, /outside') && root.textContent.includes(text.agy_same_name));
   assert.strictEqual(apply.disabled,true); boxes[0].checked=true; boxes[0].onchange(); assert.strictEqual(apply.disabled,true);
   boxes[1].checked=true; boxes[1].onchange(); assert.strictEqual(apply.disabled,false); apply.onclick();

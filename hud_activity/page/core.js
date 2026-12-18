@@ -445,6 +445,7 @@ function agyApprovalDialog(result, scope){
     const overlay = el('div', 'agy-overlay');
     const dialog = el('div', 'agy-dialog'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
     const heading = el('h2', '', t().agy_preview_title); dialog.appendChild(heading);
+    dialog.appendChild(el('p', '', t().agy_scope_help));
     const checks = [], approvals = {}, plans = scope === 'repo' ? Object.entries(result.previews || {}) : [[result.preview?.project || result.recovery?.project, {ok: result.ok, preview: result.preview, error: result.error, recovery: result.recovery}]];
     dialog.appendChild(el('p', '', plans.some(([, entry]) => !entry.ok && entry.recovery) ? t().agy_final_recovery : t().agy_final_step));
     let eligible = 0;
@@ -467,7 +468,6 @@ function agyApprovalDialog(result, scope){
         if(file.blocked){ blocked = true; row.appendChild(el('p', 'agy-warning', agyReason(file.blocked))); }
         else {
           if(!file.recovery) row.appendChild(el('p', '', `${t().agy_exclude_key}: ${JSON.stringify(file.current)} → ${JSON.stringify(file.value)}`));
-          if(file.added?.length) row.appendChild(el('p', '', `${t().agy_added}: ${file.added.join(', ')}`));
           if(file.created) row.appendChild(el('p', '', t().agy_new_file));
           if(file.git_exclude_note) row.appendChild(el('p', '', agyReason(file.git_exclude_note)));
           if(preview.affected_worktrees?.[file.path]?.length) row.appendChild(el('p', '', `${t().agy_worktrees}: ${preview.affected_worktrees[file.path].join(', ')}`));
