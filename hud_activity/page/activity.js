@@ -77,8 +77,8 @@ function overviewTodos(m, project, go){
   }
   return out;
 }
-function renderOverview(container, activity, groups, m){
-  if(!activity.registered){ renderActivity(container, activity); return; }
+function renderOverview(container, activity, groups, m, onboarding){
+  if(!activity.registered){ renderActivity(container, activity, onboarding); return; }
   const project = activity.project_dir;
   const go = (tab, before) => {
     if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
@@ -147,7 +147,7 @@ function renderOverview(container, activity, groups, m){
   const lh = gcEl('div', 'ov-bh'); lh.appendChild(gcEl('h2', '', t().ov_agents));
   const live = document.createElement('div');
   left.append(lh, live);
-  renderActivity(live, activity);
+  renderActivity(live, activity, onboarding);
 
   const right = gcEl('section', 'ov-box'); right.ariaLabel = t().ov_todo;
   const todos = overviewTodos(m, project, go);
@@ -179,7 +179,7 @@ function renderOverview(container, activity, groups, m){
 
 let openActivityConnection;
 const ACTIVITY_WORKING = ['working', 'model_started', 'tool_started', 'tool_requested', 'approval_requested'];
-function renderActivity(container, panel){
+function renderActivity(container, panel, onboarding){
   container.replaceChildren();
   if(!panel.registered || panel.unavailable){
     const empty = document.createElement('div'); empty.className = 'empty';
@@ -213,7 +213,7 @@ function renderActivity(container, panel){
     connect.setAttribute('aria-expanded', String(expanded));
     connect.onclick = () => {
       openActivityConnection = expanded ? null : {project: panel.project_dir, id};
-      renderActivity(container, panel);
+      renderActivity(container, panel, onboarding);
       container.querySelector(`[data-activity-connect="${id}"]`)?.focus();
     };
     row.append(gcEl('span', 'gc-dot ' + (enabled ? 'on' : 'off')), gcEl('b', '', name), chip, gcEl('span', 'ov-s', text), when, connect);
@@ -228,6 +228,7 @@ function renderActivity(container, panel){
       guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
       guide.target = '_blank'; guide.rel = 'noopener noreferrer';
       if(!enabled) ex.appendChild(gcEl('p', '', t().ob_terms + ' ' + (id === 'pi' ? t().ob_pi_command_help + ' ' + t().ob_pi_merge_help : t().ob_command_help + ' ' + t().ob_merge_help)));
+      if(id === 'codex' && onboarding?.project === panel.project_dir && onboarding.agents?.some(a => a.id === 'codex' && a.hook === 'installed')) ex.appendChild(gcEl('p', '', t().ob_codex_trust));
       ex.append(commands, guide);
       container.appendChild(ex);
     }
@@ -239,7 +240,7 @@ function renderActivity(container, panel){
     if(items.length > 2){
       const more = gcEl('button', 'gc-b', t()[ovEventsOpen ? 'ov_collapse' : 'ov_expand']); more.type = 'button';
       more.setAttribute('aria-expanded', String(ovEventsOpen));
-      more.onclick = () => { ovEventsOpen = !ovEventsOpen; renderActivity(container, panel); };
+      more.onclick = () => { ovEventsOpen = !ovEventsOpen; renderActivity(container, panel, onboarding); };
       line.appendChild(more);
     }
     container.appendChild(line);

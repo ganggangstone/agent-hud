@@ -52,14 +52,11 @@ function renderOnboarding(data, forceOpen = false){
     if(data.agents.length) agents.appendChild(gcEl('p', '', t().ob_agent_help));
     if(!data.agents.length) agents.appendChild(gcEl('p', '', t().ob_no_agents));
     for(const agent of data.agents){
-      const status = agent.hook === 'installed' ? t().ob_installed : agent.hook === 'missing' ? t().ob_missing : t().ob_unknown;
-      const enabled = agent.enabled === true ? t().ob_observe_on : agent.enabled === false ? t().ob_observe_off : t().ob_observe_unknown;
+      if(agent.hook === 'installed' && agent.enabled === true) continue;
       const line = gcEl('div', 'ob-agent');
       line.appendChild(gcEl('span', '', agent.name || agent.id));
-      const connection = gcEl('span', 'tooltag', agent.id === 'agy' && !data.project ? t().ob_select_project : status);
-      connection.title = t().ob_hook_tip;
-      line.append(connection, gcEl('span', 'tooltag', enabled));
-      if(agent.id === 'codex' && agent.hook === 'installed') line.appendChild(gcEl('span', '', t().ob_codex_trust));
+      if(agent.id === 'agy' && !data.project) line.appendChild(gcEl('span', '', t().ob_select_project));
+      if(agent.id === 'codex' && agent.hook === 'installed' && !data.project) line.appendChild(gcEl('span', '', t().ob_codex_trust));
       if(agent.hook !== 'installed' || agent.enabled !== true){
         const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
         if(command){
@@ -111,7 +108,7 @@ function paintBody(d){
   const overviewGroups = activeTab === 'Activity'
     ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
   const activityState = activeTab === 'Activity'
-    ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), ovEventsOpen, openActivityConnection])
+    ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), d.onboarding, ovEventsOpen, openActivityConnection])
     : activeTab === 'Worktrees'
     ? JSON.stringify([lang, panel, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)]) : '';
   if(activityState && app.dataset.activity === activityState

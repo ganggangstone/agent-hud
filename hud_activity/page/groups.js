@@ -447,7 +447,7 @@ function renderGroupsTab(c, p, d, sp){
 
 function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
-    if(p.title === 'Activity') renderOverview(c, p, overviewGroups, overviewModel(d, p, overviewGroups, sp));
+    if(p.title === 'Activity') renderOverview(c, p, overviewGroups, overviewModel(d, p, overviewGroups, sp), d.onboarding);
     else if(p.title === 'Groups') renderGroupsTab(c, p, d, sp);
     else if(p.title === 'Worktrees') renderWorktreeBoard(c, p);
     else if(p.files){
