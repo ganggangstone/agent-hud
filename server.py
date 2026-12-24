@@ -112,7 +112,7 @@ def project_repos(projects):
         for path in sorted(paths, key=lambda x: (x.count(os.sep), x)):
             parents = [p for p in roots if path.startswith(p.rstrip(os.sep) + os.sep)]
             place = git_place(path)
-            roots[path] = max(parents, key=len) if parents else (place[0] if place else path)
+            roots[path] = roots[max(parents, key=len)] if parents else (place[0] if place else path)
         _project_repos_cache.update(paths=paths, at=now, value=roots)
         return dict(roots)
 
