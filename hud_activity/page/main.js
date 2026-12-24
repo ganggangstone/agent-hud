@@ -3,7 +3,7 @@ const onboardingCopiedUntil = {};
 let onboardingSignature = '';
 function renderOnboarding(data, forceOpen = false){
   const host = document.getElementById('onboarding');
-  if(!data) { host.replaceChildren(); onboardingSignature = ''; return; }
+  if(!data || activeTab !== 'Activity') { host.replaceChildren(); onboardingSignature = ''; return; }
   const done = [data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true),
     data.project_count > 0, !!data.sessions, data.group_count > 0];
   const all = done.every(Boolean), next = done.indexOf(false);
@@ -127,7 +127,7 @@ function paintBody(d){
     const c = gcEl('div', 'card wide');
     c.appendChild(gcEl('h1', '', t().ob_settings));
     const b = gcEl('button', 'gc-b', t().ob_show); b.type = 'button';
-    b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; renderOnboarding(d.onboarding, true); };
+    b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; selectTab('Activity'); renderOnboarding(d.onboarding, true); };
     c.appendChild(b);
     const group = d.panels.find(panel => panel.groups)?.groups?.find(item => item.assigned);
     if(group && typeof groupAgentLines === 'function'){

@@ -115,6 +115,7 @@ if(activeTab === 'Overview') activeTab = 'Activity';
 if(!TABS.includes(activeTab)) activeTab = TABS[0];
 function selectTab(tab){
   activeTab = tab;
+  renderOnboarding(lastState && lastStateUrl === stateUrl() ? lastState.onboarding : null);
   localStorage.setItem('agent-hud-tab', tab);
   renderTabs();
   // 탭 본문은 서버 응답을 기다리지 않고 마지막 상태로 먼저 그린다. 이 함수를 거치는 모든 호출이 같다.

@@ -1309,7 +1309,7 @@ const localStorage = {getItem: k => dataStore[k] || null, setItem: (k,v) => data
 let copied = ''; const navigator = {clipboard: {writeText: async v => copied = v}};
 const window = {prompt(){ throw Error('unexpected prompt'); }};
 function gcEl(tag, cls, text){ const e = new El(tag); e.className = cls; if(text) e.textContent = text; return e; }
-let lang = 'en'; const t = () => T[lang];
+let lang = 'en', activeTab = 'Activity'; const t = () => T[lang];
 let lastState = {panels: [{files: [], sync_project: '/p'}]}, lastStateUrl = '/s', saveFormRequest, saveCurrentSwitchesRequest, selectedProject = '';
 const selectTab = () => {}, rerender = () => {}, stateUrl = () => '/s', tick = () => {};
 const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () => {}, renderPeriod = () => {}, renderTabs = () => {};
@@ -1317,6 +1317,8 @@ const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () 
 (async () => {
 const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', enabled_skills:1, commands:{claude:{enable:"connect command"}}};
 renderOnboarding(d);
+activeTab = 'Groups'; renderOnboarding(d); assert.strictEqual(host.children.length, 0);
+activeTab = 'Activity'; renderOnboarding(d); assert(host.children.length);
 assert(host.textContent.includes('1/4 complete'));
 assert(host.textContent.includes('Activity recording off'));
 assert(host.find(e => e.className === 'tooltag' && e.title?.startsWith('[hook] ')).length);
