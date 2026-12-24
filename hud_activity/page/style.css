@@ -48,9 +48,9 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .sb-count{font-weight:400;text-transform:none;letter-spacing:0}
 .sb-sum{flex:none;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:10px 9px;display:flex;flex-direction:column;gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
 .sb-sum[hidden]{display:none}
-.sb-sum .r{display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
-.sb-sum .r>span{flex:none}
-.sb-sum .r>b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.sb-sum .r{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;white-space:normal}
+.sb-sum .r>span{min-width:0;overflow-wrap:anywhere}
+.sb-sum .r>b{min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:11px}
 .sb-sum .r b{font-weight:600}
 .sb-sum .t{font-weight:700}
 .sb-sum .t i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--on);margin-right:6px;vertical-align:middle}
