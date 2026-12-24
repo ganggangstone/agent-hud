@@ -223,9 +223,9 @@ function renderSidebarList(){
   const list = (p && p.known_projects) || [];
   const q = sidebarQuery.trim().toLowerCase();
   const matches = pr => !q || pr.toLowerCase().includes(q);
-  // 이름이 같은 폴더가 둘 이상이면(예: 여러 워크스페이스의 build/) 상위 폴더명을 옆에 붙인다.
-  const nameCounts = {};
-  for(const pr of list) nameCounts[baseName(pr)] = (nameCounts[baseName(pr)] || 0) + 1;
+  // 전체 목록의 표시 이름을 비교해, 검색이나 그룹 구분과 관계없이 중복을 표시한다.
+  const nameCounts = new Map();
+  for(const pr of list) nameCounts.set(baseName(pr), (nameCounts.get(baseName(pr)) || 0) + 1);
 
   function group(labelKey, paths){
     const shown = paths.filter(matches);
@@ -242,12 +242,14 @@ function renderSidebarList(){
       it.className = 'sb-item' + (path === p.project_dir ? ' active' : '') + (favorites.includes(path) ? ' pinned' : '');
       it.title = path;
       const dot = document.createElement('span'); dot.className = 'sb-dot' + (path === p.project_dir ? '' : ' idle');
-      const name = document.createElement('span'); name.className = 'sb-name'; name.textContent = baseName(path);
+      const name = document.createElement('span'); name.className = 'sb-name';
+      const label = nameCounts.get(baseName(path)) > 1 && parentName(path)
+        ? parentName(path) + ' / ' + baseName(path) : baseName(path);
+      const characters = Array.from(label), middle = Math.ceil(characters.length / 2);
+      const start = document.createElement('span'); start.className = 'sb-name-start'; start.textContent = characters.slice(0, middle).join('');
+      const end = document.createElement('span'); end.className = 'sb-name-end'; end.textContent = characters.slice(middle).join('');
+      name.appendChild(start); name.appendChild(end);
       it.appendChild(dot); it.appendChild(name);
-      if(nameCounts[baseName(path)] > 1){
-        const parent = document.createElement('span'); parent.className = 'sb-parent'; parent.textContent = parentName(path);
-        it.appendChild(parent);
-      }
       const groupName = p.project_groups && p.project_groups[path];
       if(groupName){
         const grp = document.createElement('span'); grp.className = 'sb-grp'; grp.textContent = groupName;

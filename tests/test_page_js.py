@@ -1393,6 +1393,42 @@ const setTimeout=fn=>fn(),selectTab=()=>{},tick=async()=>{},postJSON=async (url,
     assert result.returncode == 0, f"처음 시작 그룹 저장 검사 실패:\n{result.stderr}"
 
 
+def check_sidebar_labels(js):
+    functions = js[js.index("function baseName(p)"):js.index("let sidebarQuery =")]
+    functions += js[js.index("function renderSidebarList()"):js.index("// ?open=<플러그인>")]
+    script = r"""
+const assert = require('assert');
+class El {
+  constructor(tag){this.tag=tag; this.children=[]; this._text=''; this.className='';}
+  set textContent(v){this._text=String(v);this.children=[];} get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
+  set innerHTML(v){this._html=v;this.children=[];this._text='';} appendChild(c){this.children.push(c);return c;}
+  find(f){return [...(f(this)?[this]:[]),...this.children.flatMap(c=>c.find(f))];}
+}
+const list = new El('list');
+const document = {createElement:t=>new El(t),getElementById:()=>({querySelector:()=>list})};
+const t = ()=>({sidebar_favorites:'Favorites',sidebar_recent:'Recent',sidebar_all:'All',pin_tip:'pin',unpin_tip:'unpin',forget_tip:'remove',add_project:'add',add_project_tip:'add',sidebar_no_match:'none'});
+let sidebarQuery='', lastPanels, favorites=['/one/alpha/dev'], recents={'/two/beta/dev':9}, picked='', removed='', pinned='';
+const chooseProject=p=>picked=p, forgetProject=p=>removed=p, toggleFavorite=p=>pinned=p;
+""" + functions + r"""
+lastPanels={known_projects:['/one/alpha/dev','/two/beta/dev','/third/unique','/long/folder/extraordinarily-long-name'],project_dir:'/one/alpha/dev',project_groups:{}};
+renderSidebarList();
+let items=list.find(e=>e.className.startsWith('sb-item'));
+assert.deepStrictEqual(items.map(e=>e.find(x=>x.className==='sb-name')[0].textContent),['alpha / dev','beta / dev','unique','extraordinarily-long-name']);
+assert.deepStrictEqual(items.map(e=>e.title),lastPanels.known_projects);
+assert(items[0].className.includes('active') && items[0].className.includes('pinned'));
+assert(items[0].find(e=>e.className==='sb-name-start').length && items[0].find(e=>e.className==='sb-name-end').length);
+items[1].onclick(); assert.strictEqual(picked,'/two/beta/dev');
+let stopped=false; items[1].find(e=>e.className==='sb-pin sb-rm')[0].onclick({stopPropagation(){stopped=true}}); assert(stopped); assert.strictEqual(removed,'/two/beta/dev');
+items[1].find(e=>e.className==='sb-pin')[0].onclick({stopPropagation(){}}); assert.strictEqual(pinned,'/two/beta/dev');
+lastPanels.known_projects.push('/a/constructor', '/b/constructor'); renderSidebarList();
+assert.deepStrictEqual(list.find(e=>e.className==='sb-name').map(e=>e.textContent).slice(-2),['a / constructor','b / constructor']);
+sidebarQuery='beta'; renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item'));
+assert.strictEqual(items.length,1); assert.strictEqual(items[0].find(e=>e.className==='sb-name')[0].textContent,'beta / dev');
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"폴더 이름 표시 검사 실패:\n{result.stderr}"
+
+
 def check_tab_click(js):
     """탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문이 바로 그려진다(#49).
     그룹 -> 스킬 -> 지침 순서로 누르고, 응답이 안 온 상태에서 본문을 본다."""
@@ -1683,6 +1719,7 @@ def main():
     check_headline_grouping(max(blocks, key=len))
     check_onboarding(max(blocks, key=len))
     check_onboarding_save(max(blocks, key=len))
+    check_sidebar_labels(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
     check_worktree_board(max(blocks, key=len))
     check_type_scale()
