@@ -10,8 +10,14 @@ function renderHeadline(){
   const title = `<div class="r t"><span><i></i>${t().headline_title}</span></div>`;
   if(!rows.length){ el.innerHTML = title + `<div class="f">${t().headline_none}</div>`; return; }
   const first = rows[0][1];
-  el.innerHTML = title + rows.map(([a, v]) =>
-    `<div class="r"><span>${shortAgent(a)}${v.truncated ? ' <span class="f">' + t().hl_truncated + '</span>' : ''}</span><b class="${v.tokens === null ? 'dim' : ''}">${v.tokens === null ? t().hl_tok_na : t().hl_tok(v.tokens)}</b></div>`).join('')
+  const groups = new Map();
+  for(const [name, value] of rows){
+    const key = JSON.stringify([value.tokens, !!value.truncated]);
+    if(!groups.has(key)) groups.set(key, {names: [], value});
+    groups.get(key).names.push(shortAgent(name));
+  }
+  el.innerHTML = title + [...groups.values()].map(({names, value: v}) =>
+    `<div class="r"><span>${names.join(', ')}${v.truncated ? ' <span class="f">' + t().hl_truncated + '</span>' : ''}</span><b class="${v.tokens === null ? 'dim' : ''}">${v.tokens === null ? t().hl_tok_na : t().hl_tok(v.tokens)}</b></div>`).join('')
     + `<div class="r f"><span>${t().hl_instr(first.instructions)} · ${t().hl_skills(first.skills)}</span><a id="sbSumMore">${t().sb_sum_more}</a></div>`;
   document.getElementById('sbSumMore').onclick = () => { selectTab('Instructions & agents (read-only)'); rerender(); };
 }
@@ -90,8 +96,12 @@ function renderTokens(c, tk, agents){
   } else {
     box.className += ' loadline-off';
     line.textContent = t().skills_count(tk.skills) + ' · ' + (t().tok_hint[tk.state] || t().tok_hint.error);
+    const details = document.createElement('details');
+    const summary = document.createElement('summary'); summary.textContent = t().tok_setup_details;
     const cmd = document.createElement('code'); cmd.textContent = tk.setup; cmd.style.userSelect = 'all';
-    box.appendChild(cmd);
+    const copy = document.createElement('button'); copy.className = 'gc-b'; copy.type = 'button'; copy.textContent = t().tok_copy;
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(tk.setup); copy.textContent = t().tok_copied; } catch(e) { window.prompt(t().tok_copy, tk.setup); } };
+    details.appendChild(summary); details.appendChild(cmd); details.appendChild(copy); box.appendChild(details);
   }
   c.appendChild(box);
 }

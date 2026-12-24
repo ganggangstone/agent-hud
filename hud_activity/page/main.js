@@ -4,8 +4,9 @@ let onboardingSignature = '';
 function renderOnboarding(data, forceOpen = false){
   const host = document.getElementById('onboarding');
   if(!data) { host.replaceChildren(); onboardingSignature = ''; return; }
-  const all = data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true)
-    && data.project_count > 0 && data.sessions && data.group_count > 0;
+  const done = [data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true),
+    data.project_count > 0, !!data.sessions, data.group_count > 0];
+  const all = done.every(Boolean), next = done.indexOf(false);
   const completedBefore = localStorage.getItem('agent-hud-onboarding-complete') === '1';
   if(all && !completedBefore){ localStorage.setItem('agent-hud-onboarding-complete', '1'); if(!forceOpen) onboardingOpen = false; }
   onboardingWasComplete = all;
@@ -18,7 +19,8 @@ function renderOnboarding(data, forceOpen = false){
   const wrapper = gcEl('div', 'card onboarding');
   const details = gcEl('details', '');
   details.open = onboardingOpen === null ? !(all || completedBefore) : onboardingOpen;
-  const summary = gcEl('summary', '', t().ob_title);
+  const summary = gcEl('summary', '', t().ob_title + ' ');
+  summary.appendChild(gcEl('span', 'gc-pill', t().ob_progress(done.filter(Boolean).length)));
   summary.dataset.obKey = 'summary';
   summary.onclick = () => { onboardingOpen = !details.open; };
   details.appendChild(summary);
@@ -26,54 +28,66 @@ function renderOnboarding(data, forceOpen = false){
   close.dataset.obKey = 'close';
   close.onclick = () => { localStorage.setItem('agent-hud-onboarding-hidden', '1'); renderOnboarding(data); };
   wrapper.appendChild(close);
-  const row = (done, title, help) => {
+  const row = (index, title, help) => {
     const section = gcEl('section', 'ob-step');
-    section.append(gcEl('strong', '', (done ? '✓ ' : '○ ') + title));
-    if(help) section.appendChild(gcEl('p', '', help));
+    section.appendChild(gcEl('strong', '', (done[index] ? '✓ ' : '') + title));
+    if(!done[index] && index !== next) section.appendChild(gcEl('span', 'tooltag', t().ob_pending));
+    if(index === next && help) section.appendChild(gcEl('p', '', help));
     details.appendChild(section); return section;
   };
-  const copy = (label, value, key) => {
-    const b = gcEl('button', 'gc-b', onboardingCopiedUntil[value] > Date.now() ? t().ob_copied : label); b.type = 'button';
+  const copy = (label, value, key, primary = false) => {
+    const b = gcEl('button', 'gc-b' + (primary ? ' p' : ''), onboardingCopiedUntil[value] > Date.now() ? t().ob_copied : label); b.type = 'button';
     b.dataset.obKey = key;
     b.onclick = async () => { if(data.project && selectedProject && selectedProject !== data.project) return; try { await navigator.clipboard.writeText(value); onboardingCopiedUntil[value] = Date.now() + 4000; b.textContent = t().ob_copied; }
       catch(e) { window.prompt(label, value); } };
     return b;
   };
-  const agents = row(data.agents.length > 0 && data.agents.every(a => a.hook === 'installed' && a.enabled === true), t().ob_agents);
-  agents.appendChild(gcEl('p', '', t().ob_terms));
-  if(!data.agents.length) agents.appendChild(gcEl('p', '', t().ob_no_agents));
-  for(const agent of data.agents){
-    const status = agent.hook === 'installed' ? t().ob_installed : agent.hook === 'missing' ? t().ob_missing : t().ob_unknown;
-    const enabled = agent.enabled === true ? t().ob_observe_on : agent.enabled === false ? t().ob_observe_off : t().ob_observe_unknown;
-    const line = gcEl('div', 'ob-agent');
-    line.appendChild(gcEl('span', '', (agent.name || agent.id) + ' · ' + t().ob_hook + ': ' + (agent.id === 'agy' && !data.project ? t().ob_select_project : status) + ' · ' + enabled + (agent.id === 'codex' && agent.hook === 'installed' ? ' · ' + t().ob_codex_trust : '')));
-    if(agent.hook !== 'installed' || agent.enabled !== true){
-      const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
-      if(command) {
-        line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id));
-        line.appendChild(gcEl('p', '', agent.id === 'pi' ? (data.commands[agent.id]?.enable ? t().ob_pi_command_help : t().ob_pi_hook_only_help) : data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help));
-        const merge = gcEl('p', '', (agent.id === 'pi' ? t().ob_pi_merge_help : t().ob_merge_help) + ' ');
-        const link = gcEl('a', '', t().ob_merge_link); link.href = '#agent-hud-ai-setup'; merge.appendChild(link); line.appendChild(merge);
+  const agents = row(0, t().ob_agents);
+  const more = gcEl('details', 'ob-more');
+  more.appendChild(gcEl('summary', '', t().ob_details));
+  more.appendChild(gcEl('p', '', t().ob_terms));
+  let firstCommand = true;
+  if(next === 0){
+    if(data.agents.length) agents.appendChild(gcEl('p', '', t().ob_agent_help));
+    if(!data.agents.length) agents.appendChild(gcEl('p', '', t().ob_no_agents));
+    for(const agent of data.agents){
+      const status = agent.hook === 'installed' ? t().ob_installed : agent.hook === 'missing' ? t().ob_missing : t().ob_unknown;
+      const enabled = agent.enabled === true ? t().ob_observe_on : agent.enabled === false ? t().ob_observe_off : t().ob_observe_unknown;
+      const line = gcEl('div', 'ob-agent');
+      line.appendChild(gcEl('span', '', agent.name || agent.id));
+      const connection = gcEl('span', 'tooltag', agent.id === 'agy' && !data.project ? t().ob_select_project : status);
+      connection.title = t().ob_hook_tip;
+      line.append(connection, gcEl('span', 'tooltag', enabled));
+      if(agent.id === 'codex' && agent.hook === 'installed') line.appendChild(gcEl('span', '', t().ob_codex_trust));
+      if(agent.hook !== 'installed' || agent.enabled !== true){
+        const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
+        if(command){
+          line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id, firstCommand)); firstCommand = false;
+          more.appendChild(gcEl('p', '', (agent.name || agent.id) + ': ' + (agent.id === 'pi' ? (data.commands[agent.id]?.enable ? t().ob_pi_command_help : t().ob_pi_hook_only_help) : data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help)));
+          more.appendChild(gcEl('p', '', agent.id === 'pi' ? t().ob_pi_merge_help : t().ob_merge_help));
+        }
+        const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
+        guide.target = '_blank'; guide.rel = 'noopener noreferrer'; guide.dataset.obKey = 'guide-' + agent.id; more.appendChild(guide);
       }
-      const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
-      guide.target = '_blank'; guide.rel = 'noopener noreferrer'; guide.dataset.obKey = 'guide-' + agent.id; line.appendChild(guide);
+      agents.appendChild(line);
     }
-    agents.appendChild(line);
   }
-  row(data.project_count > 0, t().ob_project, data.project_count ? '' : t().ob_project_help);
-  row(data.sessions, t().ob_live, t().ob_live_help);
-  const group = row(data.group_count > 0, t().ob_group, t().ob_group_help);
-  const save = gcEl('button', 'gc-b', t().ob_save); save.type = 'button'; save.disabled = !data.project || !lastState?.panels.find(p => p.files)?.sync_project || !data.enabled_skills || !!selectedProject && selectedProject !== data.project;
-  if(!data.enabled_skills) save.title = t().ob_no_skills;
-  save.dataset.obKey = 'save';
-  save.onclick = () => { if(save.disabled) return; saveCurrentSwitchesRequest = data.project; saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
-  group.appendChild(save);
-  if(!data.enabled_skills) group.appendChild(gcEl('p', '', t().ob_no_skills));
-  const aiSetup = copy(t().ob_ai, t().ob_prompt, 'ai'); aiSetup.id = 'agent-hud-ai-setup'; details.appendChild(aiSetup);
-  details.appendChild(gcEl('p', '', t().ob_ai_help));
+  row(1, t().ob_project, t().ob_project_help);
+  row(2, t().ob_live, t().ob_live_help);
+  const group = row(3, t().ob_group, t().ob_group_help);
+  if(next === 3){
+    const save = gcEl('button', 'gc-b p', t().ob_save); save.type = 'button'; save.disabled = !data.project || !lastState?.panels.find(p => p.files)?.sync_project || !data.enabled_skills || !!selectedProject && selectedProject !== data.project;
+    if(!data.enabled_skills) save.title = t().ob_no_skills;
+    save.dataset.obKey = 'save';
+    save.onclick = () => { if(save.disabled) return; saveCurrentSwitchesRequest = data.project; saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
+    group.appendChild(save);
+    if(!data.enabled_skills) group.appendChild(gcEl('p', '', t().ob_no_skills));
+  }
+  const aiSetup = copy(t().ob_ai, t().ob_prompt, 'ai'); aiSetup.id = 'agent-hud-ai-setup'; more.appendChild(aiSetup);
+  more.appendChild(gcEl('p', '', t().ob_ai_help));
   const mcp = gcEl('p', '', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
   const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/' + (lang === 'ko' ? 'GUIDE.ko.md#mcp로-에이전트-연결' : 'GUIDE.md#connect-an-agent-with-mcp'); link.target = '_blank'; link.rel = 'noopener noreferrer';
-  link.dataset.obKey = 'mcp'; mcp.appendChild(link); details.appendChild(mcp); wrapper.appendChild(details); host.appendChild(wrapper);
+  link.dataset.obKey = 'mcp'; mcp.appendChild(link); more.appendChild(mcp); details.appendChild(more); wrapper.appendChild(details); host.appendChild(wrapper);
   if(focused) host.querySelector(`[data-ob-key="${focused}"]`)?.focus();
 }
 let stateRequest = 0;

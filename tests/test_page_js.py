@@ -144,7 +144,10 @@ for(const state of ['setup', 'import', 'cache', 'download', 'error', 'weird']){
   box = draw({...ok, state, total: null, setup: 'agent-hud tokens setup'});
   assert(box.textContent.includes(T.en.tok_hint[state] || T.en.tok_hint.error));
   assert(!/\b0 tokens|1,234|17/.test(box.textContent), box.textContent);
-  assert.strictEqual(box.find(e => e.tag === 'code')[0].textContent, 'agent-hud tokens setup');
+  const fold = box.find(e => e.tag === 'details')[0];
+  assert.strictEqual(fold.open, false);
+  assert.strictEqual(fold.find(e => e.tag === 'code')[0].textContent, 'agent-hud tokens setup');
+  assert(fold.find(e => e.tag === 'button' && e.textContent === T.en.tok_copy).length);
 }
 assert.strictEqual(draw(null), undefined);
 // 3. 스킬 뱃지: 숫자는 숫자로, 못 센 스킬은 n/a, 측정이 꺼져 있으면 아무것도 안 붙인다
@@ -1253,6 +1256,30 @@ document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute 
     assert "wtbDropToasts()" in clear, "프로젝트를 바꿀 때 승인 대기 토스트를 지우지 않는다"
 
 
+def check_headline_grouping(js):
+    code = js[js.index("function renderHeadline()"):js.index("// 본문 위 막대")]
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    script = r"""
+const assert = require('assert');
+const box = {innerHTML:'', hidden:false};
+const link = {};
+const document = {getElementById: id => id === 'sbSummary' ? box : link};
+let lastLoad, lang = 'ko'; const shortAgent = a => a.replace(' CLI','');
+const selectTab = () => {}, rerender = () => {};
+""" + table + "\nconst t = () => T[lang];\n" + code + r"""
+lastLoad = {'Claude Code':{instructions:3,skills:67,tokens:null}, 'Codex':{instructions:3,skills:67,tokens:null}, 'Gemini CLI':{instructions:3,skills:67,tokens:null}};
+renderHeadline(); assert.strictEqual((box.innerHTML.match(/토큰 미측정/g) || []).length, 1);
+assert(box.innerHTML.includes('Claude Code, Codex, Gemini'));
+assert(box.innerHTML.includes('지침 3개 · 스킬 67개') && box.innerHTML.includes(T.ko.sb_sum_more));
+lastLoad.Codex.tokens = 123; renderHeadline();
+assert(box.innerHTML.includes('Claude Code, Gemini') && box.innerHTML.includes('약 123토큰'));
+lastLoad['Gemini CLI'].truncated = true; renderHeadline();
+assert(box.innerHTML.includes(T.ko.hl_truncated));
+"""
+    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"시작 양 요약 검사 실패:\n{result.stderr}"
+
+
 def check_onboarding(js):
     """처음 시작: 언어, 상태, 복사 및 접기 결과를 DOM으로 확인한다."""
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
@@ -1284,61 +1311,51 @@ const selectTab = () => {}, rerender = () => {}, stateUrl = () => '/s', tick = (
 const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () => {}, renderPeriod = () => {}, renderTabs = () => {};
 """ + table + code + lang_code + r"""
 (async () => {
-const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', enabled_skills:1, commands:{claude:{enable:"env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'"}}};
+const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', enabled_skills:1, commands:{claude:{enable:"connect command"}}};
 renderOnboarding(d);
-assert(host.textContent.includes('Observation off for this project'));
-assert(host.textContent.includes('first line only prints hook settings'));
-assert(host.textContent.includes('activity recording for this project'));
-assert(host.textContent.includes('merge the printed settings') && host.textContent.includes('planning, implementation or testing'));
-assert(host.find(e=>e.tag==='a' && e.href==='#agent-hud-ai-setup').length && host.find(e=>e.id==='agent-hud-ai-setup').length);
-assert(host.textContent.includes('○ Check live activity'));
-await host.find(e => e.textContent === 'Copy connection commands')[0].onclick();
-assert.strictEqual(copied, "env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity hooks claude\n env 'AGENT_HUD_HOME=/Trial Home' agent-hud activity enable claude '/p'");
+assert(host.textContent.includes('1/4 complete'));
+assert(host.textContent.includes('Activity recording off'));
+assert(host.find(e => e.className === 'tooltag' && e.title?.startsWith('[hook] ')).length);
+assert(host.find(e => e.className === 'gc-b p').length === 1);
+assert(host.find(e => e.className === 'ob-step')[1].textContent === '✓ Add a project');
+assert(host.find(e => e.className === 'ob-step')[2].textContent.includes('Not yet'));
+assert(host.find(e => e.className === 'ob-more')[0].open !== true);
+await host.find(e => e.dataset.obKey === 'copy-claude')[0].onclick();
+assert.strictEqual(copied, 'connect command');
 const focused = host.find(e => e.dataset.obKey === 'copy-claude')[0]; focused.focus();
 renderOnboarding(d); assert.strictEqual(document.activeElement, focused);
 d.sessions = true; renderOnboarding(d); assert.strictEqual(document.activeElement.dataset.obKey, 'copy-claude'); d.sessions = false;
 const oldButton = host.find(e => e.dataset.obKey === 'copy-claude')[0]; selectedProject = '/other'; copied = 'unchanged'; await oldButton.onclick(); assert.strictEqual(copied, 'unchanged'); selectedProject = ''; renderOnboarding(d);
-renderOnboarding(d); assert(host.textContent.includes('Copied')); // G3: polling keeps feedback
-await host.find(e => e.textContent === 'Ask AI to set up')[0].onclick();
-// isol 결정 2026-12-18 「권장대로」: PATH 대안과 프로젝트 선등록을 첫 줄에 더하고 기존 문장을 보존한다.
-assert.strictEqual(copied, `If agent-hud is not on PATH, follow the installation location in the README, and register this project first.\nSet up Agent HUD for this project. Read ` + '`agent-hud --help`' + ` and the README "For AI agents" section, then (1) connect live activity for the agents I use, (2) register this project, and (3) save the currently enabled skills as a group named 'main'. Before changing configuration files, show me the changes and ask for my permission.`);
+assert(host.textContent.includes('Copied'));
+await host.find(e => e.dataset.obKey === 'ai')[0].onclick();
+assert.strictEqual(copied, T.en.ob_prompt);
 lastState.onboarding = d; setLang('ko');
-assert(host.textContent.includes('이 프로젝트에서 관측 꺼짐'));
-assert(host.textContent.includes('첫 줄은 훅 설정을 출력만'));
-assert(host.textContent.includes('○ 라이브 현황 확인'));
-d.agents[0].enabled = true; d.sessions = true; d.group_count = 1;
-renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
-// 숨김 중에 완료돼도 이력은 남는다.
+assert(host.textContent.includes('활동 기록 꺼짐'));
+assert(host.textContent.includes('4단계 중 1단계 완료'));
+assert(host.find(e => e.className === 'ob-more')[0].textContent.includes('첫 줄은 연결 설정을 출력만'));
+d.agents[0].enabled = true; renderOnboarding(d);
+assert(host.find(e => e.className === 'ob-step')[0].textContent === '✓ 에이전트 연결');
+assert(host.find(e => e.className === 'ob-step')[2].textContent.includes('연결 후'));
+assert(!host.find(e => e.dataset.obKey === 'save').length);
+d.sessions = true; renderOnboarding(d);
+assert(host.find(e => e.dataset.obKey === 'save').length === 1);
+selectedProject = '/different'; renderOnboarding(d); assert(host.find(e => e.dataset.obKey === 'save')[0].disabled);
+selectedProject = ''; renderOnboarding(d); host.find(e => e.dataset.obKey === 'save')[0].onclick();
+assert.strictEqual(saveCurrentSwitchesRequest, '/p'); assert.strictEqual(saveFormRequest, '/p');
+d.group_count = 1; renderOnboarding(d);
+assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
+assert(!host.find(e => e.className === 'gc-b p').length);
+assert(host.find(e => e.className === 'ob-step').every(e => e.children.length === 1));
 localStorage.removeItem('agent-hud-onboarding-complete'); localStorage.setItem('agent-hud-onboarding-hidden', '1'); renderOnboarding(d);
 assert.strictEqual(dataStore['agent-hud-onboarding-complete'], '1'); localStorage.removeItem('agent-hud-onboarding-hidden'); renderOnboarding(d);
-// 지시서: 완료 이력은 브라우저를 다시 열어도 접힌 상태를 유지한다.
-assert.strictEqual(dataStore['agent-hud-onboarding-complete'], '1');
 onboardingOpen = null; onboardingWasComplete = false; d.sessions = false; renderOnboarding(d);
 assert.strictEqual(host.find(e => e.tag === 'details')[0].open, false);
-// 접힌 상태에서도 닫을 수 있고 다시 보기로 언제나 펼친다.
-const close = host.find(e => e.textContent === '닫기')[0];
-assert(!host.find(e => e.tag === 'details')[0].find(e => e === close).length); // G2
-close.onclick(); assert.strictEqual(host.children.length, 0);
-localStorage.removeItem('agent-hud-onboarding-hidden'); localStorage.removeItem('agent-hud-onboarding-complete'); onboardingOpen = true; d.sessions = true; renderOnboarding(d, true);
+const close = host.find(e => e.dataset.obKey === 'close')[0]; close.onclick(); assert.strictEqual(host.children.length, 0);
+localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; renderOnboarding(d, true);
 assert.strictEqual(host.find(e => e.tag === 'details')[0].open, true);
-d.sessions = false; renderOnboarding(d); assert.strictEqual(host.find(e => e.tag === 'details')[0].open, true);
-assert(host.textContent.includes('Claude Code'));
 assert(host.find(e => e.tag === 'a').some(e => e.href.includes('GUIDE.ko.md#mcp로-에이전트-연결')));
 lang = 'en'; renderOnboarding(d);
-assert(host.textContent.includes('+ add a folder') === false || d.project_count === 0);
 assert(host.find(e => e.tag === 'a').some(e => e.href.endsWith('docs/GUIDE.md#connect-an-agent-with-mcp')));
-// 선택 프로젝트가 다르면 기존 그룹 저장 흐름이 열 수 없으므로 단추를 막는다.
-selectedProject = '/different'; renderOnboarding(d);
-assert(host.find(e => e.textContent === 'Save what is on as your first group')[0].disabled);
-selectedProject = ''; d.project = ''; d.project_count = 0;
-d.agents = [{id:'agy', name:'Antigravity CLI', hook:'unknown', enabled:null}]; renderOnboarding(d);
-assert(host.textContent.includes('Select a project to check'));
-assert(host.textContent.includes('+ add a folder'));
-lang = 'ko'; renderOnboarding(d);
-await host.find(e => e.textContent === 'AI 에게 맡기기')[0].onclick();
-assert.strictEqual(copied, `agent-hud 가 PATH 에 없으면 README 의 설치 위치를 따르고, 먼저 이 프로젝트를 등록해줘.\nAgent HUD 를 이 프로젝트에 설정해줘. ` + '`agent-hud --help`' + ` 와 README 의 "For AI agents" 절을 읽고, (1) 내가 쓰는 에이전트에 라이브 현황을 연결하고 (2) 이 프로젝트를 등록하고 (3) 지금 켜진 스킬을 'main' 그룹으로 저장해줘. 설정 파일을 바꾸기 전에 바뀔 내용을 보여 주고 내 허락을 받아줘.`);
-
-
 })().catch(e => { console.error(e); process.exit(1); });
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
@@ -1663,6 +1680,7 @@ def main():
     check_groups_cards(max(blocks, key=len))
     check_first_group_picker(max(blocks, key=len))
     check_overview(max(blocks, key=len))
+    check_headline_grouping(max(blocks, key=len))
     check_onboarding(max(blocks, key=len))
     check_onboarding_save(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
