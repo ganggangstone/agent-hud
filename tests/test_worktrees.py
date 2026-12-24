@@ -291,6 +291,48 @@ def main():
             hud.auto_apply_worktrees_once()
         policy = hud.read_json(hud.WORKTREE_FILE)['repos'][common]
         assert str(changed) not in policy['seen'] and str(changed) not in policy['results']
+        # The actual poll prunes only repositories with group auto enabled.
+        ledger = hud.read_json(hud.WORKTREE_FILE)
+        ledger['repos'][common]['seen'] = [r['path'] for r in hud.git_worktrees(hud.git_repository(str(group_repo)))] + ['/missing-group']
+        disabled_common = hud.git_repository(str(main_repo))['common_dir']
+        ledger['repos'][disabled_common]['seen'].append('/missing-skill-only')
+        hud.write_json(hud.WORKTREE_FILE, ledger)
+        with patch.object(hud.time, 'time', return_value=100): hud.auto_apply_worktrees_once()
+        ledger = hud.read_json(hud.WORKTREE_FILE)
+        assert ledger['repos'][common]['gone_at']['/missing-group'] == 100
+        assert 'gone_at' not in ledger['repos'][disabled_common]
+        with patch.object(hud.time, 'time', return_value=100 + 30 * 24 * 60 * 60): hud.auto_apply_worktrees_once()
+        ledger = hud.read_json(hud.WORKTREE_FILE)
+        assert '/missing-group' not in ledger['repos'][common]['seen']
+        assert '/missing-skill-only' in ledger['repos'][disabled_common]['seen']
+        # Group history expires only when missing and not protected by a result or override.
+        month = 30 * 24 * 60 * 60
+        history = {'seen': ['gone', 'returned', 'overridden', 'result'],
+                   'overrides': {'overridden': {}}, 'results': {'result': {}}, 'gone_at': {'returned': 1}}
+        hud._prune_group_seen(history, [{'path': 'returned'}], 100)
+        assert history['gone_at'] == {'gone': 100}
+        hud._prune_group_seen(history, [{'path': 'returned'}], 100 + month - 1)
+        assert 'gone' in history['seen']
+        hud._prune_group_seen(history, [{'path': 'returned'}], 100 + month)
+        assert history['seen'] == ['overridden', 'result', 'returned'] and 'gone_at' not in history
+        history = {'seen': ['again']}
+        hud._prune_group_seen(history, [], 100)
+        hud._prune_group_seen(history, [{'path': 'again'}], 101)
+        assert history['seen'] == ['again'] and 'gone_at' not in history
+
+        # Simulated clock: idle repositories sleep 15s, active watchers poll every 2s.
+        def wait_with_snapshots(snapshots):
+            clock = [0]; sleeps = []; seq = iter(snapshots)
+            def tick(seconds): sleeps.append(seconds); clock[0] += seconds
+            with patch.object(hud, '_worktree_watch_snapshot', side_effect=lambda: next(seq)), \
+                 patch.object(hud.time, 'monotonic', side_effect=lambda: clock[0]), \
+                 patch.object(hud.time, 'sleep', side_effect=tick):
+                hud._worktree_wait_for_next_poll()
+            return sleeps
+        assert wait_with_snapshots([{}, {}]) == [15]
+        assert wait_with_snapshots([{'repo': 1}, {'repo': 2}]) == [2]
+        assert wait_with_snapshots([{'repo': None}, {'repo': 3}]) == [2]
+        assert wait_with_snapshots([{'repo': 1}] * 9) == [2, 2, 2, 2, 2, 2, 2, 1]
         print('PASS (real Git worktrees, preservation, manual and automatic application)')
 
 
