@@ -2114,6 +2114,37 @@ def set_worktree_policy(project, config, enabled):
             return {"ok": False, "error": str(e)}
 
 
+def set_worktree_group_auto(project, enabled):
+    with _worktree_transaction():
+        try:
+            repo = git_repository(project)
+            if not repo or local_path(project) != repo["root"]:
+                raise ValueError("select a repository checkout root")
+            data = read_json(WORKTREE_FILE)
+            policy = data.setdefault("repos", {}).setdefault(repo["common_dir"], {})
+            if enabled:
+                if not read_json(SETS_FILE, {}).get(repo["common_dir"]):
+                    raise ValueError("no group assigned")
+                rows = git_worktrees(repo)
+                if rows is None:
+                    raise ValueError("could not read worktree list")
+                policy.update(project=repo["root"], seen=[row["path"] for row in rows])
+            policy["group_auto"] = enabled
+            write_json(WORKTREE_FILE, data, ensure_ascii=False, indent=2)
+            return {"ok": True}
+        except (ValueError, OSError) as e:
+            return {"ok": False, "error": str(e)}
+
+
+def _worktree_checkout_ready(common, path):
+    gitdir = _git_read(path, "rev-parse", "--absolute-git-dir")
+    if not gitdir:
+        return False
+    gitdir = local_path(gitdir.removesuffix("\n"))
+    root = local_path(os.path.join(common, "worktrees"))
+    return bool(gitdir and root and os.path.dirname(gitdir) == root and os.path.isfile(os.path.join(gitdir, "index")))
+
+
 def set_worktree_override(project, target, mode, config=None):
     with _worktree_transaction():
         try:
@@ -2139,11 +2170,13 @@ def set_worktree_override(project, target, mode, config=None):
 
 
 def auto_apply_worktrees_once():
+    pending = []
     with _worktree_transaction():
         data = read_json(WORKTREE_FILE)
         before = json.dumps(data, sort_keys=True)
         for common, policy in data.get("repos", {}).items():
-            if not policy.get("enabled"):
+            group_auto = bool(policy.get("group_auto"))
+            if not group_auto and not policy.get("enabled"):
                 continue
             repo = git_repository(policy.get("project"))
             if not repo or repo["common_dir"] != common:
@@ -2152,6 +2185,14 @@ def auto_apply_worktrees_once():
             if rows is None:
                 continue
             seen = set(policy.get("seen", []))
+            if group_auto:
+                group = read_json(SETS_FILE, {}).get(common)
+                if group:
+                    for row in rows:
+                        path = row["path"]
+                        if row["available"] and path not in seen and _worktree_checkout_ready(common, path):
+                            pending.append((common, path, group))
+                continue
             targets = set(policy.get("targets", []))
             for row in rows:
                 path = row["path"]
@@ -2177,6 +2218,21 @@ def auto_apply_worktrees_once():
             policy.update(seen=sorted(seen), targets=sorted(targets))
         if json.dumps(data, sort_keys=True) != before:
             write_json(WORKTREE_FILE, data, ensure_ascii=False, indent=2)
+    results = [(common, path, group, assign_set(group, path)) for common, path, group in pending]
+    if results:
+        with _worktree_transaction():
+            data = read_json(WORKTREE_FILE)
+            assigned = read_json(SETS_FILE, {})
+            changed = False
+            for common, path, group, (ok, error) in results:
+                policy = data.get("repos", {}).get(common, {})
+                if not policy.get("group_auto") or assigned.get(common) != group:
+                    continue
+                policy["seen"] = sorted(set(policy.get("seen", [])) | {path})
+                policy.setdefault("results", {})[path] = {"ok": ok, "error": error, "rows": [], "at": time.time()}
+                changed = True
+            if changed:
+                write_json(WORKTREE_FILE, data, ensure_ascii=False, indent=2)
 
 
 def _worktree_apply_loop():
@@ -2228,7 +2284,7 @@ def collect_worktrees(project):
                              for d in config["dirs"] for sk in config["skills"]] if config and row["available"] else []
     return {"common_dir": repo["common_dir"], "rows": rows or [], "query_failed": rows is None,
             "task_group": read_json(SETS_FILE, {}).get(repo["common_dir"]),
-            "can_apply": local_path(project) == repo["root"], "enabled": bool(policy.get("enabled")),
+            "can_apply": local_path(project) == repo["root"], "enabled": bool(policy.get("enabled")), "group_auto": bool(policy.get("group_auto")),
             "config": policy.get("config"), "skills": skills, "poll_seconds": WORKTREE_POLL_SECONDS}
 
 
@@ -5985,6 +6041,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 result = apply_worktree_skills(project, payload.get("targets"), config)
             elif action == "policy" and isinstance(payload.get("enabled"), bool):
                 result = set_worktree_policy(project, config, payload["enabled"])
+            elif action == "group_auto" and isinstance(payload.get("enabled"), bool):
+                result = set_worktree_group_auto(project, payload["enabled"])
             elif action == "override":
                 result = set_worktree_override(project, payload.get("target"), payload.get("mode"), config)
             else:

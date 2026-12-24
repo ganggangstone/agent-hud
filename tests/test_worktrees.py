@@ -37,7 +37,9 @@ def skill(path):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
+        os.environ['HOME'] = str(base / 'fake-home')
         os.environ['AGENT_HUD_HOME'] = str(base / 'hud')
+        os.environ['CODEX_HOME'] = str(base / 'fake-home/.codex')
         spec = importlib.util.spec_from_file_location('hud', ROOT / 'server.py')
         hud = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hud)
@@ -167,6 +169,7 @@ def main():
                     return json.load(response)
             p = {'project': str(main_repo), 'action': 'preview', 'targets': [str(wt)], 'config': config}
             assert request(p)['ok']
+            assert request({'project': str(main_repo), 'action': 'group_auto', 'enabled': True}) == {'ok': False, 'error': 'no group assigned'}
             assert not request({**p, 'targets': [str(other)]})['ok']
             assert not request({**p, 'project': str(sub)})['ok']
             assert not request({**p, 'action': 'apply', 'targets': [str(dead)]})['ok']
@@ -230,6 +233,64 @@ def main():
         git(main_repo, 'worktree', 'remove', '--force', str(new))
         hud.auto_apply_worktrees_once()
         assert not new.exists()
+        # Group auto policy: no existing checkout is changed; new checkouts wait for index.
+        group_repo = repo(base / 'group-repo')
+        (group_repo / 'tracked').write_text('fixture')
+        git(group_repo, 'add', 'tracked')
+        git(group_repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'tracked')
+        common = hud.git_repository(str(group_repo))['common_dir']
+        hud.HOME, hud.CLAUDE_DIR = str(base / 'fake-home'), str(base / 'fake-home/.claude')
+        hud.write_json(hud.MODES_FILE, {'Work': {'skills': ['sample'], 'sources': {'sample': src}}})
+        assert hud.set_worktree_group_auto(str(group_repo), True) == {'ok': False, 'error': 'no group assigned'}
+        hud.write_json(hud.SETS_FILE, {common: 'Work'})
+        existing = base / 'group-existing'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(existing))
+        assert hud.set_worktree_policy(str(group_repo), config, True)['ok']
+        assert hud.set_worktree_group_auto(str(group_repo), True)['ok']
+        hud.auto_apply_worktrees_once()
+        assert str(existing) not in hud.read_json(hud.SETS_FILE)
+        assert hud.collect_worktrees(str(group_repo))['group_auto'] is True
+        future = base / 'group-future'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(future))
+        index = Path(git(future, 'rev-parse', '--absolute-git-dir')) / 'index'
+        saved_index = index.with_name('index.saved'); index.rename(saved_index)
+        hud.auto_apply_worktrees_once()
+        assert str(future) not in hud.read_json(hud.WORKTREE_FILE)['repos'][common]['seen']
+        saved_index.rename(index)
+        with patch.object(hud, '_apply_worktree_skills', wraps=hud._apply_worktree_skills) as link_apply:
+            hud.auto_apply_worktrees_once()
+            assert link_apply.call_count == 0
+        assert hud.read_json(hud.SETS_FILE)[str(future)] == 'Work'
+        result = hud.read_json(hud.WORKTREE_FILE)['repos'][common]['results'][str(future)]
+        assert result['ok'] and result['rows'] == [] and result['at']
+        assert not (future / '.agents/skills.json').exists() and not (future / '.codex/config.toml').exists()
+        assert hud.set_worktree_group_auto(str(group_repo), False)['ok']
+        off = base / 'group-off'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(off))
+        hud.auto_apply_worktrees_once(); assert str(off) not in hud.read_json(hud.SETS_FILE)
+        assert hud.set_worktree_group_auto(str(group_repo), True)['ok']
+        raced = base / 'group-raced'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(raced))
+        original_assign = hud.assign_set
+        def disable_during_apply(group, path):
+            result = original_assign(group, path)
+            assert hud.set_worktree_group_auto(str(group_repo), False)['ok']
+            return result
+        with patch.object(hud, 'assign_set', disable_during_apply):
+            hud.auto_apply_worktrees_once()
+        policy = hud.read_json(hud.WORKTREE_FILE)['repos'][common]
+        assert str(raced) not in policy['seen'] and str(raced) not in policy['results']
+        assert hud.set_worktree_group_auto(str(group_repo), True)['ok']
+        failed = base / 'group-failed'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(failed))
+        with patch.object(hud, 'assign_set', return_value=(False, 'fixture failure')) as attempt:
+            hud.auto_apply_worktrees_once(); hud.auto_apply_worktrees_once()
+            assert attempt.call_count == 1
+        result = hud.read_json(hud.WORKTREE_FILE)['repos'][common]['results'][str(failed)]
+        assert not result['ok'] and result['error'] == 'fixture failure'
+        changed = base / 'group-changed'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(changed))
+        def change_group(group, path):
+            hud.write_json(hud.SETS_FILE, {common: 'Other'})
+            return True, ''
+        with patch.object(hud, 'assign_set', change_group):
+            hud.auto_apply_worktrees_once()
+        policy = hud.read_json(hud.WORKTREE_FILE)['repos'][common]
+        assert str(changed) not in policy['seen'] and str(changed) not in policy['results']
         print('PASS (real Git worktrees, preservation, manual and automatic application)')
 
 

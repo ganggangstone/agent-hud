@@ -20,7 +20,9 @@ def main():
         root = Path(directory).resolve()
         home = root / "home"
         data = root / "hud"
+        os.environ["HOME"] = str(home)
         os.environ["AGENT_HUD_HOME"] = str(data)
+        os.environ["CODEX_HOME"] = str(home / ".codex")
         spec = importlib.util.spec_from_file_location("hud", ROOT / "server.py")
         hud = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hud)

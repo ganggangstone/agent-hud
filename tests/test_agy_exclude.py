@@ -26,7 +26,7 @@ class AgyExcludeTest(unittest.TestCase):
         self.home.mkdir()
         self.data = base / "hud"
         self.data.mkdir()
-        self.env = patch.dict(os.environ, {"HOME": str(self.home), "AGENT_HUD_HOME": str(self.data)})
+        self.env = patch.dict(os.environ, {"HOME": str(self.home), "AGENT_HUD_HOME": str(self.data), "CODEX_HOME": str(self.home / ".codex")})
         self.env.start()
         spec = importlib.util.spec_from_file_location("agy_hud", ROOT / "server.py")
         self.hud = importlib.util.module_from_spec(spec)
