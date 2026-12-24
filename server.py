@@ -6152,11 +6152,11 @@ def cli_groups(args=()):
         if not ok:
             print(error, file=sys.stderr)
             return 1
-        print(f'"{args[1].strip()}" Task Group 저장')
+        print(f'"{args[1].strip()}" 작업 그룹 저장')
         return 0
     sets = read_sets()
     if not sets:
-        print("정의된 Task Group이 없습니다. 대시보드에서 만들 수 있습니다.")
+        print("정의된 작업 그룹이 없습니다. 대시보드에서 만들 수 있습니다.")
         return 0
     here = os.path.abspath(os.getcwd())
     try:
@@ -6207,7 +6207,7 @@ def cli_apply(group, project_dir, agy_fingerprint=None, approved_paths=()):
         print(f"폴더가 없습니다: {project_dir}", file=sys.stderr)
         return 1
     if group and group not in read_sets():
-        print(f"해당 Task Group이 없습니다: {group}", file=sys.stderr)
+        print(f"해당 작업 그룹이 없습니다: {group}", file=sys.stderr)
         print("agent-hud groups 로 목록을 볼 수 있습니다.", file=sys.stderr)
         return 1
     try:
@@ -6541,11 +6541,11 @@ def cli_worktrees(args):
 
 USAGE = """agent-hud                      대시보드를 띄웁니다
 agent-hud open                 대시보드를 브라우저로 엽니다 (꺼져 있으면 띄운 뒤 엽니다)
-agent-hud groups               Task Group 목록
-agent-hud groups save <이름> [폴더]  현재 스위치를 Task Group으로 저장
+agent-hud groups               작업 그룹 목록
+agent-hud groups save <이름> [폴더]  현재 스위치를 작업 그룹으로 저장
 agent-hud groups agy-plugins <이름> <JSON 배열|null>  agy 플러그인 선택 저장
 agent-hud groups codex-plugins <이름> <JSON 배열|null>  Codex 플러그인 선택 저장
-agent-hud apply <Task Group> [폴더]  폴더에 적용 (기본은 현재 폴더)
+agent-hud apply <작업 그룹> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
 agent-hud apply <이름|--off> [폴더] --agy-fingerprint <지문> --approve-agy-files [파일...]  승인 적용
 agent-hud apply <이름|--off> --repo [폴더]  같은 저장소의 현재 워크트리에 적용 또는 해제
