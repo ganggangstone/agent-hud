@@ -143,6 +143,7 @@ assert.strictEqual(box.textContent, '0 skills · ≈0 tokens');
 for(const state of ['setup', 'import', 'cache', 'download', 'error', 'weird']){
   box = draw({...ok, state, total: null, setup: 'agent-hud tokens setup'});
   assert(box.textContent.includes(T.en.tok_hint[state] || T.en.tok_hint.error));
+  if(state === 'setup') assert.strictEqual(box.textContent.split(T.en.tok_setup_details).length - 1, 1);
   assert(!/\b0 tokens|1,234|17/.test(box.textContent), box.textContent);
   const fold = box.find(e => e.tag === 'details')[0];
   assert.strictEqual(fold.open, false);

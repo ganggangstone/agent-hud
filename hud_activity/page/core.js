@@ -95,7 +95,7 @@ function renderTokens(c, tk, agents){
       : t().tok_head_part(tk.encoding, tk.total, tk.measured, tk.skills);
   } else {
     box.className += ' loadline-off';
-    line.textContent = t().skills_count(tk.skills) + ' · ' + (t().tok_hint[tk.state] || t().tok_hint.error);
+    line.textContent = t().skills_count(tk.skills) + (tk.state === 'setup' ? '' : ' · ' + (t().tok_hint[tk.state] || t().tok_hint.error));
     const details = document.createElement('details');
     const summary = document.createElement('summary'); summary.textContent = t().tok_setup_details;
     const cmd = document.createElement('code'); cmd.textContent = tk.setup; cmd.style.userSelect = 'all';
