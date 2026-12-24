@@ -1444,13 +1444,17 @@ class El {
   constructor(tag){this.tag=tag; this.children=[]; this._text=''; this.className='';}
   set textContent(v){this._text=String(v);this.children=[];} get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
   set innerHTML(v){this._html=v;this.children=[];this._text='';} appendChild(c){this.children.push(c);return c;}
+  setAttribute(k,v){this[k]=v;}
   find(f){return [...(f(this)?[this]:[]),...this.children.flatMap(c=>c.find(f))];}
 }
 const list = new El('list');
 const document = {createElement:t=>new El(t),getElementById:()=>({querySelector:()=>list})};
-const t = ()=>({sidebar_favorites:'Favorites',sidebar_recent:'Recent',sidebar_all:'All',pin_tip:'pin',unpin_tip:'unpin',forget_tip:'remove',add_project:'add',add_project_tip:'add',sidebar_no_match:'none'});
-let sidebarQuery='', lastPanels, favorites=['/one/alpha/dev'], recents={'/two/beta/dev':9}, picked='', removed='', pinned='';
-const chooseProject=p=>picked=p, forgetProject=p=>removed=p, toggleFavorite=p=>pinned=p;
+const t = ()=>({sidebar_favorites:'Favorites',sidebar_recent:'Recent',sidebar_all:'All',pin_tip:'pin',unpin_tip:'unpin',forget_tip:'remove',add_project:'add',add_project_tip:'add',sidebar_no_match:'none',sidebar_forget_group:n=>`remove ${n}`} );
+let sidebarQuery='', sidebarOpen={}, sidebarLastActive=null, lastPanels, favorites=['/one/alpha/dev'], recents={'/two/beta/dev':9}, picked='', removed='', selectedProject='';
+const localStorage={setItem(){},removeItem(){}}; const saveFavorites=()=>{};
+let confirms=[], removeCalls=[], allowRemove=false; const confirm=x=>{confirms.push(x);return allowRemove};
+const postJSON=async (url, body)=>{removeCalls.push(body.path); return {ok:true}}; const tick=async()=>{}; const alert=()=>{}; const clearPreviousOverview=()=>{};
+const chooseProject=p=>picked=p, forgetProject=p=>removed=p;
 """ + functions + r"""
 lastPanels={known_projects:['/one/alpha/dev','/two/beta/dev','/third/unique','/long/folder/extraordinarily-long-name'],project_dir:'/one/alpha/dev',project_groups:{}};
 renderSidebarList();
@@ -1461,11 +1465,34 @@ assert(items[0].className.includes('active') && items[0].className.includes('pin
 assert(items[0].find(e=>e.className==='sb-name-start').length && items[0].find(e=>e.className==='sb-name-end').length);
 items[1].onclick(); assert.strictEqual(picked,'/two/beta/dev');
 let stopped=false; items[1].find(e=>e.className==='sb-pin sb-rm')[0].onclick({stopPropagation(){stopped=true}}); assert(stopped); assert.strictEqual(removed,'/two/beta/dev');
-items[1].find(e=>e.className==='sb-pin')[0].onclick({stopPropagation(){}}); assert.strictEqual(pinned,'/two/beta/dev');
+items[1].find(e=>e.className==='sb-pin')[0].onclick({stopPropagation(){}}); assert(favorites.includes('/two/beta/dev'));
 lastPanels.known_projects.push('/a/constructor', '/b/constructor'); renderSidebarList();
 assert.deepStrictEqual(list.find(e=>e.className==='sb-name').map(e=>e.textContent).slice(-2),['a / constructor','b / constructor']);
 sidebarQuery='beta'; renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item'));
 assert.strictEqual(items.length,1); assert.strictEqual(items[0].find(e=>e.className==='sb-name')[0].textContent,'beta / dev');
+sidebarQuery=''; favorites=['/wt-one']; recents={'/wt-two':10}; sidebarOpen={}; sidebarLastActive=null;
+lastPanels={known_projects:['/repo','/wt-one','/wt-two'], project_dir:'/wt-one', project_groups:{}, project_repos:{'/repo':'/repo','/wt-one':'/repo','/wt-two':'/repo'}};
+renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item'));
+assert.strictEqual(items.length,3); assert(items[0].className.includes('pinned')); assert(items[1].className.includes('active'));
+assert.strictEqual(items[0].find(e=>e.className==='sb-fold')[0]['aria-expanded'],'true');
+items[0].onclick(); assert.strictEqual(picked,'/repo');
+items[2].onclick(); assert.strictEqual(picked,'/wt-two');
+items[0].find(e=>e.className==='sb-fold')[0].onclick({stopPropagation(){}});
+assert.strictEqual(list.find(e=>e.className.startsWith('sb-item')).length,1);
+sidebarQuery='wt-two'; renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item'));
+assert.strictEqual(items.length,2); assert.strictEqual(items[1].title,'/wt-two');
+sidebarQuery=''; sidebarOpen={'/repo':true}; sidebarLastActive=null;
+lastPanels={known_projects:['/repo','/a/dev','/b/dev'],project_dir:'/repo',project_groups:{},project_repos:{'/repo':'/repo','/a/dev':'/repo','/b/dev':'/repo'}};
+renderSidebarList(); items=list.find(e=>e.className.includes('sb-child'));
+assert.deepStrictEqual(items.map(e=>e.find(x=>x.className==='sb-name')[0].textContent),['a / dev','b / dev']);
+sidebarQuery=''; sidebarOpen={}; sidebarLastActive=null; favorites=[]; recents={'/wt-two':10};
+lastPanels={known_projects:['/wt-one','/wt-two'], project_dir:'/other', project_groups:{}, project_repos:{'/wt-one':'/repo','/wt-two':'/repo'}};
+renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item')); items[0].onclick(); assert.strictEqual(picked,'/wt-two');
+(async()=>{
+ const remove=items[0].find(e=>e.className==='sb-pin sb-rm')[0];
+ await remove.onclick({stopPropagation(){}}); assert.deepStrictEqual(removeCalls,[]); assert.strictEqual(confirms[0],'remove 2');
+ allowRemove=true; await remove.onclick({stopPropagation(){}}); assert.deepStrictEqual(removeCalls,['/wt-one','/wt-two']);
+})().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, f"폴더 이름 표시 검사 실패:\n{result.stderr}"

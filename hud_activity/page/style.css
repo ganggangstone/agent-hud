@@ -32,6 +32,9 @@ body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,"SF Pro 
 .sb-label{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:4px 8px 2px}
 .sb-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--text);position:relative}
 .sb-item:hover{background:var(--off-tint)}
+.sb-child{margin-left:18px}
+.sb-fold{border:0;background:transparent;color:var(--text);font:inherit;cursor:pointer;padding:0;flex-shrink:0}
+.sb-fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sb-item.active{background:var(--accent-tint);color:var(--accent);font-weight:600}
 .sb-item.active::before{content:"";position:absolute;left:-11px;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--accent)}
 .sb-dot{width:6px;height:6px;border-radius:50%;background:var(--on);flex-shrink:0}

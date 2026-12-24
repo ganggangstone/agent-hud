@@ -208,6 +208,7 @@ function chooseProject(path){
 function baseName(p){ return (p||'').split('/').filter(Boolean).pop() || p; }
 function parentName(p){ const parts = (p||'').split('/').filter(Boolean); return parts.length > 1 ? parts[parts.length - 2] : ''; }
 let sidebarQuery = '';
+let sidebarOpen = readJSON('agent-hud-sidebar-open', {}), sidebarLastActive = null;
 let lastPanels = null;
 // 프로젝트 선택기. 사이드바 하나가 모든 탭을 대표한다 -- 예전엔 탭마다 드롭다운을 복제해 갖고 있었다.
 // 검색창(input)은 HTML에 한 번만 있고 다시 만들지 않는다. 한글 입력 중에 그 노드가 사라지면 조합이 깨진다.
@@ -223,72 +224,109 @@ function renderSidebarList(){
   listWrap.innerHTML = '';
   const list = (p && p.known_projects) || [];
   const q = sidebarQuery.trim().toLowerCase();
-  const matches = pr => !q || pr.toLowerCase().includes(q);
-  // 전체 목록의 표시 이름을 비교해, 검색이나 그룹 구분과 관계없이 중복을 표시한다.
-  const nameCounts = new Map();
-  for(const pr of list) nameCounts.set(baseName(pr), (nameCounts.get(baseName(pr)) || 0) + 1);
-
-  function group(labelKey, paths){
-    const shown = paths.filter(matches);
-    if(!shown.length) return;
-    const g = document.createElement('div'); g.className = 'sb-group';
-    const label = document.createElement('div'); label.className = 'sb-label'; label.textContent = t()[labelKey];
-    if(labelKey === 'sidebar_all'){
-      const n = document.createElement('span'); n.className = 'sb-count'; n.textContent = ' ' + list.length;
-      label.appendChild(n);
+  const repos = p?.project_repos || {};
+  const byRoot = new Map();
+  for(const path of list){
+    let root = path; const visited = new Set();
+    while(repos[root] && repos[root] !== root && !visited.has(root)){ visited.add(root); root = repos[root]; }
+    if(!byRoot.has(root)) byRoot.set(root, []);
+    byRoot.get(root).push(path);
+  }
+  const groups = [...byRoot].map(([root, members]) => ({root, members,
+    selected: members.includes(root) ? root : [...members].sort((a,b) => (recents[b] || 0) - (recents[a] || 0))[0],
+    pinned: favorites.includes(root) || members.some(path => favorites.includes(path)),
+    recent: Math.max(recents[root] || 0, ...members.map(path => recents[path] || 0))}));
+  const active = p?.project_dir;
+  if(active !== sidebarLastActive){
+    sidebarLastActive = active;
+    const activeGroup = groups.find(g => g.members.includes(active));
+    if(activeGroup && active !== activeGroup.root && activeGroup.members.length > 1){
+      sidebarOpen[activeGroup.root] = true;
+      localStorage.setItem('agent-hud-sidebar-open', JSON.stringify(sidebarOpen));
     }
-    g.appendChild(label);
-    for(const path of shown){
-      const it = document.createElement('div');
-      it.className = 'sb-item' + (path === p.project_dir ? ' active' : '') + (favorites.includes(path) ? ' pinned' : '');
-      it.title = path;
-      const dot = document.createElement('span'); dot.className = 'sb-dot' + (path === p.project_dir ? '' : ' idle');
-      const name = document.createElement('span'); name.className = 'sb-name';
-      const label = nameCounts.get(baseName(path)) > 1 && parentName(path)
-        ? parentName(path) + ' / ' + baseName(path) : baseName(path);
-      const characters = Array.from(label), middle = Math.ceil(characters.length / 2);
-      const start = document.createElement('span'); start.className = 'sb-name-start'; start.textContent = characters.slice(0, middle).join('');
-      const end = document.createElement('span'); end.className = 'sb-name-end';
-      const endText = document.createElement('span'); endText.className = 'sb-name-end-text'; endText.textContent = characters.slice(middle).join('');
-      end.appendChild(endText); name.appendChild(start); name.appendChild(end);
-      it.appendChild(dot); it.appendChild(name);
-      const groupName = p.project_groups && p.project_groups[path];
-      if(groupName){
-        const grp = document.createElement('span'); grp.className = 'sb-grp'; grp.textContent = groupName;
-        it.appendChild(grp);
+  }
+  const counts = new Map();
+  for(const path of new Set([...groups.map(g => g.root), ...list])) counts.set(baseName(path), (counts.get(baseName(path)) || 0) + 1);
+  const matches = path => path.toLowerCase().includes(q);
+  const visible = g => !q || matches(g.root) || g.members.some(matches);
+  const forgetGroup = async g => {
+    if(g.members.length === 1){ await forgetProject(g.members[0]); return; }
+    if(!confirm(t().sidebar_forget_group(g.members.length))) return;
+    const removed = [];
+    try {
+      for(const path of g.members){
+        const result = await postJSON('/api/unregister', {path});
+        if(!result.ok) throw new Error(result.error || t().error);
+        removed.push(path);
       }
-      const pin = document.createElement('button'); pin.className = 'sb-pin';
-      pin.title = favorites.includes(path) ? t().unpin_tip : t().pin_tip;
-      pin.innerHTML = favorites.includes(path)
+    } catch(e){ alert(t().error + e); }
+    const remaining = g.members.some(path => !removed.includes(path));
+    favorites = favorites.filter(path => path === g.root ? remaining : !removed.includes(path)); saveFavorites();
+    for(const path of removed) delete recents[path];
+    localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
+    if(removed.includes(selectedProject)){ selectedProject = ''; localStorage.removeItem('agent-hud-project'); clearPreviousOverview(); }
+    await tick();
+  };
+  function entry(g, path, child){
+    const it = document.createElement('div');
+    it.className = 'sb-item' + (child ? ' sb-child' : '') + ((child || g.members.length === 1 ? path === active : g.root === active) ? ' active' : '') + (!child && g.pinned ? ' pinned' : '');
+    it.title = child || g.members.length === 1 ? path : g.root;
+    if(!child && g.members.length > 1){
+      const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'sb-fold';
+      const open = !!sidebarOpen[g.root] || !!q;
+      toggle.textContent = open ? '▾' : '▸'; toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? t().sidebar_collapse : t().sidebar_expand);
+      toggle.onclick = e => { e.stopPropagation(); sidebarOpen[g.root] = !open; localStorage.setItem('agent-hud-sidebar-open', JSON.stringify(sidebarOpen)); renderSidebarList(); };
+      it.appendChild(toggle);
+    } else {
+      const dot = document.createElement('span'); dot.className = 'sb-dot' + (path === active ? '' : ' idle'); it.appendChild(dot);
+    }
+    const name = document.createElement('span'); name.className = 'sb-name';
+    const labelPath = child || g.members.length === 1 ? path : g.root;
+    const label = counts.get(baseName(labelPath)) > 1 && parentName(labelPath) ? parentName(labelPath) + ' / ' + baseName(labelPath) : baseName(labelPath);
+    const characters = Array.from(label), middle = Math.ceil(characters.length / 2);
+    const start = document.createElement('span'); start.className = 'sb-name-start'; start.textContent = characters.slice(0, middle).join('');
+    const end = document.createElement('span'); end.className = 'sb-name-end';
+    const endText = document.createElement('span'); endText.className = 'sb-name-end-text'; endText.textContent = characters.slice(middle).join('');
+    end.appendChild(endText); name.appendChild(start); name.appendChild(end); it.appendChild(name);
+    const groupName = p.project_groups && p.project_groups[path];
+    if(groupName){ const grp = document.createElement('span'); grp.className = 'sb-grp'; grp.textContent = groupName; it.appendChild(grp); }
+    if(!child){
+      const pin = document.createElement('button'); pin.className = 'sb-pin'; pin.title = g.pinned ? t().unpin_tip : t().pin_tip;
+      pin.innerHTML = g.pinned
         ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 6.6L21 9.3l-5 4.6L17.3 21 12 17.6 6.7 21 8 13.9l-5-4.6 6.4-.7L12 2z"/></svg>'
         : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.6 6.6L21 9.3l-5 4.6L17.3 21 12 17.6 6.7 21 8 13.9l-5-4.6 6.4-.7L12 2z"/></svg>';
-      pin.onclick = (e) => { e.stopPropagation(); toggleFavorite(path); };
+      pin.onclick = e => { e.stopPropagation(); favorites = g.pinned ? favorites.filter(x => x !== g.root && !g.members.includes(x)) : [...favorites, g.root]; saveFavorites(); renderSidebarList(); };
       it.appendChild(pin);
-      const rm = document.createElement('button'); rm.className = 'sb-pin sb-rm';
-      rm.title = t().forget_tip; rm.textContent = '×';
-      rm.onclick = (e) => { e.stopPropagation(); forgetProject(path); };
-      it.appendChild(rm);
-      it.onclick = () => chooseProject(path);
-      g.appendChild(it);
     }
-    listWrap.appendChild(g);
+    const rm = document.createElement('button'); rm.className = 'sb-pin sb-rm'; rm.title = t().forget_tip; rm.textContent = '×';
+    rm.onclick = e => { e.stopPropagation(); return child ? forgetProject(path) : forgetGroup(g); }; it.appendChild(rm);
+    it.onclick = () => chooseProject(child ? path : g.selected);
+    return it;
   }
-
-  const pinned = list.filter(pr => favorites.includes(pr));
-  const recent = list.filter(pr => !favorites.includes(pr) && recents[pr])
-    .sort((a, b) => (recents[b]||0) - (recents[a]||0)).slice(0, 5);
-  const rest = list.filter(pr => !favorites.includes(pr) && !recent.includes(pr));
-
-  group('sidebar_favorites', pinned);
-  group('sidebar_recent', recent);
-  group('sidebar_all', rest);
-
-  if(!list.length){
-    const empty = document.createElement('div'); empty.className = 'sb-empty'; empty.textContent = t().no_project_yet;
-    listWrap.appendChild(empty);
-  } else if(q && !pinned.some(matches) && !recent.some(matches) && !rest.some(matches)){
-    const empty = document.createElement('div'); empty.className = 'sb-empty'; empty.textContent = t().sidebar_no_match;
-    listWrap.appendChild(empty);
+  function group(labelKey, items){
+    const shown = items.filter(visible); if(!shown.length) return;
+    const section = document.createElement('div'); section.className = 'sb-group';
+    const label = document.createElement('div'); label.className = 'sb-label'; label.textContent = t()[labelKey];
+    if(labelKey === 'sidebar_all'){ const n = document.createElement('span'); n.className = 'sb-count'; n.textContent = ' ' + groups.length; label.appendChild(n); }
+    section.appendChild(label);
+    for(const g of shown){
+      section.appendChild(entry(g, g.selected, false));
+      if(g.members.length > 1 && (sidebarOpen[g.root] || q)){
+        for(const path of g.members){
+          if(path === g.root || (q && !matches(g.root) && !matches(path))) continue;
+          section.appendChild(entry(g, path, true));
+        }
+      }
+    }
+    listWrap.appendChild(section);
+  }
+  const pinned = groups.filter(g => g.pinned);
+  const recent = groups.filter(g => !g.pinned && g.recent).sort((a,b) => b.recent - a.recent).slice(0, 5);
+  const rest = groups.filter(g => !g.pinned && !recent.includes(g));
+  group('sidebar_favorites', pinned); group('sidebar_recent', recent); group('sidebar_all', rest);
+  if(!list.length || (q && !groups.some(visible))){
+    const empty = document.createElement('div'); empty.className = 'sb-empty'; empty.textContent = !list.length ? t().no_project_yet : t().sidebar_no_match; listWrap.appendChild(empty);
   }
 
   const add = document.createElement('div'); add.className = 'sb-add'; add.textContent = t().add_project;

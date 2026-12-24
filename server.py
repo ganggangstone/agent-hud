@@ -96,6 +96,27 @@ def unregister_project(path):
             pass
 
 
+_project_repos_cache = {"paths": None, "at": 0, "value": {}}
+_project_repos_lock = threading.Lock()
+
+
+def project_repos(projects):
+    paths = tuple(projects)
+    with _project_repos_lock:
+        now = time.monotonic()
+        if _project_repos_cache["paths"] == paths and now - _project_repos_cache["at"] < 30:
+            return dict(_project_repos_cache["value"])
+        activity_module()
+        from hud_activity.adapters import git_place
+        roots = {}
+        for path in sorted(paths, key=lambda x: (x.count(os.sep), x)):
+            parents = [p for p in roots if path.startswith(p.rstrip(os.sep) + os.sep)]
+            place = git_place(path)
+            roots[path] = max(parents, key=len) if parents else (place[0] if place else path)
+        _project_repos_cache.update(paths=paths, at=now, value=roots)
+        return dict(roots)
+
+
 def known_projects():
     # 지워진 디렉터리는 뺀다. 남겨두면 대시보드가 없는 폴더를 기본 선택해 빈 화면을 보인다.
     projects = read_json(PROJECTS_FILE, {})
@@ -5893,6 +5914,10 @@ def build_state(project_dir=None):
             if group["assigned"]:
                 group.update(_group_agent_status(project, group["name"], skills["rows"]))
     projects = known_projects()
+    repositories = project_repos(projects)
+    for panel in panels:
+        if "known_projects" in panel:
+            panel["project_repos"] = repositories
     project = project_dir or (projects[0] if projects else PROJECT_DIR)
     activity = activity_module().read_panel(TOOL_DIR, project, projects)
     if activity["registered"]:

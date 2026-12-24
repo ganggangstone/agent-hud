@@ -98,6 +98,23 @@ def main():
         for rel in hud.GROUP_LINK_DIRS:
             (wt / rel / 'sample').unlink()
 
+        mapping = hud.project_repos([str(main_repo), str(wt), str(sub), str(nested)])
+        assert mapping[str(main_repo)] == str(main_repo)
+        assert mapping[str(wt)] == str(main_repo)
+        assert mapping[str(sub)] == str(main_repo)
+        assert mapping[str(nested)] == str(main_repo)
+        assert hud.project_repos([str(wt)])[str(wt)] == str(main_repo)
+        plain = base / 'plain'; plain.mkdir(); plain_child = plain / 'child'; plain_child.mkdir(); grandchild = plain_child / 'grandchild'; grandchild.mkdir()
+        assert hud.project_repos([str(grandchild), str(plain_child), str(plain)]) == {str(plain): str(plain), str(plain_child): str(plain), str(grandchild): str(plain_child)}
+        from hud_activity import adapters
+        hud._project_repos_cache['paths'] = None
+        with patch.object(adapters, 'git_place', wraps=adapters.git_place) as lookup, \
+             patch.object(hud.time, 'monotonic', side_effect=[100, 129, 131]):
+            hud.project_repos([str(plain), str(plain_child)])
+            hud.project_repos([str(plain), str(plain_child)])
+            assert lookup.call_count == 2
+            hud.project_repos([str(plain), str(plain_child)])
+            assert lookup.call_count == 4
         identity = hud.git_repository(str(main_repo))
         assert identity['common_dir'] == hud.git_repository(str(wt))['common_dir']
         assert identity['common_dir'] != hud.git_repository(str(other))['common_dir']
