@@ -365,7 +365,7 @@ function groupAgentLines(g){
   for(const name of g.codex_detail?.not_found || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_plugin_missing}`));
   for(const name of g.codex_detail?.unsupported || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${name} · ${t().codex_plugin_unverified}`));
   for(const item of g.codex_detail?.remaining_builtin || []) note.appendChild(gcEl('div', 'gc-miss', `Codex · ${item.name} · ${item.path} · ${t().codex_builtin_remaining}`));
-  note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `agy ${g.agy_versions}` : ''}`));
+  note.appendChild(gcEl('div', '', `${t().group_agents_basis} ${g.agy_versions ? `Antigravity ${g.agy_versions}` : ''}`));
   return note;
 }
 function chooseFirstGroupMember(plugins, skills){

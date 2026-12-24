@@ -4196,7 +4196,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
         raise ValueError("checkout identity changed; recovery required")
     kinds = list(AGY_EXCLUDE_FILES) if kinds is None else list(kinds)
     if any(kind not in AGY_EXCLUDE_FILES for kind in kinds) or len(set(kinds)) != len(kinds):
-        raise ValueError("invalid agy target kinds")
+        raise ValueError("invalid Antigravity target kinds")
     files = []
     for kind in kinds:
         rel = AGY_EXCLUDE_FILES[kind]
@@ -4225,7 +4225,7 @@ def _agy_exclude_plan(project_dir, group, inventory, kinds=None):
             targets -= covered_paths
             reasons = [f"{x}: same name has group and outside sources" for x in sorted(ambiguous & set(candidates))]
             if selection is None:
-                reasons.append("explicit agy plugin selection required")
+                reasons.append("explicit Antigravity plugin selection required")
             reasons += [f"{x}: excluded by user" for x in sorted(((wanted | targets) & set(values) - set(owned)) | covered_paths)]
             if kind == "plugins":
                 reasons += [f"{x}: disabled globally" for x in sorted(set(inventory.get("disabled_plugins", [])))]
@@ -4720,9 +4720,9 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
         return False, "unknown set"
     try:
         if not agy_inflight and _agy_restore_read().get(project_dir, {}).get("agy_pending"):
-            return False, "agy recovery required"
+            return False, "Antigravity recovery required"
     except (OSError, ValueError) as e:
-        return False, "agy recovery required: " + str(e)
+        return False, "Antigravity recovery required: " + str(e)
     restore_file = SETS_FILE + ".restore"
     try:
         _sync_worktree_records(project_dir)
@@ -4963,7 +4963,7 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
         remaining_agy = sorted(restore.get(project_dir, {}).get("agy", {}))
         remaining_codex = sorted(restore.get(project_dir, {}).get("codex", {}))
         if remaining_agy or remaining_codex:
-            notice = ("agy exclusions remain: " + ", ".join(remaining_agy) + ". ") if remaining_agy else ""
+            notice = ("Antigravity exclusions remain: " + ", ".join(remaining_agy) + ". ") if remaining_agy else ""
             if remaining_codex:
                 notice += "Codex settings remain: " + ", ".join(remaining_codex) + ". "
             return True, (notice +
@@ -5091,18 +5091,18 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths, cod
             return False, "settings ownership relinquished; files remain unchanged; preview again"
         if pending:
             if not fingerprint or pending.get("fingerprint") != fingerprint:
-                return False, "agy recovery required; original approval needed"
+                return False, "Antigravity recovery required; original approval needed"
             if any(_agy_git_state(project_dir, item["path"])["tracked"] and item["path"] not in approved_paths
                    for item in _group_pending_writes(pending)):
                 return False, "tracked file approval required for recovery"
             ok, error = _agy_exclude_recover_locked(project_dir)
             if not ok:
-                return False, "agy recovery required: " + error
+                return False, "Antigravity recovery required: " + error
             if error.startswith("already complete"):
                 if pending.get("target_group") != name:
                     return False, f"{pending.get('target_group') or 'OFF'} completed; {name or 'OFF'}: preview again"
                 return True, error.removeprefix("already complete").removeprefix(": ")
-            return False, "agy recovered; preview again"
+            return False, "Antigravity recovered; preview again"
         _agy_group_preflight(name, project_dir)
         preview = _agy_group_preview(project_dir, name, codex_enable)
         if not isinstance(fingerprint, str) or preview["fingerprint"] != fingerprint:
@@ -5146,7 +5146,7 @@ def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths, cod
             ok, error = False, str(exc)
         if not ok:
             recovered, recovery_error = _agy_exclude_recover_locked(project_dir, finalize_committed=False)
-            return False, error + ("; agy recovery required: " + recovery_error if not recovered else "")
+            return False, error + ("; Antigravity recovery required: " + recovery_error if not recovered else "")
         warning = _agy_exclude_finalize_locked(project_dir)
         return True, "; ".join(blocked + ([warning] if warning else []))
     except (OSError, ValueError, KeyError, TypeError) as e:
@@ -5163,11 +5163,11 @@ def assign_set_approved(name, project_dir, fingerprint, approved_paths, codex_en
 
 def _agy_approval_input(approval, project_dir):
     if not isinstance(approval, dict) or approval.get("project") != project_dir:
-        raise ValueError("agy approval must name this checkout")
+        raise ValueError("Antigravity approval must name this checkout")
     fingerprint, files = approval.get("fingerprint"), approval.get("files")
     enabled = approval.get("codex_enable", [])
     if not isinstance(fingerprint, str) or not isinstance(files, list) or any(not isinstance(x, str) for x in files) or not isinstance(enabled, list) or any(not isinstance(x, str) for x in enabled):
-        raise ValueError("agy approval requires fingerprint and file paths")
+        raise ValueError("Antigravity approval requires fingerprint and file paths")
     return fingerprint, files, enabled
 
 
@@ -5355,7 +5355,7 @@ def _group_disk_outcome(project_dir, group, rows):
 
 AGENT_CELLS = ("visible", "exclude", "bundled", "manual", "plugin")
 AGY_VERSIONS = "1.5.32·1.6.0"
-AGY_BASIS = f"Antigravity 판정은 agy {AGY_VERSIONS}에서 agy acp로 확인한 결과입니다(대화형 화면은 확인하지 않았습니다)."
+AGY_BASIS = f"Antigravity 판정은 버전 {AGY_VERSIONS}의 CLI ACP로 확인한 결과입니다(대화형 화면은 확인하지 않았습니다)."
 
 
 def _agy_conflict_outcome(project_dir, preview, conflict):
@@ -6061,7 +6061,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if scope == "repo":
                 approvals = payload.get("agy_approvals")
                 if approvals is not None and not isinstance(approvals, dict):
-                    return self._api_error("bad agy approvals")
+                    return self._api_error("bad Antigravity approvals")
                 return self._send_json(assign_set_repo(group, project, from_group, approvals))
             try:
                 preview = _agy_public_preview(_agy_group_preview(project, group))
@@ -6184,7 +6184,7 @@ def cli_apply_repo(group, project_dir, approvals=None):
         if approvals is None:
             for path, item in result["results"].items():
                 if "agy_preview" in item:
-                    print(f"[{path}] agy·Codex 변경 미리보기 (승인 전):")
+                    print(f"[{path}] Antigravity·Codex 변경 미리보기 (승인 전):")
                     print(json.dumps(item["agy_preview"], ensure_ascii=False, indent=2))
         for path in result["results"] if group else ():
             lines = _agent_command_lines(_agent_status_here(path))
@@ -6227,7 +6227,7 @@ def cli_apply(group, project_dir, agy_fingerprint=None, approved_paths=()):
     what = f'"{group}" 적용' if group else "적용 해제"
     print(f"{what} — {project_dir}")
     print("작업 지침과 플러그인 변경은 새 세션에서 확인하세요.")
-    print("agy·Codex 변경 미리보기 (승인 전):")
+    print("Antigravity·Codex 변경 미리보기 (승인 전):")
     print(json.dumps(preview, ensure_ascii=False, indent=2))
     for line in _agent_command_lines(_agent_status_here(project_dir) if group else None):
         print(line)
@@ -6543,7 +6543,7 @@ USAGE = """agent-hud                      대시보드를 띄웁니다
 agent-hud open                 대시보드를 브라우저로 엽니다 (꺼져 있으면 띄운 뒤 엽니다)
 agent-hud groups               작업 그룹 목록
 agent-hud groups save <이름> [폴더]  현재 스위치를 작업 그룹으로 저장
-agent-hud groups agy-plugins <이름> <JSON 배열|null>  agy 플러그인 선택 저장
+agent-hud groups agy-plugins <이름> <JSON 배열|null>  Antigravity 플러그인 선택 저장
 agent-hud groups codex-plugins <이름> <JSON 배열|null>  Codex 플러그인 선택 저장
 agent-hud apply <작업 그룹> [폴더]  폴더에 적용 (기본은 현재 폴더)
 agent-hud apply --off [폴더]    적용 해제
@@ -6612,7 +6612,7 @@ def main():
             if repo:
                 sys.exit(cli_apply_repo(group, target, approvals))
             if files and fingerprint is None:
-                raise ValueError("agy fingerprint required")
+                raise ValueError("Antigravity fingerprint required")
             sys.exit(cli_apply(group, target, fingerprint, files))
         except (IndexError, ValueError, json.JSONDecodeError):
             print(USAGE, file=sys.stderr)

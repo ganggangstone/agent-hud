@@ -451,7 +451,7 @@ function agyReason(reason){
     ['remote plugin unverified', 'codex_remote_reason'], ['installation not confirmed', 'codex_install_reason'],
     ['multiple or missing cached versions', 'codex_versions_reason'], ['invalid user enabled value', 'codex_invalid_reason'],
     ['unverified plugin manifest', 'codex_manifest_reason'], ['invalid TOML', 'codex_invalid_toml'],
-    ['Codex settings remain:', 'codex_remaining'], ['agy exclusions remain:', 'agy_remaining'],
+    ['Codex settings remain:', 'codex_remaining'], ['Antigravity exclusions remain:', 'agy_remaining'],
     ['For approval and release, apply this group again in HUD and approve OFF, or run agent-hud apply with an empty group and the preview fingerprint using --agy-fingerprint and --approve-agy-files for tracked files.', 'settings_release_help'],
     ['bundled skills not yet available for inspection', 'codex_bundled_reason']];
   for(const [phrase, key] of phrases) if(reason.includes(phrase)) return reason.replace(phrase, t()[key]);
