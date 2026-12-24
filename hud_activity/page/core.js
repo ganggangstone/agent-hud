@@ -247,8 +247,9 @@ function renderSidebarList(){
         ? parentName(path) + ' / ' + baseName(path) : baseName(path);
       const characters = Array.from(label), middle = Math.ceil(characters.length / 2);
       const start = document.createElement('span'); start.className = 'sb-name-start'; start.textContent = characters.slice(0, middle).join('');
-      const end = document.createElement('span'); end.className = 'sb-name-end'; end.textContent = characters.slice(middle).join('');
-      name.appendChild(start); name.appendChild(end);
+      const end = document.createElement('span'); end.className = 'sb-name-end';
+      const endText = document.createElement('span'); endText.className = 'sb-name-end-text'; endText.textContent = characters.slice(middle).join('');
+      end.appendChild(endText); name.appendChild(start); name.appendChild(end);
       it.appendChild(dot); it.appendChild(name);
       const groupName = p.project_groups && p.project_groups[path];
       if(groupName){
