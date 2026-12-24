@@ -269,26 +269,36 @@ function renderSidebarList(){
   };
   function entry(g, path, child){
     const it = document.createElement('div');
-    it.className = 'sb-item' + (child ? ' sb-child' : '') + ((child || g.members.length === 1 ? path === active : g.root === active) ? ' active' : '') + (!child && g.pinned ? ' pinned' : '');
+    const open = !!sidebarOpen[g.root] || !!q;
+    const selected = child || g.members.length === 1 ? path === active : g.root === active || (!open && g.members.includes(active));
+    it.className = 'sb-item' + (child ? ' sb-child' : '') + (selected ? ' active' : '') + (!child && g.pinned ? ' pinned' : '');
+    if(selected) it.setAttribute('aria-current', 'location');
     it.title = child || g.members.length === 1 ? path : g.root;
     if(!child && g.members.length > 1){
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'sb-fold';
-      const open = !!sidebarOpen[g.root] || !!q;
       toggle.textContent = open ? '▾' : '▸'; toggle.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-label', open ? t().sidebar_collapse : t().sidebar_expand);
       toggle.onclick = e => { e.stopPropagation(); sidebarOpen[g.root] = !open; localStorage.setItem('agent-hud-sidebar-open', JSON.stringify(sidebarOpen)); renderSidebarList(); };
       it.appendChild(toggle);
     } else {
-      const dot = document.createElement('span'); dot.className = 'sb-dot' + (path === active ? '' : ' idle'); it.appendChild(dot);
+      const dot = document.createElement('span'); dot.className = 'sb-dot' + (selected ? '' : ' idle'); it.appendChild(dot);
     }
     const name = document.createElement('span'); name.className = 'sb-name';
     const labelPath = child || g.members.length === 1 ? path : g.root;
-    const label = counts.get(baseName(labelPath)) > 1 && parentName(labelPath) ? parentName(labelPath) + ' / ' + baseName(labelPath) : baseName(labelPath);
-    const characters = Array.from(label), middle = Math.ceil(characters.length / 2);
-    const start = document.createElement('span'); start.className = 'sb-name-start'; start.textContent = characters.slice(0, middle).join('');
-    const end = document.createElement('span'); end.className = 'sb-name-end';
-    const endText = document.createElement('span'); endText.className = 'sb-name-end-text'; endText.textContent = characters.slice(middle).join('');
-    end.appendChild(endText); name.appendChild(start); name.appendChild(end); it.appendChild(name);
+    const duplicate = counts.get(baseName(labelPath)) > 1 && parentName(labelPath);
+    if(!child && duplicate){
+      const primary = document.createElement('span'); primary.className = 'sb-repo-name'; primary.textContent = baseName(labelPath);
+      const parent = document.createElement('span'); parent.className = 'sb-repo-parent'; parent.textContent = parentName(labelPath);
+      name.appendChild(primary); name.appendChild(parent);
+    } else {
+      const label = duplicate ? parentName(labelPath) + ' / ' + baseName(labelPath) : baseName(labelPath);
+      const characters = Array.from(label), middle = Math.ceil(characters.length / 2);
+      const start = document.createElement('span'); start.className = 'sb-name-start'; start.textContent = characters.slice(0, middle).join('');
+      const end = document.createElement('span'); end.className = 'sb-name-end';
+      const endText = document.createElement('span'); endText.className = 'sb-name-end-text'; endText.textContent = characters.slice(middle).join('');
+      end.appendChild(endText); name.appendChild(start); name.appendChild(end);
+    }
+    it.appendChild(name);
     const groupName = p.project_groups && p.project_groups[path];
     if(groupName){ const grp = document.createElement('span'); grp.className = 'sb-grp'; grp.textContent = groupName; it.appendChild(grp); }
     if(!child){
