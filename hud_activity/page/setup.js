@@ -293,7 +293,7 @@ function renderGroupOutcome(container, group, project){
     const verify = button(t().disk_verify_copy, async () => {
       if(currentProjectDir !== project || (selectedProject && selectedProject !== project)) return;
       const prompt = t().disk_verify_prompt(JSON.stringify(project), JSON.stringify(group.name));
-      try { await navigator.clipboard.writeText(prompt); verify.textContent = t().instruction_sync_copied; }
+      try { await navigator.clipboard.writeText(prompt); verify.textContent = t().ob_copied; }
       catch(error){ window.prompt(t().disk_verify_copy, prompt); }
     });
   }

@@ -53,7 +53,7 @@ To do it yourself:
    added for you. Agent HUD does not search your disk for projects. The sidebar lists only
    folders added one of these two ways, so projects you opened before adding the hook need
    "+ add a folder" once.
-3. Select a project and check the startup counts. In **Skills → Share skills**, connect the skills you need. Open **Instructions** to see the current files or copy the request for your agent to review changes with an agent.
+3. Select a project and check the startup counts. In **Skills → Share skills**, connect the skills you need. Open **Instructions** to see the current files or use **Copy request to share instructions and skills** to review changes with an agent.
 4. Choose **Save current switches as a group**, select project skills, and add task instructions if needed. **Apply** the saved group, then compare the results by agent and verify them in new sessions.
 
 ## Install
