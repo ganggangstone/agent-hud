@@ -18,7 +18,7 @@ function renderHeadline(){
   }
   el.innerHTML = title + [...groups.values()].map(({names, value: v}) =>
     `<div class="r"><span>${names.join(', ')}${v.truncated ? ' <span class="f">' + t().hl_truncated + '</span>' : ''}</span><b class="${v.tokens === null ? 'dim' : ''}">${v.tokens === null ? t().hl_tok_na : t().hl_tok(v.tokens)}</b></div>`).join('')
-    + `<div class="r f"><span>${t().hl_instr(first.instructions)} · ${t().hl_skills(first.skills)}</span><a id="sbSumMore">${t().sb_sum_more}</a></div>`;
+    + `<div class="r f"><span>${t().hl_instr(first.instructions)} · ${t().hl_skills(first.skills)}</span><button type="button" id="sbSumMore">${t().sb_sum_more}</button></div>`;
   document.getElementById('sbSumMore').onclick = () => { selectTab('Instructions & agents (read-only)'); rerender(); };
 }
 // 본문 위 막대: 현재 프로젝트와 적용 그룹, 지침 동기화 요청 복사. 복사 단추는 입력이 바뀔 때만 다시 만든다(복사됨 표시 유지).

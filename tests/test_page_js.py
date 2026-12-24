@@ -1265,13 +1265,16 @@ const assert = require('assert');
 const box = {innerHTML:'', hidden:false};
 const link = {};
 const document = {getElementById: id => id === 'sbSummary' ? box : link};
-let lastLoad, lang = 'ko'; const shortAgent = a => a.replace(' CLI','');
-const selectTab = () => {}, rerender = () => {};
+let lastLoad, lang = 'ko', selectedTab = '', redraws = 0; const shortAgent = a => a.replace(' CLI','');
+const selectTab = tab => selectedTab = tab, rerender = () => redraws++;
 """ + table + "\nconst t = () => T[lang];\n" + code + r"""
 lastLoad = {'Claude Code':{instructions:3,skills:67,tokens:null}, 'Codex':{instructions:3,skills:67,tokens:null}, 'Gemini CLI':{instructions:3,skills:67,tokens:null}};
 renderHeadline(); assert.strictEqual((box.innerHTML.match(/토큰 미측정/g) || []).length, 1);
 assert(box.innerHTML.includes('Claude Code, Codex, Gemini'));
 assert(box.innerHTML.includes('지침 3개 · 스킬 67개') && box.innerHTML.includes(T.ko.sb_sum_more));
+assert(box.innerHTML.includes('<button type="button" id="sbSumMore">'));
+assert.strictEqual(typeof link.onclick, 'function'); link.onclick();
+assert.strictEqual(selectedTab, 'Instructions & agents (read-only)'); assert.strictEqual(redraws, 1);
 lastLoad.Codex.tokens = 123; renderHeadline();
 assert(box.innerHTML.includes('Claude Code, Gemini') && box.innerHTML.includes('약 123토큰'));
 lastLoad['Gemini CLI'].truncated = true; renderHeadline();
