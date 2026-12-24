@@ -46,7 +46,8 @@ function renderOnboarding(data, forceOpen = false){
   const more = gcEl('details', 'ob-more');
   more.appendChild(gcEl('summary', '', t().ob_details));
   more.appendChild(gcEl('p', '', t().ob_terms));
-  let firstCommand = true;
+  let firstCommand = true, needsGuide = false;
+  const connectionHelp = new Set();
   if(next === 0){
     if(data.agents.length) agents.appendChild(gcEl('p', '', t().ob_agent_help));
     if(!data.agents.length) agents.appendChild(gcEl('p', '', t().ob_no_agents));
@@ -63,14 +64,19 @@ function renderOnboarding(data, forceOpen = false){
         const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
         if(command){
           line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id, firstCommand)); firstCommand = false;
-          more.appendChild(gcEl('p', '', (agent.name || agent.id) + ': ' + (agent.id === 'pi' ? (data.commands[agent.id]?.enable ? t().ob_pi_command_help : t().ob_pi_hook_only_help) : data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help)));
-          more.appendChild(gcEl('p', '', agent.id === 'pi' ? t().ob_pi_merge_help : t().ob_merge_help));
+          const prefix = agent.id === 'pi' ? (agent.name || agent.id) + ': ' : '';
+          connectionHelp.add(prefix + (agent.id === 'pi' ? (data.commands[agent.id]?.enable ? t().ob_pi_command_help : t().ob_pi_hook_only_help) : data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help));
+          connectionHelp.add(prefix + (agent.id === 'pi' ? t().ob_pi_merge_help : t().ob_merge_help));
         }
-        const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
-        guide.target = '_blank'; guide.rel = 'noopener noreferrer'; guide.dataset.obKey = 'guide-' + agent.id; more.appendChild(guide);
+        needsGuide = true;
       }
       agents.appendChild(line);
     }
+  }
+  for(const help of connectionHelp) more.appendChild(gcEl('p', '', help));
+  if(needsGuide){
+    const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
+    guide.target = '_blank'; guide.rel = 'noopener noreferrer'; more.appendChild(guide);
   }
   row(1, t().ob_project, t().ob_project_help);
   row(2, t().ob_live, t().ob_live_help);

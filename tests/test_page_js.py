@@ -230,6 +230,7 @@ const helpOpen = {};
 const localStorage = {setItem(){}};
 let activeTab = 'Skills';
 function renderTabs(){}
+function renderOnboarding(){}
 const lastState = null;
 const row = new El('div');
 assert.strictEqual(fixedSkillHelp(row, {id:'ordinary'}), null);
@@ -1320,6 +1321,11 @@ renderOnboarding(d);
 activeTab = 'Groups'; renderOnboarding(d); assert.strictEqual(host.children.length, 0);
 activeTab = 'Activity'; renderOnboarding(d); assert(host.children.length);
 assert(host.textContent.includes('1/4 complete'));
+d.agents.push({id:'codex',name:'Codex',hook:'missing',enabled:false}); d.commands.codex={enable:'codex command'}; renderOnboarding(d);
+assert.strictEqual(host.find(e=>e.tag==='p' && e.textContent===T.en.ob_command_help).length,1);
+assert.strictEqual(host.find(e=>e.tag==='p' && e.textContent===T.en.ob_merge_help).length,1);
+assert.strictEqual(host.find(e=>e.tag==='a' && e.href.includes('live-activity.md#connection')).length,1);
+d.agents.pop(); renderOnboarding(d);
 assert(host.textContent.includes('Activity recording off'));
 assert(host.find(e => e.className === 'tooltag' && e.title?.startsWith('[hook] ')).length);
 assert(host.find(e => e.className === 'gc-b p').length === 1);
@@ -1455,7 +1461,7 @@ const localStorage = {setItem(){}, removeItem(k){ removed = k; }};
 let removed, onboardingOpen, shown;
 const gcEl = (tag, cls, value) => { const e = new El(); e.tag = tag; e.className = cls; if(value) e.textContent = value; return e; };
 const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again'}}; let lang = 'en'; const t = () => T.en;
-let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '';
+let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '', ovEventsOpen = false, openActivityConnection = null;
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
 const renderTopBar = () => {}, renderTabs = () => {}, renderHeadline = () => {}, renderUpdate = () => {}, renderOldService = () => {};
