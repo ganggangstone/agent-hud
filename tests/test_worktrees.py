@@ -252,11 +252,11 @@ def main():
         future = base / 'group-future'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(future))
         index = Path(git(future, 'rev-parse', '--absolute-git-dir')) / 'index'
         saved_index = index.with_name('index.saved'); index.rename(saved_index)
-        hud.auto_apply_worktrees_once()
+        assert hud.auto_apply_worktrees_once() is True
         assert str(future) not in hud.read_json(hud.WORKTREE_FILE)['repos'][common]['seen']
         saved_index.rename(index)
         with patch.object(hud, '_apply_worktree_skills', wraps=hud._apply_worktree_skills) as link_apply:
-            hud.auto_apply_worktrees_once()
+            assert hud.auto_apply_worktrees_once() is False
             assert link_apply.call_count == 0
         assert hud.read_json(hud.SETS_FILE)[str(future)] == 'Work'
         result = hud.read_json(hud.WORKTREE_FILE)['repos'][common]['results'][str(future)]
@@ -293,7 +293,9 @@ def main():
         assert str(changed) not in policy['seen'] and str(changed) not in policy['results']
         # The actual poll prunes only repositories with group auto enabled.
         ledger = hud.read_json(hud.WORKTREE_FILE)
-        ledger['repos'][common]['seen'] = [r['path'] for r in hud.git_worktrees(hud.git_repository(str(group_repo)))] + ['/missing-group']
+        ledger['repos'][common]['seen'] = [r['path'] for r in hud.git_worktrees(hud.git_repository(str(group_repo)))] + ['/missing-group', '/missing-with-result', '/missing-override']
+        ledger['repos'][common].setdefault('results', {})['/missing-with-result'] = {'ok': True}
+        ledger['repos'][common].setdefault('overrides', {})['/missing-override'] = {'mode': 'exclude'}
         disabled_common = hud.git_repository(str(main_repo))['common_dir']
         ledger['repos'][disabled_common]['seen'].append('/missing-skill-only')
         hud.write_json(hud.WORKTREE_FILE, ledger)
@@ -304,22 +306,47 @@ def main():
         with patch.object(hud.time, 'time', return_value=100 + 30 * 24 * 60 * 60): hud.auto_apply_worktrees_once()
         ledger = hud.read_json(hud.WORKTREE_FILE)
         assert '/missing-group' not in ledger['repos'][common]['seen']
+        assert '/missing-with-result' not in ledger['repos'][common]['seen']
+        assert '/missing-with-result' not in ledger['repos'][common]['results']
+        assert '/missing-override' in ledger['repos'][common]['seen']
         assert '/missing-skill-only' in ledger['repos'][disabled_common]['seen']
-        # Group history expires only when missing and not protected by a result or override.
+        # Group history expires when missing unless an override protects it.
         month = 30 * 24 * 60 * 60
         history = {'seen': ['gone', 'returned', 'overridden', 'result'],
                    'overrides': {'overridden': {}}, 'results': {'result': {}}, 'gone_at': {'returned': 1}}
         hud._prune_group_seen(history, [{'path': 'returned'}], 100)
-        assert history['gone_at'] == {'gone': 100}
+        assert history['gone_at'] == {'gone': 100, 'result': 100}
         hud._prune_group_seen(history, [{'path': 'returned'}], 100 + month - 1)
         assert 'gone' in history['seen']
         hud._prune_group_seen(history, [{'path': 'returned'}], 100 + month)
-        assert history['seen'] == ['overridden', 'result', 'returned'] and 'gone_at' not in history
+        assert history['seen'] == ['overridden', 'returned'] and 'gone_at' not in history
+        assert 'result' not in history['results']
         history = {'seen': ['again']}
         hud._prune_group_seen(history, [], 100)
         hud._prune_group_seen(history, [{'path': 'again'}], 101)
         assert history['seen'] == ['again'] and 'gone_at' not in history
 
+        # A checkout waiting for an index gets at most 60 seconds of fast polling.
+        started = None
+        for now in range(0, 60, 2):
+            delay, started = hud._worktree_retry_interval(True, started, now)
+            assert delay == 2 and started == 0
+        assert hud._worktree_retry_interval(True, started, 60) == (15, 0)
+        assert hud._worktree_retry_interval(True, started, 120) == (15, 0)
+        assert hud._worktree_retry_interval(False, started, 121) == (15, None)
+        assert hud._worktree_retry_interval(True, None, 122) == (2, 122)
+        assert hud._worktree_retry_interval(True, 122, 181) == (1, 122)
+        # Drive the real loop with an unfinished checkout and a fake monotonic clock.
+        loop_clock = [0]; loop_delays = []
+        def loop_wait(delay):
+            loop_delays.append(delay); loop_clock[0] += delay
+            if len(loop_delays) == 32: raise StopIteration
+        with patch.object(hud, 'auto_apply_worktrees_once', return_value=True), \
+             patch.object(hud.time, 'monotonic', side_effect=lambda: loop_clock[0]), \
+             patch.object(hud, '_worktree_wait_for_next_poll', side_effect=loop_wait):
+            try: hud._worktree_apply_loop()
+            except StopIteration: pass
+        assert loop_delays == [2] * 30 + [15, 15]
         # Simulated clock: idle repositories sleep 15s, active watchers poll every 2s.
         def wait_with_snapshots(snapshots):
             clock = [0]; sleeps = []; seq = iter(snapshots)

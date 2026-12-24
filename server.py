@@ -2172,7 +2172,7 @@ def set_worktree_override(project, target, mode, config=None):
 def _prune_group_seen(policy, rows, now):
     seen = set(policy.get("seen", []))
     present = {row["path"] for row in rows}
-    protected = set(policy.get("overrides", {})) | set(policy.get("results", {}))
+    protected = set(policy.get("overrides", {}))
     gone = dict(policy.get("gone_at", {}))
     for path in list(gone):
         if path not in seen or path in present or path in protected:
@@ -2181,6 +2181,7 @@ def _prune_group_seen(policy, rows, now):
         since = gone.setdefault(path, now)
         if now - since >= 30 * 24 * 60 * 60:
             seen.remove(path)
+            policy.get("results", {}).pop(path, None)
             del gone[path]
     policy["seen"] = sorted(seen)
     if gone:
@@ -2202,8 +2203,8 @@ def _worktree_watch_snapshot():
     return snapshot
 
 
-def _worktree_wait_for_next_poll():
-    deadline = time.monotonic() + WORKTREE_POLL_SECONDS
+def _worktree_wait_for_next_poll(interval=WORKTREE_POLL_SECONDS):
+    deadline = time.monotonic() + interval
     previous = _worktree_watch_snapshot()
     while True:
         remaining = deadline - time.monotonic()
@@ -2218,6 +2219,7 @@ def _worktree_wait_for_next_poll():
 
 def auto_apply_worktrees_once():
     pending = []
+    checkout_pending = False
     with _worktree_transaction():
         data = read_json(WORKTREE_FILE)
         before = json.dumps(data, sort_keys=True)
@@ -2239,8 +2241,11 @@ def auto_apply_worktrees_once():
                 if group:
                     for row in rows:
                         path = row["path"]
-                        if row["available"] and path not in seen and _worktree_checkout_ready(common, path):
-                            pending.append((common, path, group))
+                        if row["available"] and path not in seen:
+                            if _worktree_checkout_ready(common, path):
+                                pending.append((common, path, group))
+                            else:
+                                checkout_pending = True
                 continue
             targets = set(policy.get("targets", []))
             for row in rows:
@@ -2282,15 +2287,28 @@ def auto_apply_worktrees_once():
                 changed = True
             if changed:
                 write_json(WORKTREE_FILE, data, ensure_ascii=False, indent=2)
+    return checkout_pending
+
+
+def _worktree_retry_interval(pending, started, now):
+    if not pending:
+        return WORKTREE_POLL_SECONDS, None
+    if started is None:
+        started = now
+    remaining = 60 - (now - started)
+    return (min(2, remaining) if remaining > 0 else WORKTREE_POLL_SECONDS), started
 
 
 def _worktree_apply_loop():
+    retry_started = None
     while True:
         try:
-            auto_apply_worktrees_once()
+            pending = auto_apply_worktrees_once()
         except Exception as e:
             print(f"agent-hud: worktree skill application failed: {e}", file=sys.stderr)
-        _worktree_wait_for_next_poll()
+            pending = False
+        interval, retry_started = _worktree_retry_interval(pending, retry_started, time.monotonic())
+        _worktree_wait_for_next_poll(interval)
 
 
 def collect_worktrees(project):
