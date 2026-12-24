@@ -260,7 +260,7 @@ def main():
             assert link_apply.call_count == 0
         assert hud.read_json(hud.SETS_FILE)[str(future)] == 'Work'
         result = hud.read_json(hud.WORKTREE_FILE)['repos'][common]['results'][str(future)]
-        assert result['ok'] and result['rows'] == [] and result['at']
+        assert result['kind'] == 'group' and result['ok'] and result['rows'] == [] and result['at']
         assert not (future / '.agents/skills.json').exists() and not (future / '.codex/config.toml').exists()
         assert hud.set_worktree_group_auto(str(group_repo), False)['ok']
         off = base / 'group-off'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(off))
@@ -282,7 +282,7 @@ def main():
             hud.auto_apply_worktrees_once(); hud.auto_apply_worktrees_once()
             assert attempt.call_count == 1
         result = hud.read_json(hud.WORKTREE_FILE)['repos'][common]['results'][str(failed)]
-        assert not result['ok'] and result['error'] == 'fixture failure'
+        assert result['kind'] == 'group' and not result['ok'] and result['error'] == 'fixture failure'
         changed = base / 'group-changed'; git(group_repo, 'worktree', 'add', '-q', '--detach', str(changed))
         def change_group(group, path):
             hud.write_json(hud.SETS_FILE, {common: 'Other'})

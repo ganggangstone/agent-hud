@@ -68,6 +68,24 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
   };
   item(t().group_repo_apply(repoCount), g.name, true);
   item(t().group_repo_clear(repoCount), '', worktrees.task_group === g.name || !!g.assigned);
+  const eligible = worktrees.task_group === g.name;
+  const auto = gcEl('button', 'gc-mi', (eligible && worktrees.group_auto ? '✓ ' : '') + t().group_auto_label);
+  auto.type = 'button'; auto.role = 'menuitemcheckbox'; auto.ariaChecked = String(eligible && !!worktrees.group_auto); auto.disabled = !eligible;
+  auto.onclick = async () => {
+    if(auto.disabled || currentProjectDir !== p.project_dir || (selectedProject && selectedProject !== p.project_dir)) return;
+    auto.disabled = true;
+    try {
+      const result = await worktreeRequest('group_auto', p.project_dir, {enabled: !worktrees.group_auto});
+      if(!result.ok) alert(result.error === 'no group assigned' ? t().group_auto_unavailable : result.error || t().error);
+      closeGroupMenu(); await tick();
+    } catch(e){ alert(t().error + e); auto.disabled = false; }
+  };
+  menu.appendChild(auto);
+  if(!eligible) menu.appendChild(gcEl('p', 'dim', t().group_auto_unavailable));
+  menu.appendChild(gcEl('p', 'dim', t().group_auto_reopen));
+  if(eligible && worktrees.group_auto){
+    const help = gcEl('details', ''); help.append(gcEl('summary', '', t().group_auto_help_title), gcEl('p', 'dim', t().group_auto_help)); menu.appendChild(help);
+  }
   trigger.onclick = () => {
     if(groupMenu.key === key){ closeGroupMenu(); return; }
     closeGroupMenu();
@@ -449,7 +467,7 @@ function drawPanel(c, p, d, sp, overviewGroups){
     // 패널 제목은 탭이 이미 보여 주므로 본문에는 다시 쓰지 않는다.
     if(p.title === 'Activity') renderOverview(c, p, overviewGroups, overviewModel(d, p, overviewGroups, sp), d.onboarding);
     else if(p.title === 'Groups') renderGroupsTab(c, p, d, sp);
-    else if(p.title === 'Worktrees') renderWorktreeBoard(c, p);
+    else if(p.title === 'Worktrees') renderWorktreeBoard(c, p, sp.worktrees);
     else if(p.files){
       renderInstructionsTab(c, p);
     } else {

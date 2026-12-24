@@ -127,8 +127,19 @@ function wtbBuckets(s){
   for(const sub of s.subagent_list || []) at(sub.start).subs.push(sub);
   return (pre.items.length || pre.tools || pre.subs.length || !cols.length ? [pre] : []).concat(cols);
 }
-function renderWorktreeBoard(c, p){
+function renderWorktreeBoard(c, p, worktrees){
   c.className = 'wtb-page';
+  const groupResults = (worktrees?.rows || []).filter(row => row.result?.kind === 'group');
+  if(groupResults.length){
+    const box = gcEl('section', 'wtb-idle'); box.appendChild(gcEl('h2', '', t().group_auto_results));
+    for(const row of groupResults){
+      const line = gcEl('div', '');
+      const path = gcEl('span', 'wtb-path', wtbPath(row.path)); path.title = row.path;
+      const status = row.result.ok ? t().group_auto_applied + ' · ' + t().group_auto_approval : t().group_auto_failed + (row.result.error ? ': ' + row.result.error : '');
+      line.appendChild(path); line.appendChild(gcEl('span', '', status)); box.appendChild(line);
+    }
+    c.appendChild(box);
+  }
   if(!p.registered || p.unavailable){ c.appendChild(gcEl('div', 'empty', p.unavailable ? t().activity_unavailable : t().activity_project)); return; }
   const now = Date.now() / 1000, sessions = p.sessions || [];
   const redraw = wtbRedraw;

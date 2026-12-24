@@ -2283,7 +2283,7 @@ def auto_apply_worktrees_once():
                 if not policy.get("group_auto") or assigned.get(common) != group:
                     continue
                 policy["seen"] = sorted(set(policy.get("seen", [])) | {path})
-                policy.setdefault("results", {})[path] = {"ok": ok, "error": error, "rows": [], "at": time.time()}
+                policy.setdefault("results", {})[path] = {"kind": "group", "ok": ok, "error": error, "rows": [], "at": time.time()}
                 changed = True
             if changed:
                 write_json(WORKTREE_FILE, data, ensure_ascii=False, indent=2)

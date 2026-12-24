@@ -597,6 +597,8 @@ const t = () => T[lang];
 const shortAgent = a => a.replace(' CLI','');
 let selectedProject = '/p', currentProjectDir = '/p', savedSetup = null, tab = '', calls = [], editor = null;
 const selectTab = v => { tab = v; };
+const worktreeRequest = async (...a) => { calls.push(['worktree', ...a]); return {ok:true}; };
+const tick = async () => {};
 const editGroup = (...a) => calls.push(['edit', ...a]);
 const assignSet = (...a) => { if(!a[4] || confirm(a[4])) calls.push(['assign', ...a.slice(0, 1), a[2], a[3]]); };
 const appendInstructionEditor = (c, name) => { editor = name; };
@@ -658,7 +660,9 @@ const trigger = byText(card0, T.en.group_worktrees_btn(2));
 const menu = card0.find(e => e.className === 'gc-menu')[0];
 assert.strictEqual(menu.hidden, true);
 trigger.onclick(); assert.strictEqual(menu.hidden, false); assert.strictEqual(trigger.ariaExpanded, 'true');
-assert.deepStrictEqual(menu.children.map(b => b.textContent), [T.en.group_repo_apply(2), T.en.group_repo_clear(2)]);
+assert.deepStrictEqual(menu.children.map(b => b.textContent), [T.en.group_repo_apply(2), T.en.group_repo_clear(2), T.en.group_auto_label, T.en.group_auto_reopen]);
+assert.strictEqual(menu.children[2].disabled, false);
+assert.strictEqual(menu.children[2].ariaChecked, 'false');
 listeners.click({target: menu.children[0]}); assert.strictEqual(menu.hidden, false);
 listeners.click({target: new El('div')}); assert.strictEqual(menu.hidden, true);
 trigger.onclick(); listeners.keydown({key: 'Escape'}); assert.strictEqual(menu.hidden, true); assert.strictEqual(focused, trigger);
@@ -670,6 +674,8 @@ globalThis.__confirm = false; trigger.onclick(); menu.children[0].onclick(); ass
 // 다른 그룹은 해제 항목이 꺼진다
 const other = named(c, 'video').find(e => e.className === 'gc-menu')[0];
 assert.strictEqual(other.children[1].disabled, true);
+assert.strictEqual(other.children[2].disabled, true);
+assert(other.textContent.includes(T.en.group_auto_unavailable));
 // 갱신으로 다시 그려도 열린 메뉴는 열린 채
 trigger.onclick();
 assert.strictEqual(cards(draw([cur]))[0].find(e => e.className === 'gc-menu')[0].hidden, false);
@@ -801,6 +807,15 @@ lang = 'ko'; c = draw([cur, stale, saved]);
 assert(c.textContent.includes(T.ko.groups_guide) && byText(c, T.ko.group_save_now));
 assert.strictEqual(pill(named(c, 'dev')).textContent, '이 프로젝트에 적용 중');
 assert(byText(c, '지금 스위치를 그룹으로 저장') && byText(c, '워크트리 2곳에 ▾'));
+(async () => {
+  lang = 'en'; const box = groupWorktreeMenu(mkP([]), cur, 2, {...sp.worktrees, group_auto:false});
+  const toggle = box.find(e => e.role === 'menuitemcheckbox')[0]; await toggle.onclick();
+  assert.deepStrictEqual(calls.pop(), ['worktree', 'group_auto', '/p', {enabled:true}]);
+  const boxOn = groupWorktreeMenu(mkP([]), cur, 2, {...sp.worktrees, group_auto:true});
+  const on = boxOn.find(e => e.role === 'menuitemcheckbox')[0]; assert.strictEqual(on.ariaChecked, 'true');
+  assert(boxOn.textContent.includes(T.en.group_auto_help)); await on.onclick();
+  assert.deepStrictEqual(calls.pop(), ['worktree', 'group_auto', '/p', {enabled:false}]);
+})().catch(e => { console.error(e); process.exit(1); });
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
     assert result.returncode == 0, f"그룹 카드 검사 실패:\n{result.stderr}"
@@ -984,6 +999,14 @@ const bare = {provider: 'codex', session: 'b', state: 'turn_ended', at: NOW - 60
 const board = {title: 'Worktrees', registered: true, project_dir: '/repo', providers: {claude: 'Claude Code', codex: 'Codex'},
   sessions: [bare, live], worktrees: [{path: '/repo', branch: 'main'}, {path: '/repo/wt', branch: 'feat'}, {path: '/repo/idle', branch: 'old'}]};
 const draw = () => { const c = new El('div'); renderWorktreeBoard(c, board); return c; };
+const groupResultBoard = new El('div');
+renderWorktreeBoard(groupResultBoard, board, {rows:[{path:'/repo/new',result:{kind:'group',ok:true}}, {path:'/repo/bad',result:{kind:'group',ok:false,error:'failure reason'}}, {path:'/repo/unknown',result:{ok:true,rows:[]}}]});
+assert(groupResultBoard.textContent.includes(T.en.group_auto_applied) && groupResultBoard.textContent.includes(T.en.group_auto_approval));
+assert(groupResultBoard.textContent.includes(T.en.group_auto_failed) && groupResultBoard.textContent.includes('failure reason'));
+assert(!groupResultBoard.textContent.includes('/repo/unknown'));
+const unavailableBoard = new El('div');
+renderWorktreeBoard(unavailableBoard, {registered:false}, {rows:[{path:'/repo/available-result',result:{kind:'group',ok:true}}]});
+assert(unavailableBoard.textContent.includes(T.en.group_auto_applied));
 // 목록: 진행 중인 세션이 먼저, 워크트리 칸·작업·단계, 세션 아래 하위 에이전트 줄, 접힌 빈 워크트리
 let c = draw();
 const rows = c.find(e => e.tag === 'tr' && e.dataset.session);
