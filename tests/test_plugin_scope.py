@@ -1,6 +1,7 @@
 """플러그인 on/off가 프로젝트 단위인지 본다. 사용자 전역 파일은 절대 건드리면 안 된다.
    python3 tests/test_plugin_scope.py"""
-import importlib.util, json, os, shutil, tempfile
+import importlib.util, io, json, os, shutil, tempfile
+from urllib.parse import quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("hud", os.path.join(ROOT, "server.py"))
@@ -52,6 +53,27 @@ def main():
 
         ok, err = hud.set_plugins({"nope@m": True}, proj)
         assert not ok, "모르는 플러그인을 그냥 적었다"
+
+        # 실제 POST 뒤 다음 상태 GET은 이전 요청의 메모가 아닌 새 설정을 보여 준다.
+        plugins = os.path.join(home, 'plugins'); os.makedirs(plugins)
+        json.dump({'plugins': {'a@m': [{'installPath': os.path.join(tmp, 'plugin')}]}},
+                  open(os.path.join(plugins, 'installed_plugins.json'), 'w'))
+        os.makedirs(os.path.join(tmp, 'plugin'))
+        hud.known_projects = lambda: [proj]
+        handler = object.__new__(hud.Handler)
+        captured = []
+        handler._send_json = lambda data, code=200: captured.append(data)
+        def get_enabled():
+            handler.path = '/api/state?project=' + quote(proj, safe='')
+            handler.do_GET()
+            panel = next(p for p in captured[-1]['panels'] if 'tokens' in p)
+            return next(r['enabled'] for r in panel['rows'] if r['name'] == 'a@m')
+        assert get_enabled() is True
+        payload = json.dumps({'project': proj, 'name': 'a@m', 'enable': False}).encode()
+        handler.path = '/api/toggle'; handler.headers = {'Content-Length': str(len(payload))}; handler.rfile = io.BytesIO(payload)
+        handler.do_POST()
+        assert captured[-1]['ok']
+        assert get_enabled() is False
         print("PASS")
     finally:
         shutil.rmtree(tmp)

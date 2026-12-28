@@ -160,10 +160,13 @@ def main():
             if str(path).endswith(('/.claude/skills', '/.agents/skills', '/.agent-hud/skills')):
                 skill_checks.append(path)
             return real_isdir(path)
-        known_calls = []
+        known_calls, plugin_calls = [], []
         def count_known(frame, event, arg):
             if event == 'call' and frame.f_code is original_known_projects.__wrapped__.__code__:
                 known_calls.append(1)
+            plugin = getattr(hud._loaded_plugin_skills, '__wrapped__', hud._loaded_plugin_skills)
+            if event == 'call' and frame.f_code is plugin.__code__:
+                plugin_calls.append(1)
         with patch.object(hud, 'known_projects', original_known_projects), \
              patch.object(hud, 'skill_sources', original_skill_sources), \
              patch.object(cli, '_sessions', sessions):
@@ -186,6 +189,7 @@ def main():
                 assert len(skill_checks) * 2 <= skill_before, (skill_before, len(skill_checks))
                 assert lists.call_count and runs.call_count and opens.call_count
             assert len(known_calls) == 1
+            assert len(plugin_calls) == 1, len(plugin_calls)
             assert len(db_reads) == 1
             for state in (baseline, after_state):
                 state.pop('ts'); state.pop('proc')

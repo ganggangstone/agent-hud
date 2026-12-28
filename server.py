@@ -78,8 +78,10 @@ def write_json(path, data, **kw):
     with open(tmp, "w") as f:
         json.dump(data, f, **kw)
     os.replace(tmp, path)
-    if path == os.path.join(CLAUDE_DIR, 'plugins', 'installed_plugins.json'):
-        _invalidate_request({'installed_plugins', '_skill_root_index', 'skill_sources'})
+    if path in (os.path.join(CLAUDE_DIR, 'plugins', 'installed_plugins.json'),
+                os.path.join(CLAUDE_DIR, 'plugins', 'known_marketplaces.json')):
+        _invalidate_request({'installed_plugins', '_loaded_plugin_skills', '_plugin_skill_paths',
+                             '_skill_root_index', 'skill_sources'})
     elif path == PROJECTS_FILE:
         _invalidate_request({'known_projects', '_project_skill_sources', 'skill_sources', '_skill_root_index'})
     elif path == globals().get('LINK_DIRS_FILE'):
@@ -5979,7 +5981,8 @@ _BARE_WORKTREES = {}
 
 
 for _memo_name in ('known_projects', '_project_skill_sources', 'skill_sources', 'link_dirs',
-                   '_codex_config', '_checkout_identity', '_skill_root_index'):
+                   '_codex_config', '_checkout_identity', '_skill_root_index',
+                   '_loaded_plugin_skills', '_plugin_skill_paths'):
     globals()[_memo_name] = _memoized(globals()[_memo_name])
 
 

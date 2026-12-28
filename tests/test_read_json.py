@@ -120,6 +120,35 @@ def check_request_memo():
         finally:
             hud._request_memo.cache = None
 
+    # 설치 목록과 마켓 목록을 같은 요청에서 바꿔도 새로운 스킬 경로를 본다.
+    with tempfile.TemporaryDirectory() as root, patch.object(hud, 'CLAUDE_DIR', os.path.join(root, 'claude')):
+        from pathlib import Path
+        plugins = Path(hud.CLAUDE_DIR) / 'plugins'; plugins.mkdir(parents=True)
+        installed = plugins / 'installed_plugins.json'; markets = plugins / 'known_marketplaces.json'
+        plugin = Path(root) / 'plugin'; plugin.mkdir()
+        extra = plugin / 'extra'; extra.mkdir(); (extra / 'SKILL.md').write_text('fixture')
+        market = Path(root) / 'market' / '.claude-plugin'; market.mkdir(parents=True)
+        hud.write_json(str(installed), {'plugins': {}})
+        hud.write_json(str(markets), {})
+        hud._request_memo.cache = {}
+        try:
+            assert hud._loaded_plugin_skills() == {}
+            hud.write_json(str(installed), {'plugins': {'p@m': [{'installPath': str(plugin)}]}})
+            assert hud._loaded_plugin_skills() == {'p@m': {}}
+            hud.write_json(str(market / 'marketplace.json'), {'plugins': [{'name': 'p', 'skills': 'extra'}]})
+            hud.write_json(str(markets), {'m': {'installLocation': str(market.parent)}})
+            assert hud._loaded_plugin_skills()['p@m']['extra'] == str(extra)
+            assert hud.local_path(str(extra)) in hud._plugin_skill_paths()
+            hud.write_json(str(markets), {})
+            assert hud._loaded_plugin_skills()['p@m'] == {}
+            assert hud._plugin_skill_paths() == set()
+            hud.write_json(str(markets), {'m': {'installLocation': str(market.parent)}})
+            assert hud.local_path(str(extra)) in hud._plugin_skill_paths()
+            hud.write_json(str(installed), {'plugins': {}})
+            assert hud._plugin_skill_paths() == set()
+        finally:
+            hud._request_memo.cache = None
+
     # 활동과 워크트리 패널은 같은 스냅샷을 각자 독립적으로 가공한다.
     from hud_activity import cli
     sample = {'provider': 'claude', 'recent': [], 'observations': [], 'tool_times': []}
