@@ -2095,13 +2095,15 @@ def _validated_worktree_config(project, config, trusted=False):
     return {"skills": out, "dirs": list(dict.fromkeys(dirs))}
 
 
-def _worktree_plan(project, targets, config, trusted=False):
+def _worktree_plan(project, targets, config, trusted=False, repo=None, worktrees=None):
     project = local_path(project)
-    repo = git_repository(project)
+    if repo is None:
+        repo = git_repository(project)
     if not repo or project != repo["root"]:
         raise ValueError("select a repository checkout root")
     config = _validated_worktree_config(project, config, trusted)
-    worktrees = git_worktrees(repo)
+    if worktrees is None:
+        worktrees = git_worktrees(repo)
     if worktrees is None:
         raise ValueError("could not read worktree list")
     available = {r["path"] for r in worktrees if r["available"]}
@@ -2127,6 +2129,9 @@ def preview_worktree_skills(project, targets, config):
 def _fill_skill_link(row, repo):
     """Create one absent entry through directory FDs; never unlink an existing entry."""
     target = row["project"]
+    state = _skill_path_state(target, row["dir"], row["name"], row["source"])
+    if state != "missing":
+        return state
     actual = git_repository(target)
     if not actual or actual != {"root": target, "common_dir": repo["common_dir"]}:
         return "unavailable"
@@ -2168,9 +2173,9 @@ def _create_skill_link(target, rel, name, source):
             os.close(fd)
 
 
-def _apply_worktree_skills(project, targets, config, data, trusted=False):
+def _apply_worktree_skills(project, targets, config, data, trusted=False, repo=None, worktrees=None):
     try:
-        repo, _, rows = _worktree_plan(project, targets, config, trusted)
+        repo, _, rows = _worktree_plan(project, targets, config, trusted, repo, worktrees)
         for row in rows:
             row["state"] = _fill_skill_link(row, repo)
             if row["state"] == "created":
@@ -2362,7 +2367,8 @@ def auto_apply_worktrees_once():
                 if override.get("mode") == "exclude":
                     continue
                 config = override.get("config", policy.get("config"))
-                result = _apply_worktree_skills(repo["root"], [path], config, data, trusted=True)
+                result = _apply_worktree_skills(repo["root"], [path], config, data, trusted=True,
+                                                repo=repo, worktrees=rows)
                 results = policy.setdefault("results", {})
                 previous = results.get(path, {})
                 # Keep the last application time stable when a poll changes nothing.

@@ -127,6 +127,40 @@ def main():
         assert next(r for r in rows if r['path'] == str(wt))['detached']
         assert hud.collect_worktrees(str(sub))['can_apply'] is False, 'subfolder config escaped to root'
 
+        # 계획 이후 기존 링크가 사라져도 쓰기 전에 저장소를 다시 확인한다.
+        raced_row = {'project': str(wt), 'dir': '.agents/skills', 'name': 'sample', 'source': src, 'state': 'linked'}
+        with patch.object(hud, '_skill_path_state', return_value='missing'), \
+             patch.object(hud, 'git_repository', return_value=None), \
+             patch.object(hud, '_create_skill_link') as create:
+            assert hud._fill_skill_link(raced_row, identity) == 'unavailable'
+            create.assert_not_called()
+
+        # 새 워크트리가 늘어나도 자동 적용의 Git 조회는 행 수에 비례한다.
+        for total in (10, 40):
+            auto_repo = repo(base / f'auto-perf-{total}')
+            auto_config = {'skills': [{'name': 'sample', 'source': src}], 'dirs': ['.agents/skills']}
+            with patch.object(hud, 'WORKTREE_FILE', str(base / f'auto-perf-{total}.json')):
+                assert hud.set_worktree_policy(str(auto_repo), auto_config, True)['ok']
+                targets = []
+                for i in range(total):
+                    target = base / f'auto-perf-{total}-wt-{i}'
+                    git(auto_repo, 'worktree', 'add', '-q', '--detach', str(target))
+                    targets.append(target)
+                with patch.object(hud.subprocess, 'run', wraps=subprocess.run) as calls:
+                    hud.auto_apply_worktrees_once()
+                    print(f'auto worktrees {total}: {calls.call_count} git calls')
+                    assert calls.call_count <= 3 * total + 10
+                data = hud.read_json(hud.WORKTREE_FILE)
+                policy = data['repos'][hud.git_repository(str(auto_repo))['common_dir']]
+                assert all((p / '.agents/skills/sample').is_symlink() for p in targets)
+                assert all(policy['results'][str(p)]['ok'] for p in targets)
+                assert all(policy['results'][str(p)]['rows'][0] == {
+                    'project': str(p), 'dir': '.agents/skills', 'name': 'sample',
+                    'source': src, 'state': 'linked'} for p in targets)
+                with patch.object(hud.subprocess, 'run', wraps=subprocess.run) as calls:
+                    hud.auto_apply_worktrees_once()
+                    assert calls.call_count <= 3, calls.call_count
+
         # 임시 저장소의 행 수가 늘어도 조회에 쓰는 Git 호출은 세 번 이하다.
         perf_repo = repo(base / 'performance')
         perf_paths = []
