@@ -39,7 +39,12 @@ def main():
         link = os.path.join(proj, ".agents", "skills", "same")
 
         # 고를 수 있는 파일을 알려 준다. 하나뿐인 이름은 고를 것이 없다
-        choices = hud.collect_groups({"project_dir": proj})["skill_choices"]
+        os.makedirs(os.path.join(plug, '.claude-plugin'))
+        json.dump({'description': 'Plugin description'}, open(os.path.join(plug, '.claude-plugin', 'plugin.json'), 'w'))
+        first_panel = hud.collect_groups({"project_dir": proj})
+        assert next(x for x in first_panel['add_candidates'] if x['kind'] == 'plugin')['description'] == 'Plugin description'
+        assert sorted(x['description'] for x in first_panel['add_candidates'] if x['name'] == 'same') == ['my copy', 'plugin copy']
+        choices = first_panel["skill_choices"]
         assert sorted(c["source"] for c in choices["same"]) == sorted([from_plugin, mine]), choices
         assert "plain" not in choices
 
@@ -131,7 +136,11 @@ def main():
         ok, err = hud.assign_set("older", proj)
         assert ok, err
         assert os.path.realpath(link) == from_plugin
-        assert 'dataset.source' in hud.PAGE, "화면에서 파일을 고를 수 없다"
+        candidates = hud.collect_groups({'project_dir': proj})['add_candidates']
+        assert sorted(c['source'] for c in candidates if c['kind'] == 'skill' and c['name'] == 'same') == sorted([from_plugin, mine])
+        ok, err = hud.add_group_members('old', [{'kind': 'skill', 'name': 'same', 'source': mine}], 'always', proj)
+        assert ok, err
+        assert hud.read_sets()['old']['sources']['same'] == mine
         assert "new_group_file_prompt" in hud.PAGE, "새 그룹의 첫 스킬은 파일을 고를 수 없다"
         print("PASS")
     finally:

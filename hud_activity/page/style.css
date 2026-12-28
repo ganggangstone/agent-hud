@@ -419,3 +419,16 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .agy-summary{white-space:pre-line}
 .agy-diff summary{cursor:pointer}.agy-diff-lines{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto}.agy-diff-lines span{display:block}.agy-diff-add{color:var(--on)}.agy-diff-remove{color:var(--bad)}
 .agy-approval{display:flex;gap:6px;align-items:flex-start}.agy-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+
+/* 작업 그룹에 플러그인과 스킬을 함께 고르는 창 */
+.ga-dialog{display:flex;flex-direction:column;gap:10px;max-height:90vh;overflow:hidden}
+.ga-search{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
+.ga-recent{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px;background:var(--accent-tint);border-radius:6px}
+.ga-recent[hidden],.ga-selected[hidden]{display:none}.ga-recent small{width:100%;color:var(--dim)}
+.ga-list{overflow:auto;min-height:100px;flex:1}.ga-section{margin:10px 0 4px;color:var(--dim)}
+.ga-row{display:flex;gap:8px;align-items:flex-start;padding:8px;border-bottom:1px solid var(--border);cursor:pointer}
+.ga-row.disabled{opacity:.6;cursor:default}.ga-row input{accent-color:var(--accent)}
+.ga-row-text{display:flex;flex-direction:column;gap:3px;min-width:0}.ga-row-text small,.ga-hint{color:var(--dim)}
+.ga-row-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ga-badge{font-size:11px;background:var(--off-tint);border-radius:4px;padding:2px 5px}
+.ga-hint{font-size:12px;margin:0}.ga-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ga-footer .skt-seg{margin-right:auto}
+.ga-dialog :focus-visible{outline:2px solid var(--accent);outline-offset:2px}

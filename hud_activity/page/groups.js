@@ -226,33 +226,98 @@ function groupConfirm(g, project){
     + (gone.length ? '\n\n' + t().assign_confirm_gone(gone.join(', ')) : '');
 }
 function groupAddSelect(p, g){
-  const sel = gcEl('select', 'gc-add');
-  sel.appendChild(gcEl('option', '', t().add_member_ph)).value = '';
-  const mk = (label, items, kind) => {
-    const grp = document.createElement('optgroup'); grp.label = label;
-    for(const it of items){
-      if(g.members.some(m => m.name === it && m.kind === kind)) continue;
-      // 이름이 같고 내용이 다른 스킬은 파일별로 고른다
-      const files = kind === 'skill' && (p.skill_choices || {})[it];
-      for(const file of files || [null]){
-        const o = document.createElement('option'); o.value = kind + ':' + it;
-        o.textContent = file ? `${it} (${file.label})` : it;
-        if(file) o.dataset.source = file.source;
-        grp.appendChild(o);
+  const trigger = gcEl('button', 'gc-add', t().add_member_ph); trigger.type = 'button';
+  trigger.onclick = () => openGroupAdd(p, g, trigger);
+  return trigger;
+}
+function openGroupAdd(p, g, trigger){
+  const overlay = gcEl('div', 'agy-overlay'), dialog = gcEl('div', 'agy-dialog ga-dialog');
+  dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+  const title = gcEl('h2', '', t().ga_title(g.name)); title.id = 'group-add-title'; dialog.setAttribute('aria-labelledby', title.id);
+  const search = gcEl('input', 'ga-search'); search.type = 'search'; search.placeholder = t().ga_search; search.setAttribute('aria-label', t().ga_search);
+  const rec = gcEl('div', 'ga-recent'), list = gcEl('div', 'ga-list'), selectedView = gcEl('button', 'gc-b ga-selected'); selectedView.type = 'button';
+  const hint = gcEl('p', 'ga-hint', t().ga_hint), footer = gcEl('div', 'ga-footer'), modeBox = gcEl('span', 'skt-seg');
+  const warning = gcEl('p', 'gc-miss'); warning.role = 'alert'; warning.hidden = true;
+  const cancel = gcEl('button', 'gc-b', t().agy_cancel), add = gcEl('button', 'gc-b p'); cancel.type = add.type = 'button';
+  const candidates = p.add_candidates || [], selected = new Map(); let mode = 'always', onlySelected = false;
+  const key = item => item.kind + ':' + item.name;
+  const here = item => (g.members || []).some(m => m.kind === item.kind && m.name === item.name);
+  const close = () => { overlay.remove(); resumePolling(overlay); trigger.focus(); };
+  const toggle = item => { const k = key(item); if(selected.get(k) === item) selected.delete(k); else selected.set(k, item); draw(); };
+  const drawMode = () => {
+    modeBox.replaceChildren();
+    for(const value of ['always', 'manual']){
+      const b = gcEl('button', value === mode ? 'is-on' + (value === 'manual' ? ' m' : '') : '', value === 'always' ? t().on : t().manual);
+      b.type = 'button'; b.onclick = () => { mode = value; drawMode(); modeBox.children[value === 'always' ? 0 : 1].focus(); }; modeBox.appendChild(b);
+    }
+  };
+  const draw = () => {
+    const query = search.value.trim().toLowerCase();
+    const matches = item => (item.name + ' ' + (item.description || '') + ' ' + (item.label || '')).toLowerCase().includes(query);
+    const recommended = [];
+    for(const name of p.recent_skills || []){
+      const item = candidates.find(x => x.kind === 'skill' && x.name === name && !here(x));
+      if(item && !recommended.some(x => x.name === name)) recommended.push(item);
+      if(recommended.length === 5) break;
+    }
+    rec.replaceChildren(); rec.hidden = !recommended.length || !!query || onlySelected;
+    if(!rec.hidden){
+      rec.appendChild(gcEl('strong', '', t().ga_recent));
+      for(const item of recommended){ const b = gcEl('button', 'gc-b' + (selected.get(key(item)) === item ? ' p' : ''), item.name); b.type = 'button'; b.onclick = () => { toggle(item); search.focus(); }; rec.appendChild(b); }
+      const all = gcEl('button', 'gc-b', t().ga_all); all.type = 'button'; all.onclick = () => { for(const item of recommended) selected.set(key(item), item); draw(); search.focus(); }; rec.append(all, gcEl('small', '', t().ga_recent_note));
+    }
+    list.replaceChildren(); let total = 0;
+    for(const kind of ['plugin', 'skill']){
+      const rows = candidates.filter(item => item.kind === kind && matches(item) && (!onlySelected || selected.get(key(item)) === item));
+      if(!rows.length) continue;
+      list.appendChild(gcEl('h3', 'ga-section', (kind === 'plugin' ? t().kind_plugin : t().kind_skill) + ' · ' + rows.length));
+      for(const item of rows){
+        total++; const row = gcEl('label', 'ga-row' + (here(item) ? ' disabled' : ''));
+        const cb = gcEl('input'); cb.type = 'checkbox'; cb.disabled = here(item); cb.checked = selected.get(key(item)) === item; cb.dataset.key = key(item); cb.onchange = () => { toggle(item); [...list.querySelectorAll('input')].find(x => x.dataset.key === key(item))?.focus(); };
+        const text = gcEl('span', 'ga-row-text'), top = gcEl('span', 'ga-row-top');
+        top.append(gcEl('strong', '', item.name), gcEl('span', 'ga-badge', t()['ga_origin_' + item.origin]));
+        const others = (item.groups || []).filter(name => name !== g.name);
+        if(others.length) top.appendChild(gcEl('span', 'ga-badge', t().ga_other(others.join(', '))));
+        if(here(item)) top.appendChild(gcEl('span', 'ga-badge', t().ga_here));
+        text.append(top); if(item.label && candidates.filter(x => x.kind === item.kind && x.name === item.name).length > 1) text.appendChild(gcEl('small', '', item.label));
+        if(item.description) text.appendChild(gcEl('small', '', item.description)); row.append(cb, text); list.appendChild(row);
       }
     }
-    if(grp.children.length) sel.appendChild(grp);
+    if(!total) list.appendChild(gcEl('p', 'ga-hint', t().ga_none));
+    const hidden = [...selected.values()].filter(item => !matches(item)).length;
+    selectedView.hidden = !hidden && !onlySelected; selectedView.textContent = onlySelected ? t().ga_show_all : t().ga_selected(selected.size);
+    add.textContent = t().ga_add(selected.size); add.disabled = !selected.size;
   };
-  mk(t().kind_plugin, p.all_plugins || [], 'plugin');
-  mk(t().kind_skill, p.all_skills || [], 'skill');
-  sel.onchange = () => {
-    if(!sel.value) return;
-    const [kind, ...rest] = sel.value.split(':');
-    sel.blur();  // 포커스가 남아 있으면 render가 갱신을 건너뛰어, 추가한 줄이 안 보인다
-    editGroup('add', g.name, rest.join(':'), kind, sel.selectedOptions[0].dataset.source);
+  selectedView.onclick = () => { onlySelected = !onlySelected; if(onlySelected) search.value = ''; draw(); };
+  search.oninput = () => { onlySelected = false; draw(); };
+  cancel.onclick = close; overlay.onclick = event => { if(event.target === overlay) close(); };
+  add.onclick = async () => { warning.hidden = true; const ok = await runAction(add, () => postJSON('/api/group', {action:'add_many', group:g.name, project:p.project_dir, mode,
+    members:[...selected.values()].map(item => ({kind:item.kind, name:item.name, source:item.source}))}), close, {onFailure: result => {
+      if(result.error === 'plugin skills switch with their plugin'){ warning.textContent = t().ga_plugin_manual; warning.hidden = false; }
+    }});
+    if(ok && document.activeElement === document.body){
+      const card = [...document.querySelectorAll('.gc')].find(node => node.ariaLabel === g.name);
+      card?.querySelector('.gc-add')?.focus();
+    }
   };
-  return sel;
+  dialog.onkeydown = event => {
+    if(event.key === 'Escape'){ event.preventDefault(); close(); return; }
+    const focusable = [...dialog.querySelectorAll('button:not([disabled]), input:not([disabled])')].filter(x => x.offsetParent !== null);
+    if(event.key === 'Tab' && focusable.length){ const first = focusable[0], last = focusable[focusable.length - 1];
+      if(event.shiftKey && document.activeElement === first){ event.preventDefault(); last.focus(); }
+      else if(!event.shiftKey && document.activeElement === last){ event.preventDefault(); first.focus(); } }
+    if(event.key === 'Enter' && document.activeElement?.type === 'checkbox'){ event.preventDefault(); document.activeElement.click(); return; }
+    if(event.key === 'ArrowDown' || event.key === 'ArrowUp'){
+      const choices = [...list.querySelectorAll('input:not([disabled])')]; if(!choices.length) return;
+      const index = choices.indexOf(document.activeElement), next = event.key === 'ArrowDown' ? Math.min(index + 1, choices.length - 1) : index <= 0 ? 0 : index - 1;
+      event.preventDefault(); choices[next].focus();
+    }
+  };
+  footer.append(gcEl('span', '', t().ga_mode), modeBox, cancel, add, warning);
+  dialog.append(title, search, rec, selectedView, list, hint, footer); overlay.appendChild(dialog); document.body.appendChild(overlay);
+  pausePolling(overlay); drawMode(); draw(); search.focus();
 }
+
 async function editAgyPlugins(group){
   return editAgentPlugins(group, 'agy');
 }

@@ -728,10 +728,10 @@ const cmp = rows[1].find(e => e.tag === 'button' && e.textContent === T.en.group
 assert(cmp && rows[1].find(e => e.className === 'gc-src')[0].textContent === '~/a');
 cmp.onclick(); assert.deepStrictEqual(calls.pop(), ['setup', 'outline']);
 assert.strictEqual(rows[2].find(e => e.textContent === T.en.group_compare_short).length, 0);
-// 추가 select와 비어 있는 그룹 안내, 계속 읽는 스킬 줄
-const add = card0.find(e => e.tag === 'select')[0];
-assert.strictEqual(add.children[0].textContent, T.en.add_member_ph);
-assert(!add.textContent.includes('plug@x') && add.textContent.includes('other@y'));
+// 추가 대화상자는 단추로 열며 비어 있는 그룹 안내와 계속 읽는 스킬 줄은 유지한다.
+const add = card0.find(e => e.tag === 'button' && e.className === 'gc-add')[0];
+assert.strictEqual(add.textContent, T.en.add_member_ph);
+assert.strictEqual(typeof add.onclick, 'function');
 assert(card0.textContent.includes(T.en.group_still_visible) && card0.textContent.includes(T.en.group_more(2)));
 assert(named(c, 'video').textContent.includes(T.en.group_empty_note));
 // 플러그인 속 스킬: 접힌 채 요약, 펼침은 다시 그려도 유지, 스킬마다 세 칸, 나눠 켜면 안내. 플러그인 밖 스킬은 「제외」로 나열
@@ -1922,6 +1922,55 @@ const t=()=>({new_group_first_prompt:'Choose or type',new_group_type:'Name',new_
     assert result.returncode == 0, result.stderr
 
 
+def check_group_add_dialog(js):
+    table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
+    groups = js[js.index('function groupAddSelect('):js.index('\nasync function editAgyPlugins')]
+    script = r"""
+const assert = require('assert');
+class El {
+ constructor(tag){ this.tag=tag; this.children=[]; this.dataset={}; this.className=''; this.value=''; this.disabled=false; this.hidden=false; this.offsetParent={}; }
+ append(...nodes){ nodes.forEach(n=>this.appendChild(n)); }
+ appendChild(n){ this.children.push(n); n.parent=this; return n; }
+ replaceChildren(...nodes){ this.children=[]; this.append(...nodes); }
+ setAttribute(k,v){ this[k]=v; }
+ focus(){ document.activeElement=this; }
+ remove(){ if(this.parent) this.parent.children=this.parent.children.filter(x=>x!==this); }
+ querySelectorAll(q){ let all=[]; const visit=x=>{ for(const c of x.children){ all.push(c); visit(c); } }; visit(this);
+   if(q==='input') return all.filter(x=>x.tag==='input');
+   if(q==='input:not([disabled])') return all.filter(x=>x.tag==='input'&&!x.disabled);
+   return all.filter(x=>['button','input'].includes(x.tag)&&!x.disabled&&!x.hidden);
+ }
+ get textContent(){return (this._text||'')+this.children.map(x=>x.textContent).join('');} set textContent(v){this._text=String(v);this.children=[];}
+}
+const document={body:new El('body'),createElement:t=>new El(t),activeElement:null};
+function gcEl(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
+let lang='en'; const t=()=>T[lang], pausePolling=()=>{}, resumePolling=()=>{};
+let request; const postJSON=async (path,body)=>{request={path,body};return {ok:true};};
+const runAction=async (button, fn, done)=>{const r=await fn();if(r.ok)done();};
+""" + table + '\n' + groups + r"""
+const trigger=new El('button'); document.body.appendChild(trigger);
+const p={project_dir:'/test',recent_skills:['alpha'],add_candidates:[
+ {kind:'skill',name:'alpha',description:'first',origin:'personal',source:null,groups:[]},
+ {kind:'skill',name:'beta',description:'second',origin:'project',source:null,groups:['Other']},
+ {kind:'plugin',name:'plug@market',description:'plugin',origin:'plugin',source:null,groups:[]}]};
+trigger.onclick=()=>openGroupAdd(p,{name:'Demo',members:[]},trigger);trigger.onclick();
+const overlay=document.body.children[1], dialog=overlay.children[0], search=dialog.children[1], list=dialog.children[4], footer=dialog.children[6];
+assert.strictEqual(dialog.role,'dialog');assert.strictEqual(dialog['aria-modal'],'true');assert.strictEqual(document.activeElement,search);
+dialog.onkeydown({key:'Tab',shiftKey:true,preventDefault(){}});assert.strictEqual(document.activeElement,footer.children[2]);
+let inputs=list.querySelectorAll('input'); assert.strictEqual(inputs.length,3);
+inputs.find(x=>x.dataset.key==='skill:alpha').onchange();
+search.value='beta'; search.oninput(); assert.strictEqual(dialog.children[3].hidden,false);
+dialog.children[3].onclick(); assert.strictEqual(list.querySelectorAll('input').length,1);
+footer.children[1].children[1].onclick();
+(async()=>{await footer.children[3].onclick();assert.strictEqual(request.path,'/api/group');assert.strictEqual(request.body.mode,'manual');
+ assert.deepStrictEqual(request.body.members,[{kind:'skill',name:'alpha',source:null}]);assert.strictEqual(document.activeElement,trigger);
+ trigger.onclick();const d=document.body.children[1].children[0];d.onkeydown({key:'Escape',preventDefault(){}});assert.strictEqual(document.activeElement,trigger);
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def check_type_scale():
     """글자 크기는 11/12/13/15/20px 다섯 단계만 쓴다(#50). <style> 안의 font-size와 font 약식을 본다."""
     css = re.search(r"<style>(.*?)</style>", hud.PAGE, re.S).group(1)
@@ -1960,6 +2009,7 @@ def main():
     check_instruction_sync(max(blocks, key=len))
     check_group_follow_up(max(blocks, key=len))
     check_groups_cards(max(blocks, key=len))
+    check_group_add_dialog(max(blocks, key=len))
     check_first_group_picker(max(blocks, key=len))
     check_overview(max(blocks, key=len))
     check_headline_grouping(max(blocks, key=len))

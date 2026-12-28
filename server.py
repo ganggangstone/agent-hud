@@ -525,7 +525,28 @@ def collect_groups(ctx):
             "still_visible": _still_visible(project_dir, entry) if gname == assigned else {},
             "codex_command": _codex_command(project_dir, entry) if gname == assigned else "",
         })
-    return {"title": "Groups", "groups": groups,
+    markets = read_json(os.path.join(CLAUDE_DIR, "plugins", "known_marketplaces.json"))
+    candidates = []
+    for name in sorted(installed):
+        plugin, _, market = name.rpartition("@")
+        root = install_paths.get(name, "")
+        info = read_json(os.path.join(root, ".claude-plugin", "plugin.json")) if root else {}
+        location = (markets.get(market) or {}).get("installLocation")
+        listed = read_json(os.path.join(location, ".claude-plugin", "marketplace.json")).get("plugins", []) if location else []
+        market_info = next((item for item in listed if item.get("name") == plugin), {})
+        candidates.append({"kind": "plugin", "name": name, "description": info.get("description") or market_info.get("description") or "", "origin": "plugin", "source": None})
+    project_sources = {local_path(folder) for _, folder, _ in _project_skill_sources()}
+    for name, dirs in sorted(choices.items()):
+        for directory in dirs:
+            path = local_path(directory)
+            origin = "plugin" if path in plugin_sources else "project" if path in project_sources else "personal"
+            candidates.append({"kind": "skill", "name": name, "description": " ".join(_skill_meta(os.path.join(directory, "SKILL.md"), name)[1].split()),
+                               "origin": origin, "source": directory if len(dirs) > 1 else None,
+                               "label": directory.replace(HOME, "~", 1)})
+    for candidate in candidates:
+        candidate["groups"] = [group["name"] for group in groups if any(
+            member["kind"] == candidate["kind"] and member["name"] == candidate["name"] for member in group["members"])]
+    return {"title": "Groups", "groups": groups, "add_candidates": candidates,
             "all_plugins": sorted(installed), "all_skills": sorted(sources),
             "skill_choices": {n: [{"source": d, "label": d.replace(HOME, "~", 1)} for d in dirs]
                               for n, dirs in choices.items() if len(dirs) > 1},
@@ -3588,6 +3609,53 @@ def modify_group(action, group, member, kind="plugin", source=None, plugin=None)
         return False, str(e)
 
 
+def add_group_members(group, members, mode, project):
+    """Validate all selected members before writing the group once."""
+    if not isinstance(group, str) or not group.strip() or mode not in ("always", "manual") or not isinstance(members, list) or not members:
+        return False, "invalid group selection"
+    try:
+        with _group_transaction():
+            _require_data_files(MODES_FILE)
+            sets = read_sets()
+            if group not in sets:
+                return False, "unknown Task Group"
+            entry = sets[group]
+            plugins, sources, choices = known_plugin_names(), skill_sources(project), skill_candidates()
+            seen = set()
+            for item in members:
+                if not isinstance(item, dict):
+                    return False, "invalid member"
+                kind, name, source = item.get("kind"), item.get("name"), item.get("source")
+                if kind not in ("plugin", "skill") or not isinstance(name, str) or not name or (kind, name) in seen:
+                    return False, "invalid member"
+                seen.add((kind, name))
+                if name in entry["plugins" if kind == "plugin" else "skills"]:
+                    return False, "member already exists"
+                if kind == "plugin" and (name not in plugins or source):
+                    return False, "unknown plugin"
+                if kind == "skill" and (name not in sources or (source and source not in choices.get(name, []))):
+                    return False, "unknown skill source"
+                if source is not None and not isinstance(source, str):
+                    return False, "invalid source"
+            planned = copy.deepcopy(entry)
+            planned["plugins"].extend(item["name"] for item in members if item["kind"] == "plugin")
+            whole = _whole_plugin_paths(planned, _loaded_plugin_skills())
+            if mode == "manual" and any(local_path(item.get("source") or sources.get(item["name"])) in whole
+                                        for item in members if item["kind"] == "skill"):
+                return False, "plugin skills switch with their plugin"
+            for item in members:
+                kind, name, source = item["kind"], item["name"], item.get("source")
+                entry["plugins" if kind == "plugin" else "skills"].append(name)
+                if kind == "skill":
+                    if source:
+                        entry.setdefault("sources", {})[name] = source
+                    if mode == "manual":
+                        entry.setdefault("manual", []).append(name)
+            return write_sets(sets)
+    except (OSError, ValueError) as error:
+        return False, str(error)
+
+
 def _set_group_instructions(entry, instructions):
     if not isinstance(instructions, str) or any(mark in instructions for mark in (GROUP_INSTRUCTION_START, GROUP_INSTRUCTION_END)):
         raise ValueError("invalid task instructions")
@@ -6138,7 +6206,7 @@ _BARE_WORKTREES = {}
 
 for _memo_name in ('known_projects', '_project_skill_sources', 'skill_sources', 'link_dirs',
                    '_codex_config', '_checkout_identity', '_skill_root_index',
-                   '_loaded_plugin_skills', '_plugin_skill_paths'):
+                   '_loaded_plugin_skills', '_plugin_skill_paths', '_skill_meta'):
     globals()[_memo_name] = _memoized(globals()[_memo_name])
 
 
@@ -6159,6 +6227,20 @@ def build_state(project_dir=None):
         return state
     finally:
         _request_memo.cache = previous
+
+
+def _recent_group_skills(board):
+    # The board comes from the 24-hour activity store; plugin:skill names do not
+    # identify a marketplace, so do not guess which installed plugin they mean.
+    counts = {}
+    for session in board.get("sessions", []):
+        if session.get("provider") != "claude":
+            continue
+        for observation in session.get("observations", []):
+            name = observation.get("subject", "")
+            if observation.get("kind") in ("skill_invoked", "skill_read") and name and ":" not in name:
+                counts[name] = counts.get(name, 0) + 1
+    return sorted(counts, key=lambda name: (-counts[name], name))
 
 
 def _build_state(project_dir=None):
@@ -6198,6 +6280,7 @@ def _build_state(project_dir=None):
     panels.append(activity)
     # The worktree tab joins sessions to every worktree of the repository; the Skills panel already listed them.
     board = activity_module().read_board(TOOL_DIR, project, projects, sessions_reader)
+    groups["recent_skills"] = _recent_group_skills(board)
     listed = skills.get("worktrees") if skills.get("project_dir") == project else None
     rows = (listed or {}).get("rows")
     if not rows:
@@ -6461,6 +6544,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "selected_skills" in options and options.get("project_only") is not True):
                     return self._api_error("bad request")
                 ok, err = snapshot_group(payload.get("group", ""), project, **options)
+            elif action == "add_many":
+                ok, err = add_group_members(payload.get("group"), payload.get("members"), payload.get("mode"), project)
             else:
                 if action in ("agy_plugins", "codex_plugins") and action not in payload:
                     return self._api_error(action + " is required")

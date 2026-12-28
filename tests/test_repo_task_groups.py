@@ -42,6 +42,39 @@ def main():
         plugins.mkdir()
         hud.write_json(str(plugins / "installed_plugins.json"), {"plugins": {"sample@m": []}})
 
+        # 묶음 검증에서 한 항목이라도 틀리면 기존 파일을 건드리지 않는다.
+        before = Path(hud.MODES_FILE).read_bytes()
+        ok, _ = hud.add_group_members('Work', [{'kind': 'plugin', 'name': 'sample@m'},
+                                               {'kind': 'skill', 'name': 'missing'}], 'manual', str(main_repo))
+        assert not ok and Path(hud.MODES_FILE).read_bytes() == before
+        ok, error = hud.add_group_members('Work', [{'kind': 'plugin', 'name': 'sample@m'}], 'manual', str(main_repo))
+        assert ok, error
+        assert hud.read_sets()['Work']['plugins'] == ['sample@m']
+        assert 'sample@m' not in hud.read_sets()['Work'].get('manual', [])
+        hud.write_json(hud.MODES_FILE, {'Work': {'skills': ['sample'], 'sources': {'sample': source},
+                                                  'instructions': 'Repository task instructions.'}})
+        recent = hud._recent_group_skills({'sessions': [
+            {'provider': 'claude', 'observations': [{'kind': 'skill_invoked', 'subject': 'beta'},
+                {'kind': 'skill_read', 'subject': 'alpha'}, {'kind': 'skill_invoked', 'subject': 'alpha'},
+                {'kind': 'skill_invoked', 'subject': 'plugin:skill'}]},
+            {'provider': 'agy', 'observations': [{'kind': 'skill_read', 'subject': 'ignored'}]}]})
+        assert recent == ['alpha', 'beta']
+        # 수동 모드가 통째로 켜지는 플러그인 안 스킬을 무시하지 않는다.
+        hud.write_json(hud.MODES_FILE, {'Work': {'plugins': ['sample@m'], 'skills': []}})
+        with patch.object(hud, '_loaded_plugin_skills', return_value={'sample@m': {'sample': source}}):
+            before = Path(hud.MODES_FILE).read_bytes()
+            ok, error = hud.add_group_members('Work', [{'kind': 'skill', 'name': 'sample'}], 'manual', str(main_repo))
+            assert not ok and 'plugin skills' in error and Path(hud.MODES_FILE).read_bytes() == before
+        Path(hud.MODES_FILE).write_text('{broken')
+        ok, _ = hud.add_group_members('Work', [{'kind': 'plugin', 'name': 'sample@m'}], 'always', str(main_repo))
+        assert not ok and Path(hud.MODES_FILE).read_text() == '{broken'
+        Path(hud.MODES_FILE).unlink()
+        hud.write_json(hud.MODES_FILE, {'Work': {'skills': ['sample'], 'sources': {'sample': source},
+                                                  'instructions': 'Repository task instructions.'}})
+        panel = hud.collect_groups({'project_dir': str(main_repo)})
+        assert any(x['name'] == 'sample@m' and x['kind'] == 'plugin' for x in panel['add_candidates'])
+        assert any(x['name'] == 'sample' and x['kind'] == 'skill' and 'Work' in x['groups'] for x in panel['add_candidates'])
+
         # 두 기록 중 배정 파일이 손상돼 있으면 복원 기록과 프로젝트를 바꾸지 않는다.
         restore_path = Path(hud.SETS_FILE + '.restore')
         restore_path.write_text('{}'); Path(hud.SETS_FILE).write_text('{broken')
