@@ -10,7 +10,7 @@ import json, os, re, shlex, urllib.request, http.server, socketserver, threading
 from collections import deque
 from contextlib import contextmanager, nullcontext
 from typing import Literal
-import copy, difflib, hashlib, stat, tempfile, inspect
+import copy, difflib, hashlib, stat, tempfile, inspect, traceback
 import fcntl
 from functools import wraps
 
@@ -102,8 +102,8 @@ def remember_project(path):
         projects[path] = time.time() - 86400        # 직접 연 프로젝트보다 뒤에 놓는다
         try:
             write_json(PROJECTS_FILE, projects)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f'agent-hud: could not save projects: {e}', file=sys.stderr)
 
 
 def register_project(path):
@@ -115,8 +115,8 @@ def register_project(path):
         projects[path] = time.time()
         try:
             write_json(PROJECTS_FILE, projects)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f'agent-hud: could not save projects: {e}', file=sys.stderr)
     if os.path.isdir(path):
         remove_stale_skill_denies(path)
 
@@ -129,8 +129,8 @@ def unregister_project(path):
             return
         try:
             write_json(PROJECTS_FILE, projects)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f'agent-hud: could not save projects: {e}', file=sys.stderr)
 
 
 _project_repos_cache = {"paths": None, "at": 0, "value": {}}
@@ -230,8 +230,8 @@ def _update_check_loop():
         # 실패해도 시각은 남긴다. 요청은 이미 나갔으므로 하루 한 번이라는 약속에 포함된다.
         try:
             write_json(UPDATE_CACHE_FILE, {"latest": latest, "checked_at": time.time()})
-        except Exception:
-            pass
+        except Exception as e:
+            print(f'agent-hud: could not save update cache: {e}', file=sys.stderr)
 
 
 def pick_folder():
@@ -349,8 +349,8 @@ def collect_groups(ctx):
         with _try_group_transaction() as acquired:
             if acquired:
                 _sync_worktree_records(project_dir)
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError) as e:
+        print(f'agent-hud: could not sync worktree records: {e}', file=sys.stderr)
     enabled, has_local = plugin_state(project_dir)
     installed = known_plugin_names()
     sets = read_sets()
@@ -2415,6 +2415,7 @@ def _worktree_apply_loop():
             pending = auto_apply_worktrees_once()
         except Exception as e:
             print(f"agent-hud: worktree skill application failed: {e}", file=sys.stderr)
+            traceback.print_exc()
             pending = False
         interval, retry_started = _worktree_retry_interval(pending, retry_started, time.monotonic())
         _worktree_wait_for_next_poll(interval)
@@ -4979,8 +4980,8 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
     restore_file = SETS_FILE + ".restore"
     try:
         _sync_worktree_records(project_dir)
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError) as e:
+        print(f'agent-hud: could not sync worktree records: {e}', file=sys.stderr)
     before_restore = read_json(restore_file, {})
     restore = copy.deepcopy(before_restore)
     saved = restore.get(project_dir)
@@ -6159,6 +6160,24 @@ def _agy_recovery_public(project):
     return None
 
 
+def _safe_handler(fn):
+    @wraps(fn)
+    def wrapped(self):
+        self._response_started = False
+        try:
+            return fn(self)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception:
+            traceback.print_exc()
+            if not self._response_started:
+                try:
+                    self._send_json({'ok': False, 'error': 'internal error'}, 500)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+    return wrapped
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     _PROJECT_POST = {
         "/api/toggle", "/api/skilltoggle", "/api/activate", "/api/agy-preview",
@@ -6167,6 +6186,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     _JSON_POST = _PROJECT_POST | {"/api/worktrees", "/api/group", "/api/register", "/api/unregister"}
 
     def log_message(self, *a): pass
+
+    def end_headers(self):
+        self._response_started = True
+        return super().end_headers()
 
     def _local_request(self):
         """Host 가 이 서버의 loopback 주소와 실제 포트일 때만(DNS rebinding 방지), 변경 요청은 거기에 Origin 이 있으면
@@ -6201,6 +6224,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _api_error(self, message, code=400):
         self._send_json({"ok": False, "error": message}, code)
 
+    @_safe_handler
     def do_GET(self):
         from urllib.parse import urlparse, parse_qs, unquote
         if self.path.startswith("/api/state"):
@@ -6223,6 +6247,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self._send_body(PAGE.encode(), "text/html; charset=utf-8")
 
+    @_safe_handler
     def do_POST(self):
         route = self.path
         if route == "/api/pick-folder":
@@ -6447,8 +6472,8 @@ def cli_groups(args=()):
     try:
         with _group_transaction():
             _sync_worktree_records(here)
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError) as e:
+        print(f'agent-hud: could not sync worktree records: {e}', file=sys.stderr)
     assigned = read_json(SETS_FILE, {}).get(here, "")
     for name, entry in sets.items():
         mark = " ← 이 폴더에 적용됨" if name == assigned else ""
@@ -6619,8 +6644,8 @@ def _mcp_get_active_task_group(project):
         project = _registered_task_project(project)
         try:
             _sync_worktree_records(project)     # 옮긴 워크트리의 적용 기록을 화면과 같이 이어받는다
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as e:
+            print(f'agent-hud: could not sync worktree records: {e}', file=sys.stderr)
         return {**_task_group_status(project), **_mcp_agent_commands(project, True)}
 
 

@@ -169,6 +169,57 @@ def check_request_memo():
         assert sample == {'provider': 'claude', 'recent': [], 'observations': [], 'tool_times': []}
 
 
+def check_handler_errors():
+    # 예외 원문은 로그에만 남고 GET과 POST에는 공통 500 응답을 보낸다.
+    import io
+    from contextlib import redirect_stderr
+    from unittest.mock import patch
+    h = object.__new__(hud.Handler)
+    sent = []
+    h._send_json = lambda obj, code=200: sent.append((obj, code))
+    log = io.StringIO()
+    with redirect_stderr(log), patch.object(hud, 'build_state', side_effect=RuntimeError('private detail')):
+        h.path = '/api/state'; h.do_GET()
+    assert sent.pop() == ({'ok': False, 'error': 'internal error'}, 500)
+    assert 'private detail' in log.getvalue() and 'Traceback' in log.getvalue()
+    payload = json.dumps({'project': '/fixture', 'name': 'x', 'enable': True}).encode()
+    h.path = '/api/toggle'; h.headers = {'Content-Length': str(len(payload))}; h.rfile = io.BytesIO(payload)
+    with redirect_stderr(log), patch.object(hud, 'known_projects', return_value=['/fixture']), \
+         patch.object(hud, 'set_plugins', side_effect=RuntimeError('post detail')):
+        h.do_POST()
+    assert sent.pop() == ({'ok': False, 'error': 'internal error'}, 500)
+    assert 'post detail' in log.getvalue()
+    # 이미 응답을 시작했다면 두 번째 응답을 보내지 않는다.
+    def started(project):
+        h._response_started = True
+        raise RuntimeError('after headers')
+    with redirect_stderr(log), patch.object(hud, 'build_state', side_effect=started):
+        h.path = '/api/state'; h.do_GET()
+    assert not sent
+    with redirect_stderr(log), patch.object(hud, 'build_state', side_effect=BrokenPipeError()):
+        before = log.getvalue(); h.do_GET(); assert log.getvalue() == before
+
+    # 프로젝트 목록 저장 오류는 기존처럼 진행하되 진단할 수 있게 로그를 남긴다.
+    for op, initial in ((hud.remember_project, {}), (hud.register_project, {}),
+                        (hud.unregister_project, {'/fixture': 1})):
+        log = io.StringIO()
+        with redirect_stderr(log), patch.object(hud, 'read_json', return_value=initial), \
+             patch.object(hud, 'write_json', side_effect=OSError('write failed')), \
+             patch.object(hud.os.path, 'isdir', return_value=False):
+            op('/fixture')
+        assert 'could not save projects' in log.getvalue()
+
+    # 백그라운드 적용 실패는 다음 대기까지 계속 진행하면서 원인 위치를 남긴다.
+    log = io.StringIO()
+    with redirect_stderr(log), patch.object(hud, 'auto_apply_worktrees_once', side_effect=ValueError('loop failed')), \
+         patch.object(hud, '_worktree_wait_for_next_poll', side_effect=StopIteration):
+        try:
+            hud._worktree_apply_loop()
+        except StopIteration:
+            pass
+    assert 'Traceback' in log.getvalue() and 'loop failed' in log.getvalue()
+
+
 def main():
     tmp = tempfile.mkdtemp()
     try:
@@ -191,6 +242,7 @@ def main():
         shutil.rmtree(tmp)
     check_onboarding()
     check_request_memo()
+    check_handler_errors()
     # parse_qs가 한 번 해석한 % 표기를 다시 풀면 다른 프로젝트를 선택한다.
     from unittest.mock import patch
     h = object.__new__(hud.Handler); h.path = "/api/state?project=%2FProject%2520A"

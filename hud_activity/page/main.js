@@ -95,6 +95,12 @@ function renderOnboarding(data, forceOpen = false){
 }
 let stateRequest = 0;
 let lastStateResponse = 0;
+let refreshFailures = 0;
+function renderRefreshStatus(){
+  const banner = document.getElementById('refreshStatus');
+  banner.hidden = refreshFailures < 2;
+  banner.textContent = t().refresh_disconnected;
+}
 let lastState = null, lastStateUrl = '';
 const stateInFlight = new Map();
 // 탭을 누르면 서버 응답을 기다리지 않고 마지막으로 받은 상태로 본문을 바로 그린다.
@@ -168,7 +174,9 @@ async function tick(){
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const r = await fetch(url, {signal: controller.signal}); const d = await r.json();
+    const r = await fetch(url, {signal: controller.signal});
+    if(!r.ok) throw new Error('state request failed');
+    const d = await r.json();
     if(url !== stateUrl() || request < lastStateResponse) return;
     lastStateResponse = request;
     const upd = d.panels.find(p => p.panel === 'update');
@@ -184,7 +192,11 @@ async function tick(){
     renderOnboarding(d.onboarding);
     paintBody(d);
     wtbToastApprovals(d);
+    refreshFailures = 0; renderRefreshStatus();
   } catch(e) {
+    if(url === stateUrl() && request >= lastStateResponse){
+      lastStateResponse = request; refreshFailures++; renderRefreshStatus();
+    }
     if(!controller.signal.aborted) throw e;
   } finally {
     clearTimeout(timeout);
