@@ -5828,7 +5828,7 @@ def onboarding_state(project, projects, groups, activity):
     paths = {
         "claude": [os.path.join(HOME, ".claude", "settings.json")],
         "codex": [os.path.join(HOME, ".codex", "hooks.json")],
-        "agy": [],
+        "agy": [os.path.join(HOME, ".gemini", "config", "hooks.json")],
     }
     if project in projects:
         paths["claude"] += [os.path.join(project, ".claude", name) for name in ("settings.json", "settings.local.json")]
@@ -5876,7 +5876,7 @@ def onboarding_state(project, projects, groups, activity):
                 if not isinstance(config, dict):
                     unreadable = True
                     continue
-                if config.get("disableAllHooks") is True:
+                if provider != "agy" and config.get("disableAllHooks") is True:
                     disabled = True
                     continue
                 hooks = config.get("agent-hud-activity", {}) if provider == "agy" else config.get("hooks", {})
@@ -5885,7 +5885,7 @@ def onboarding_state(project, projects, groups, activity):
                 pass
             except (OSError, UnicodeError, ValueError):
                 unreadable = True
-        hook = "missing" if disabled else "unknown" if unreadable else "installed" if found else "missing"
+        hook = "installed" if provider == "agy" and found else "missing" if disabled else "unknown" if unreadable else "installed" if found else "missing"
         agents.append({"id": provider, "name": activity_module().PROVIDERS[provider], "hook": hook,
                        "enabled": None if activity.get("unavailable") or not activity.get("registered")
                        else provider in activity.get("enabled", [])})

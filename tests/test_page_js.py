@@ -1363,6 +1363,13 @@ const selectTab = () => {}, rerender = () => {}, stateUrl = () => '/s', tick = (
 const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () => {}, renderPeriod = () => {}, renderTabs = () => {};
 """ + table + code + lang_code + r"""
 (async () => {
+// S5: 프로젝트 없이도 Antigravity 연결 설정 출력만 복사할 수 있다.
+const unregistered = {agents:[{id:'agy',name:'Antigravity',hook:'missing',enabled:null}], project_count:0, sessions:false, group_count:0, project:'', commands:{}, hook_commands:{agy:'print agy hooks'}};
+renderOnboarding(unregistered);
+assert(host.find(e => e.dataset.obKey === 'copy-agy').length === 1);
+await host.find(e => e.dataset.obKey === 'copy-agy')[0].onclick();
+assert.strictEqual(copied, 'print agy hooks');
+assert(host.textContent.includes(T.en.ob_agy_merge_help));
 const d = {agents:[{id:'claude', name:'Claude Code', hook:'installed', enabled:false}], project_count:1, sessions:false, group_count:0, project:'/p', enabled_skills:1, commands:{claude:{enable:"connect command"}}};
 renderOnboarding(d);
 activeTab = 'Groups'; renderOnboarding(d); assert.strictEqual(host.children.length, 0);

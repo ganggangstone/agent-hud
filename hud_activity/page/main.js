@@ -58,12 +58,12 @@ function renderOnboarding(data, forceOpen = false){
       if(agent.id === 'agy' && !data.project) line.appendChild(gcEl('span', '', t().ob_select_project));
       if(agent.id === 'codex' && agent.hook === 'installed' && !data.project) line.appendChild(gcEl('span', '', t().ob_codex_trust));
       if(agent.hook !== 'installed' || agent.enabled !== true){
-        const command = data.commands[agent.id]?.enable || (agent.id !== 'agy' ? data.hook_commands?.[agent.id] : '');
+        const command = data.commands[agent.id]?.enable || data.hook_commands?.[agent.id];
         if(command){
           line.appendChild(copy(t().ob_copy, command, 'copy-' + agent.id, firstCommand)); firstCommand = false;
           const prefix = agent.id === 'pi' ? (agent.name || agent.id) + ': ' : '';
           connectionHelp.add(prefix + (agent.id === 'pi' ? (data.commands[agent.id]?.enable ? t().ob_pi_command_help : t().ob_pi_hook_only_help) : data.commands[agent.id]?.enable ? t().ob_command_help : t().ob_hook_only_help));
-          connectionHelp.add(prefix + (agent.id === 'pi' ? t().ob_pi_merge_help : t().ob_merge_help));
+          connectionHelp.add(prefix + (agent.id === 'pi' ? t().ob_pi_merge_help : agent.id === 'agy' ? t().ob_agy_merge_help : t().ob_merge_help));
         }
         needsGuide = true;
       }

@@ -39,6 +39,25 @@ def check_onboarding():
                 agent = next(a for a in state()["agents"] if a["id"] == provider)
                 assert agent["hook"] == "installed", (provider, launcher, agent)
             path.unlink()
+        # S5: 사용자 전역 설정은 다른 도구의 항목과 함께 있어도 HUD 항목만 판정한다.
+        agy_global = home / '.gemini' / 'config' / 'hooks.json'
+        agy_global.parent.mkdir(parents=True)
+        def agy_state(project_path=str(project), registered=None):
+            result = hud.onboarding_state(project_path, [str(project)] if registered is None else registered,
+                                          {'groups': []}, activity)
+            return next(a for a in result['agents'] if a['id'] == 'agy')['hook']
+        other_hooks = {'herdr': {'SessionStart': []}, 'orca-status': {'Stop': []}}
+        agy_global.write_text(json.dumps({**other_hooks, **cli.hook_plan('agy', ['agent-hud'])}))
+        assert agy_state('', []) == 'installed'
+        agy_global.write_text(json.dumps(other_hooks))
+        assert agy_state() == 'missing'
+        agy_global.write_text('{broken')
+        assert agy_state() == 'unknown'
+        paths['agy'].write_text(json.dumps(cli.hook_plan('agy', ['agent-hud'])))
+        assert agy_state() == 'installed'  # 한쪽을 읽지 못해도 다른 쪽에서 찾으면 설치됨
+        agy_global.unlink()
+        assert agy_state() == 'installed'
+        paths['agy'].unlink()
         path = paths["claude"]
         def check(content, expected):
             path.write_text(content)
