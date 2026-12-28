@@ -1,6 +1,6 @@
 const T = {
   en: {
-    refresh_disconnected: 'Connection to the server was lost. Reconnecting…', action_failed: 'Could not complete the action. Please try again.',
+    refresh_disconnected: 'Connection to the server was lost. Reconnecting…', action_failed: 'Could not complete the action. Please try again.', damaged_file: (path, backup) => `Saving stopped because a settings file is damaged: ${path}. Fix or remove the file to save again.${backup ? ` A copy is saved at ${backup}.` : ' A copy could not be saved.'}`,
     ob_no_skills: 'No enabled Claude Code skills to save', ob_select_project: 'Select a project to check', ob_codex_trust: 'Check approval status in /hooks in Codex',
     ob_agy_merge_help: 'To apply this to all worktrees and subfolders, merge the agent-hud-activity entry at the top level of your user settings file (~/.gemini/config/hooks.json). Adding the same hook to the project file too may cause duplicates, so use only one location. Leave other tools’ entries unchanged.',
     ob_agent_help: 'Copy the connection command for an agent you use.', ob_progress: n => `${n}/4 complete`, ob_pending: 'Not yet', ob_details: 'Details', ob_hook_tip: '[hook] Agent connection status', ob_title: 'Getting started', ob_settings: 'Settings', ob_show: 'Show getting started again', ob_close: 'Close',
@@ -319,7 +319,7 @@ const T = {
     feedback_open: 'send feedback ↗',
   },
   ko: {
-    refresh_disconnected: '서버와 연결이 끊겼습니다. 다시 연결하는 중…', action_failed: '완료하지 못했습니다. 다시 시도해 주세요.',
+    refresh_disconnected: '서버와 연결이 끊겼습니다. 다시 연결하는 중…', action_failed: '완료하지 못했습니다. 다시 시도해 주세요.', damaged_file: (path, backup) => `설정 파일이 손상되어 저장을 멈췄습니다: ${path}. 파일을 고치거나 지우면 다시 저장합니다.${backup ? ` 손상된 내용은 ${backup}에 보관했습니다.` : ' 보관 사본을 만들지 못했습니다.'}`,
     ob_no_skills: '켜진 Claude Code 스킬이 없어 저장할 수 없습니다', ob_select_project: '프로젝트를 선택하면 확인', ob_codex_trust: '승인 상태는 Codex의 /hooks에서 확인',
     ob_agy_merge_help: '모든 워크트리와 하위 폴더에 적용하려면 사용자 설정 파일(~/.gemini/config/hooks.json)의 맨 위에 agent-hud-activity 항목을 합치세요. 같은 연결을 프로젝트 파일에도 넣으면 중복될 수 있으니 한 곳에만 넣으세요. 다른 도구의 항목은 그대로 두세요.',
     ob_agent_help: '사용하는 에이전트의 연결 명령을 복사하세요.', ob_progress: n => `4단계 중 ${n}단계 완료`, ob_pending: '아직', ob_details: '자세히', ob_hook_tip: '[hook] 에이전트 연결 상태', ob_title: '처음 시작', ob_settings: '설정', ob_show: '처음 시작 다시 보기', ob_close: '닫기',
@@ -656,6 +656,7 @@ function setLang(l){
   renderTopBar();
   renderPeriod();
   renderRefreshStatus();
+  renderDamagedFiles(lastState);
   renderTabs();
   if(lastState && lastStateUrl === stateUrl()) renderOnboarding(lastState.onboarding);
   tick();

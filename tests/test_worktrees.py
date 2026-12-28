@@ -227,6 +227,7 @@ def main():
             assert len(db_reads) == 1
             for state in (baseline, after_state):
                 state.pop('ts'); state.pop('proc')
+                state.pop('damaged_files', None); state.pop('damaged_backups', None)
             assert baseline == after_state
         moved = base / 'moved-worktree'
         git(perf_repo, 'worktree', 'move', str(perf_paths[0]), str(moved))

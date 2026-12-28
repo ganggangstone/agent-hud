@@ -1375,7 +1375,7 @@ function gcEl(tag, cls, text){ const e = new El(tag); e.className = cls; if(text
 let lang = 'en', activeTab = 'Activity'; const t = () => T[lang];
 let lastState = {panels: [{files: [], sync_project: '/p'}]}, lastStateUrl = '/s', saveFormRequest, saveCurrentSwitchesRequest, selectedProject = '';
 const selectTab = () => {}, rerender = () => {}, stateUrl = () => '/s', tick = () => {};
-const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () => {}, renderPeriod = () => {}, renderTabs = () => {}, renderRefreshStatus = () => {};
+const renderLangToggle = () => {}, renderHeadline = () => {}, renderTopBar = () => {}, renderPeriod = () => {}, renderTabs = () => {}, renderRefreshStatus = () => {}, renderDamagedFiles = () => {};
 """ + table + code + lang_code + r"""
 (async () => {
 // S5: 프로젝트 없이도 Antigravity 연결 설정 출력만 복사할 수 있다.
@@ -1551,8 +1551,8 @@ def check_periodic_tick(js):
     script = r"""
 const assert = require('assert');
 let polling=true, stateRequest=0, lastStateResponse=0, lastState=null, lastStateUrl='', current='/one';
-let refreshFailures=0; const banner={hidden:true,textContent:''};
-const document={getElementById:()=>banner}, t=()=>({refresh_disconnected:'reconnecting'});
+let refreshFailures=0; const banner={hidden:true,textContent:''}, damaged={hidden:true,textContent:''};
+const document={getElementById:id=>id==='damagedStatus'?damaged:banner}, t=()=>({refresh_disconnected:'reconnecting', damaged_file:(p,b)=>p+' '+(b||'no copy')});
 let lastTokens,lastLoad,lastInstructions; const stateInFlight=new Map(); const stateUrl=()=>current;
 const timers=new Map(); let timerId=0;
 const setTimeout=(fn,ms)=>{ assert.strictEqual(ms,60000); const id=++timerId; timers.set(id,fn); return id; };
@@ -1582,6 +1582,8 @@ const selectedProject=''; const data={panels:[]};
  assert(!banner.hidden && banner.textContent==='reconnecting');
  const invalid=periodicTick(); queued[7].resolve({ok:true,json:async()=>{throw Error('bad json')}}); await invalid; assert(!banner.hidden);
  const recovered=periodicTick(); queued[8].resolve({ok:true,json:async()=>data}); await recovered; assert(banner.hidden);
+ renderDamagedFiles({damaged_files:['/bad'],damaged_backups:{'/bad':'/backup'}}); assert(!damaged.hidden && damaged.textContent.includes('/backup'));
+ renderDamagedFiles({damaged_files:[]}); assert(damaged.hidden);
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)

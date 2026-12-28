@@ -100,6 +100,12 @@ function renderRefreshStatus(){
   banner.hidden = refreshFailures < 2;
   banner.textContent = t().refresh_disconnected;
 }
+function renderDamagedFiles(state){
+  const banner = document.getElementById('damagedStatus');
+  const paths = state?.damaged_files || [];
+  banner.hidden = !paths.length;
+  banner.textContent = paths.map(path => t().damaged_file(path, state.damaged_backups?.[path])).join('\n');
+}
 let lastState = null, lastStateUrl = '';
 const stateInFlight = new Map();
 // 탭을 누르면 서버 응답을 기다리지 않고 마지막으로 받은 상태로 본문을 바로 그린다.
@@ -198,6 +204,7 @@ async function tick(){
     renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
     renderTopBar();
     lastState = d; lastStateUrl = url;
+    renderDamagedFiles(d);
     renderOnboarding(d.onboarding);
     paintBody(d, !periodic);
     wtbToastApprovals(d);

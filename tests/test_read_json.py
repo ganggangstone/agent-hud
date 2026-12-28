@@ -220,6 +220,70 @@ def check_handler_errors():
     assert 'Traceback' in log.getvalue() and 'loop failed' in log.getvalue()
 
 
+def check_damaged_files():
+    # 깨진 등록 목록은 보관 사본 하나만 남기고 원본을 지키며, 고치면 다시 저장한다.
+    import io
+    from unittest.mock import patch
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as root, patch.object(hud, 'TOOL_DIR', root), \
+         patch.object(hud, 'PROJECTS_FILE', os.path.join(root, 'projects.json')):
+        project = Path(root) / 'project'; project.mkdir()
+        path = Path(hud.PROJECTS_FILE); path.write_text('{broken')
+        h = object.__new__(hud.Handler); sent = []
+        h._send_body = lambda data, content_type, code=200: sent.append((json.loads(data), code))
+        payload = json.dumps({'path': str(project)}).encode()
+        def post():
+            h.path = '/api/register'; h.headers = {'Content-Length': str(len(payload))}; h.rfile = io.BytesIO(payload)
+            h.do_POST(); return sent[-1][0]
+        assert post() == {'ok': False, 'error': 'data file damaged'}
+        assert path.read_text() == '{broken'
+        backups = list(Path(root).glob('projects.json.corrupt-*'))
+        assert len(backups) == 1 and backups[0].read_text() == '{broken'
+        assert post()['ok'] is False and len(list(Path(root).glob('projects.json.corrupt-*'))) == 1
+        with hud._damaged_lock:
+            hud._damaged_files.clear()  # 새 프로세스가 같은 손상을 다시 읽는 상황
+        assert post()['ok'] is False and len(list(Path(root).glob('projects.json.corrupt-*'))) == 1
+        with patch.object(hud, '_build_state', return_value={'panels': []}):
+            state = hud.build_state()
+        assert str(path) in state['damaged_files'] and state['damaged_backups'][str(path)] == str(backups[0])
+        path.write_text('{}'); assert post()['ok'] and str(project) in json.loads(path.read_text())
+        with patch.object(hud, '_build_state', return_value={'panels': []}):
+            assert not hud.build_state()['damaged_files']
+        path.write_text('[]'); assert not post()['ok'] and path.read_text() == '[]'
+        path.unlink(); assert post()['ok']
+        # 다른 HUD 데이터도 손상된 원본 위에 직접 쓰지 않는다.
+        for name in ('modes.json', 'project-sets.json', 'project-sets.json.restore', 'worktree-skills.json', 'link-dirs.json'):
+            damaged = Path(root) / name; damaged.write_text('[]')
+            try: hud.write_json(str(damaged), {'new': True})
+            except hud.DamagedDataError: pass
+            else: assert False, name
+            assert damaged.read_text() == '[]' and len(list(Path(root).glob(name + '.corrupt-*'))) == 1
+        # 호출자가 저장 오류를 잡아 다른 문구로 돌려줘도 POST 응답은 공통 오류다.
+        def rejected(*args):
+            try: hud.write_json(str(Path(root) / 'modes.json'), {})
+            except OSError: return False, 'other message'
+        payload2 = json.dumps({'project': str(project), 'name': 'p', 'enable': True}).encode()
+        h.path = '/api/toggle'; h.headers = {'Content-Length': str(len(payload2))}; h.rfile = io.BytesIO(payload2)
+        with patch.object(hud, 'known_projects', return_value=[str(project)]), patch.object(hud, 'set_plugins', rejected):
+            h.do_POST()
+        assert sent[-1][0] == {'ok': False, 'error': 'data file damaged'}
+        unreadable = str(Path(root) / 'unreadable.json')
+        real_open = open
+        def deny(path, *args, **kwargs):
+            if os.fspath(path) == unreadable:
+                raise PermissionError('fixture')
+            return real_open(path, *args, **kwargs)
+        with patch('builtins.open', side_effect=deny):
+            assert hud.read_json(unreadable) == {}
+            assert hud._damaged_files[unreadable] is None
+        # 교체가 실패해도 임시 파일은 남지 않는다.
+        with patch.object(hud.os, 'replace', side_effect=OSError('fixture')):
+            try: hud.write_json(str(path), {})
+            except OSError: pass
+            else: assert False
+        assert not list(Path(root).glob('*.tmp'))
+
+
 def main():
     tmp = tempfile.mkdtemp()
     try:
@@ -243,6 +307,7 @@ def main():
     check_onboarding()
     check_request_memo()
     check_handler_errors()
+    check_damaged_files()
     # parse_qs가 한 번 해석한 % 표기를 다시 풀면 다른 프로젝트를 선택한다.
     from unittest.mock import patch
     h = object.__new__(hud.Handler); h.path = "/api/state?project=%2FProject%2520A"

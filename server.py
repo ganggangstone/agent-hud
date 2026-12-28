@@ -10,7 +10,7 @@ import json, os, re, shlex, urllib.request, http.server, socketserver, threading
 from collections import deque
 from contextlib import contextmanager, nullcontext
 from typing import Literal
-import copy, difflib, hashlib, stat, tempfile, inspect, traceback
+import copy, difflib, hashlib, stat, tempfile, inspect, traceback, glob, filecmp
 import fcntl
 from functools import wraps
 
@@ -70,14 +70,93 @@ UPDATE_CHECK_INTERVAL_SEC = 24 * 60 * 60
 # 세션 훅과 화면 폴링이 동시에 목록을 고친다. 잠그지 않으면 한쪽이 읽는 사이 다른 쪽이 쓰다 만 파일을
 # 읽고, 못 읽은 것을 빈 목록으로 알고 그 위에 써서 목록이 통째로 사라진다.
 _projects_lock = threading.Lock()
+_damaged_lock = threading.RLock()
+_damaged_files = {}
+
+
+class DamagedDataError(OSError):
+    def __init__(self):
+        super().__init__('data file damaged')
+
+
+def _managed_data_path(path):
+    path = os.path.abspath(os.fspath(path))
+    root = os.path.abspath(TOOL_DIR)
+    return os.path.commonpath((root, path)) == root and (path.endswith('.json') or path.endswith('.restore'))
+
+
+def _damaged(path):
+    if not _managed_data_path(path):
+        return
+    path = os.path.abspath(os.fspath(path))
+    with _damaged_lock:
+        if path in _damaged_files:
+            return
+        backup = None
+        partial = None
+        try:
+            # 같은 손상을 다른 요청이나 재시작에서 발견해도 기존 사본을 재사용한다.
+            filecmp.clear_cache()
+            for existing in sorted(glob.glob(glob.escape(path) + '.corrupt-*')):
+                if os.path.isfile(existing) and filecmp.cmp(path, existing, shallow=False):
+                    backup = existing
+                    break
+            stamp = time.strftime('%Y%m%d-%H%M%S')
+            base = path + '.corrupt-' + stamp
+            for n in range(1000) if backup is None else ():
+                candidate = base + (f'-{n}' if n else '')
+                try:
+                    with open(path, 'rb') as src, open(candidate, 'xb') as dst:
+                        partial = candidate
+                        shutil.copyfileobj(src, dst)
+                    backup = candidate
+                    partial = None
+                    break
+                except FileExistsError:
+                    continue
+        except OSError as e:
+            if partial:
+                try:
+                    os.unlink(partial)
+                except OSError:
+                    pass
+            print(f'agent-hud: could not preserve damaged file: {e}', file=sys.stderr)
+        _damaged_files[path] = backup
+
+
+def _data_file_valid(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            valid = isinstance(json.load(f), dict)
+    except FileNotFoundError:
+        valid = not os.path.lexists(path)
+    except (OSError, ValueError, UnicodeError, RecursionError):
+        valid = False
+    if not valid:
+        _damaged(path)
+    else:
+        with _damaged_lock:
+            _damaged_files.pop(os.path.abspath(os.fspath(path)), None)
+    return valid
 
 
 def write_json(path, data, **kw):
     """다 쓴 뒤에 바꿔 끼운다. 쓰는 도중에 읽는 쪽이 반쯤 쓴 파일을 보지 않는다."""
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, **kw)
-    os.replace(tmp, path)
+    if _managed_data_path(path) and not _data_file_valid(path):
+        _request_memo.damaged_rejected = True
+        raise DamagedDataError()
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f, **kw)
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            print(f'agent-hud: could not remove temporary file: {e}', file=sys.stderr)
     if path in (os.path.join(CLAUDE_DIR, 'plugins', 'installed_plugins.json'),
                 os.path.join(CLAUDE_DIR, 'plugins', 'known_marketplaces.json')):
         _invalidate_request({'installed_plugins', '_loaded_plugin_skills', '_plugin_skill_paths',
@@ -115,6 +194,8 @@ def register_project(path):
         projects[path] = time.time()
         try:
             write_json(PROJECTS_FILE, projects)
+        except DamagedDataError:
+            raise
         except Exception as e:
             print(f'agent-hud: could not save projects: {e}', file=sys.stderr)
     if os.path.isdir(path):
@@ -125,10 +206,14 @@ def unregister_project(path):
     """목록에서만 뺀다. 폴더와 그 안의 설정은 건드리지 않는다."""
     with _projects_lock:
         projects = read_json(PROJECTS_FILE, {})
+        if not _data_file_valid(PROJECTS_FILE):
+            raise DamagedDataError()
         if projects.pop(path, None) is None:
             return
         try:
             write_json(PROJECTS_FILE, projects)
+        except DamagedDataError:
+            raise
         except Exception as e:
             print(f'agent-hud: could not save projects: {e}', file=sys.stderr)
 
@@ -192,9 +277,17 @@ def _read_json(path, default=None):
         with open(path) as f:
             data = json.load(f)
         if isinstance(data, dict):
+            if _managed_data_path(path):
+                with _damaged_lock:
+                    _damaged_files.pop(os.path.abspath(os.fspath(path)), None)
             return data
-    except Exception:
-        pass
+        _damaged(path)
+    except FileNotFoundError:
+        if _managed_data_path(path):
+            with _damaged_lock:
+                _damaged_files.pop(os.path.abspath(os.fspath(path)), None)
+    except (OSError, ValueError, UnicodeError, RecursionError):
+        _damaged(path)
     return default if default is not None else {}
 
 
@@ -6019,7 +6112,17 @@ def build_state(project_dir=None):
     previous = getattr(_request_memo, 'cache', None)
     _request_memo.cache = {}
     try:
-        return _build_state(project_dir)
+        state = _build_state(project_dir)
+        with _damaged_lock:
+            paths = list(_damaged_files)
+        for path in paths:
+            _data_file_valid(path)
+        def shorten(path):
+            return '~' + path[len(HOME):] if path.startswith(HOME + os.sep) else path
+        with _damaged_lock:
+            state['damaged_files'] = [shorten(p) for p in sorted(_damaged_files)]
+            state['damaged_backups'] = {shorten(p): shorten(b) for p, b in _damaged_files.items() if b}
+        return state
     finally:
         _request_memo.cache = previous
 
@@ -6164,10 +6267,16 @@ def _safe_handler(fn):
     @wraps(fn)
     def wrapped(self):
         self._response_started = False
+        self._is_post = fn.__name__ == 'do_POST'
+        previous = getattr(_request_memo, 'damaged_rejected', False)
+        _request_memo.damaged_rejected = False
         try:
             return fn(self)
         except (BrokenPipeError, ConnectionResetError):
             return
+        except DamagedDataError:
+            if not self._response_started:
+                self._send_json({'ok': False, 'error': 'data file damaged'})
         except Exception:
             traceback.print_exc()
             if not self._response_started:
@@ -6175,6 +6284,8 @@ def _safe_handler(fn):
                     self._send_json({'ok': False, 'error': 'internal error'}, 500)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+        finally:
+            _request_memo.damaged_rejected = previous
     return wrapped
 
 
@@ -6219,6 +6330,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_json(self, obj, code=200):
+        if getattr(self, '_is_post', False) and getattr(_request_memo, 'damaged_rejected', False):
+            obj, code = {'ok': False, 'error': 'data file damaged'}, 200
         self._send_body(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", code)
 
     def _api_error(self, message, code=400):
