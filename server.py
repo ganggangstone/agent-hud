@@ -3040,7 +3040,10 @@ def _write_local(project_dir, data):
     try:
         path = _project_file_path(project_dir, LOCAL_SETTINGS)
         current = _regular_file_text(path)
-        if (json.loads(current) if current is not None else {}) == data:
+        parsed = json.loads(current) if current is not None else {}
+        if not isinstance(parsed, dict):
+            raise ValueError('settings must be a JSON object')
+        if parsed == data:
             return True, ""
         _replace_text(path, json.dumps(data, ensure_ascii=False, indent=2))
     except Exception as e:

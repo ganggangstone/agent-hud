@@ -54,6 +54,13 @@ def main():
         ok, err = hud.set_plugins({"nope@m": True}, proj)
         assert not ok, "모르는 플러그인을 그냥 적었다"
 
+        # 객체가 아닌 설정은 사용자 파일이므로 그대로 두고 변경을 거절한다.
+        for malformed in ('[]', 'null', '"value"'):
+            open(lp, 'w').write(malformed)
+            ok, error = hud.set_plugins({'a@m': True}, proj)
+            assert not ok and open(lp).read() == malformed, (malformed, error)
+        open(lp, 'w').write('{}')
+
         # 실제 POST 뒤 다음 상태 GET은 이전 요청의 메모가 아닌 새 설정을 보여 준다.
         plugins = os.path.join(home, 'plugins'); os.makedirs(plugins)
         json.dump({'plugins': {'a@m': [{'installPath': os.path.join(tmp, 'plugin')}]}},
