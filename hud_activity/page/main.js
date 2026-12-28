@@ -165,8 +165,10 @@ async function tick(){
   const request = ++stateRequest;
   const url = stateUrl();
   stateInFlight.set(url, (stateInFlight.get(url) || 0) + 1);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const r = await fetch(url); const d = await r.json();
+    const r = await fetch(url, {signal: controller.signal}); const d = await r.json();
     if(url !== stateUrl() || request < lastStateResponse) return;
     lastStateResponse = request;
     const upd = d.panels.find(p => p.panel === 'update');
@@ -182,7 +184,10 @@ async function tick(){
     renderOnboarding(d.onboarding);
     paintBody(d);
     wtbToastApprovals(d);
+  } catch(e) {
+    if(!controller.signal.aborted) throw e;
   } finally {
+    clearTimeout(timeout);
     const remaining = stateInFlight.get(url) - 1;
     if(remaining) stateInFlight.set(url, remaining); else stateInFlight.delete(url);
   }

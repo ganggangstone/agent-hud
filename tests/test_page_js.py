@@ -1020,7 +1020,8 @@ renderWorktreeBoard(groupResultBoard, board, {rows:[{path:'/repo/new',result:{ki
 assert(groupResultBoard.textContent.includes(T.en.group_auto_applied));
 const approvalDetails = groupResultBoard.find(e=>e.tag==='details' && e.textContent.includes(T.en.group_auto_approval));
 assert.strictEqual(approvalDetails.length,1); assert(!approvalDetails[0].open);
-assert(groupResultBoard.textContent.includes(T.en.group_auto_failed) && groupResultBoard.textContent.includes('failure reason'));
+assert(groupResultBoard.textContent.includes(T.en.group_auto_apply_failed) && !groupResultBoard.textContent.includes('failure reason'));
+assert(groupResultBoard.find(e => e.title === 'failure reason').length === 1);
 assert(!groupResultBoard.textContent.includes('/repo/unknown'));
 const unavailableBoard = new El('div');
 renderWorktreeBoard(unavailableBoard, {registered:false}, {rows:[{path:'/repo/available-result',result:{kind:'group',ok:true}}]});
@@ -1536,7 +1537,10 @@ def check_periodic_tick(js):
 const assert = require('assert');
 let polling=true, stateRequest=0, lastStateResponse=0, lastState=null, lastStateUrl='', current='/one';
 let lastTokens,lastLoad,lastInstructions; const stateInFlight=new Map(); const stateUrl=()=>current;
-const queued=[]; const fetch=url=>new Promise((resolve,reject)=>queued.push({url,resolve,reject}));
+const timers=new Map(); let timerId=0;
+const setTimeout=(fn,ms)=>{ assert.strictEqual(ms,60000); const id=++timerId; timers.set(id,fn); return id; };
+const clearTimeout=id=>timers.delete(id);
+const queued=[]; const fetch=(url,opts)=>new Promise((resolve,reject)=>{ queued.push({url,resolve,reject}); opts?.signal?.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'}))); });
 const renderUpdate=()=>{},renderOldService=()=>{},renderHeadline=()=>{},renderFeedback=()=>{},renderSidebar=()=>{},renderTopBar=()=>{},renderOnboarding=()=>{},paintBody=()=>{},wtbToastApprovals=()=>{};
 const selectedProject=''; const data={panels:[]};
 """ + tick + periodic + r"""
@@ -1550,6 +1554,10 @@ const selectedProject=''; const data={panels:[]};
  const failed=periodicTick(); assert.strictEqual(queued.length,4); queued[3].reject(new Error('network')); await failed;
  assert.strictEqual(stateInFlight.size,0); const retry=periodicTick(); assert.strictEqual(queued.length,5);
  queued[4].resolve({json:async()=>data}); await retry; assert.strictEqual(stateInFlight.size,0);
+ // S6: 응답하지 않는 요청이 60초 뒤 정리되어 다음 주기에 다시 요청한다.
+ const stalled=periodicTick(); assert.strictEqual(queued.length,6); assert.strictEqual(timers.size,1);
+ [...timers.values()][0](); await stalled; assert.strictEqual(stateInFlight.size,0); assert.strictEqual(timers.size,0);
+ const afterTimeout=periodicTick(); assert.strictEqual(queued.length,7); queued[6].resolve({json:async()=>data}); await afterTimeout;
 })().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
@@ -1584,6 +1592,8 @@ const renderFeedback = () => {}, renderSidebar = () => {}, rerender = () => {}, 
 const TITLES = ['Groups', 'Skills (who can see them)', 'Instructions & agents (read-only)'];
 const state = {ts: 1, proc: {}, onboarding: {complete:true}, panels: TITLES.map(title => ({title, project_dir: '/p'}))};
 let hold = null;
+// 응답 대기 자체를 검사하므로 타이머가 시험 프로세스를 붙잡지 않게 한다.
+const setTimeout = (fn, ms) => { const timer = globalThis.setTimeout(fn, ms); timer.unref(); return timer; };
 const fetch = () => hold ? hold : Promise.resolve({json: async () => state});
 """ + pieces + r"""
 (async () => {
