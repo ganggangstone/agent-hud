@@ -121,6 +121,7 @@ if(activeTab === 'Overview') activeTab = 'Activity';
 // 탭 이름이 바뀌면 저장된 값이 어느 패널과도 안 맞아 빈 화면이 된다.
 if(!TABS.includes(activeTab)) activeTab = TABS[0];
 function selectTab(tab){
+  if(tab !== activeTab) clearPreviewPauses();
   activeTab = tab;
   renderOnboarding(lastState && lastStateUrl === stateUrl() ? lastState.onboarding : null);
   localStorage.setItem('agent-hud-tab', tab);
@@ -154,6 +155,14 @@ renderTabs();
 const pollingPauses = new Set();
 function pausePolling(reason){ pollingPauses.add(reason); }
 function resumePolling(reason){ pollingPauses.delete(reason); }
+function clearPreviewPauses(){
+  for(const reason of pollingPauses){
+    if(reason?.nodeType){ reason._contentRequest = (reason._contentRequest || 0) + 1; reason.classList?.remove('open'); resumePolling(reason); }
+  }
+}
+function prunePollingPauses(){
+  for(const reason of pollingPauses) if(reason?.nodeType && reason.isConnected === false) resumePolling(reason);
+}
 function rerender(){ const app = document.getElementById('app'); if(app) app.dataset.activity = ''; return tick(); }
 let selectedProject = localStorage.getItem('agent-hud-project') || '';
 let currentProjectDir = '';
@@ -174,10 +183,17 @@ function toggleFavorite(path){
   favorites = favorites.includes(path) ? favorites.filter(p => p !== path) : [...favorites, path];
   saveFavorites(); renderSidebar(lastPanels);
 }
+async function fetchTimed(path, options, read){
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+  try { return await read(await fetch(path, {...options, signal: controller.signal})); }
+  finally { clearTimeout(timeout); }
+}
 async function postJSON(path, body){
-  const response = await fetch(path, {method: 'POST', body: JSON.stringify(body)});
-  if(!response.ok) throw new Error('HTTP ' + response.status);
-  return response.json();
+  return fetchTimed(path, {method: 'POST', body: JSON.stringify(body)}, response => {
+    if(!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  });
 }
 function showActionError(anchor, error){
   const notice = document.createElement('div'); notice.className = 'gc-miss';
@@ -228,7 +244,7 @@ function clearPreviousOverview(){
   }
 }
 function chooseProject(path){
-  if(selectedProject !== path) clearPreviousOverview();
+  if(selectedProject !== path){ clearPreviewPauses(); clearPreviousOverview(); }
   selectedProject = path; localStorage.setItem('agent-hud-project', path);
   recents[path] = Date.now();
   // 화면엔 최근 5개만 보이므로(renderSidebarList) 저장도 5개로 자른다 -- 안 그러면
@@ -405,9 +421,11 @@ async function showContent(path, box, caretEl){
   try {
     if(!contentCache[path]){
       box.classList.add('open'); box.textContent = t().loading;
-      const r = await fetch('/api/content?path=' + encodeURIComponent(path));
-      const d = await r.json();
-      if(!r.ok || !d.ok) throw new Error(d.error || t().error);
+      const d = await fetchTimed('/api/content?path=' + encodeURIComponent(path), {}, async r => {
+        const value = await r.json();
+        if(!r.ok || !value.ok) throw new Error(value.error || t().error);
+        return value;
+      });
       contentCache[path] = d.text;
     }
     if(box._contentRequest !== request) return;
@@ -719,7 +737,7 @@ async function runUpdate(upd){
       // 서버가 새 코드로 다시 뜨는 동안에는 응답이 없다. 다시 응답하면 새로고침한다.
       await new Promise(r => setTimeout(r, 2000));
       for(let i = 0; i < 60; i++){
-        try{ if((await fetch('/manifest.json')).ok) break; } catch(e){}
+        try{ if(await fetchTimed('/manifest.json', {}, r => r.ok)) break; } catch(e){}
         await new Promise(r => setTimeout(r, 1000));
       }
       location.reload(); return;

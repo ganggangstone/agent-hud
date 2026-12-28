@@ -21,6 +21,8 @@ def with_page_helpers(script):
         prefix += core[start:core.index('function rerender()', start)]
     if 'runAction(' in script and 'async function runAction(' not in script:
         prefix += core[core.index('function showActionError('):core.index('async function forgetProject(')]
+    if 'fetchTimed(' in script and 'async function fetchTimed(' not in script:
+        prefix += core[core.index('async function fetchTimed('):core.index('async function postJSON(')]
     return prefix + '\n' + script
 
 
@@ -223,7 +225,8 @@ const fetch = async (...args) => {
 (async () => {
   assert.deepStrictEqual(await postJSON('/api/pick-folder'), {ok: true});
   await postJSON('/api/activate', {group: 'video', scope: 'repo'});
-  assert.deepStrictEqual(requests, [
+  assert(requests.every(([, options]) => options.signal instanceof AbortSignal));
+  assert.deepStrictEqual(requests.map(([url, {signal, ...options}]) => [url, options]), [
     ['/api/pick-folder', {method: 'POST', body: undefined}],
     ['/api/activate', {method: 'POST', body: '{"group":"video","scope":"repo"}'}]
   ]);
@@ -1551,21 +1554,22 @@ def check_periodic_tick(js):
     script = r"""
 const assert = require('assert');
 let polling=true, stateRequest=0, lastStateResponse=0, lastState=null, lastStateUrl='', current='/one';
-let refreshFailures=0; const banner={hidden:true,textContent:''}, damaged={hidden:true,textContent:''};
-const document={getElementById:id=>id==='damagedStatus'?damaged:banner}, t=()=>({refresh_disconnected:'reconnecting', damaged_file:(p,b)=>p+' '+(b||'no copy')});
+let refreshFailures=0; const banner={hidden:true,textContent:''}, damaged={hidden:true,textContent:''}, timeLabel={};
+const document={getElementById:id=>id==='damagedStatus'?damaged:id==='tsText'?timeLabel:banner}, t=()=>({updated:'updated ',refresh_disconnected:'reconnecting', damaged_file:(p,b)=>p+' '+(b||'no copy')});
 let lastTokens,lastLoad,lastInstructions; const stateInFlight=new Map(); const stateUrl=()=>current;
 const timers=new Map(); let timerId=0;
 const setTimeout=(fn,ms)=>{ assert.strictEqual(ms,60000); const id=++timerId; timers.set(id,fn); return id; };
 const clearTimeout=id=>timers.delete(id);
 const queued=[]; const fetch=(url,opts)=>new Promise((resolve,reject)=>{ queued.push({url,resolve,reject}); opts?.signal?.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'}))); });
 const renderUpdate=()=>{},renderOldService=()=>{},renderHeadline=()=>{},renderFeedback=()=>{},renderSidebar=()=>{},renderTopBar=()=>{},renderOnboarding=()=>{},paintBody=()=>{},wtbToastApprovals=()=>{};
-const selectedProject=''; const data={panels:[]};
+const selectedProject=''; const data={ts:1, panels:[]};
 """ + status + tick + periodic + r"""
 (async()=>{
  // 두 가지 이유 중 하나만 풀려도 주기 갱신은 계속 멈춘다.
  pausePolling('content'); pausePolling('action'); await periodicTick(); assert.strictEqual(queued.length,0);
  resumePolling('action'); await periodicTick(); assert.strictEqual(queued.length,0);
  resumePolling('content');
+ const removed={nodeType:1,isConnected:false}; pausePolling(removed); prunePollingPauses(); assert(!pollingPauses.has(removed));
  const first=periodicTick(); const skipped=periodicTick(); assert.strictEqual(queued.length,1); await skipped;
  const direct=tick(); assert.strictEqual(queued.length,2);
  current='/two'; const other=periodicTick(); assert.strictEqual(queued.length,3);
@@ -1582,6 +1586,7 @@ const selectedProject=''; const data={panels:[]};
  assert(!banner.hidden && banner.textContent==='reconnecting');
  const invalid=periodicTick(); queued[7].resolve({ok:true,json:async()=>{throw Error('bad json')}}); await invalid; assert(!banner.hidden);
  const recovered=periodicTick(); queued[8].resolve({ok:true,json:async()=>data}); await recovered; assert(banner.hidden);
+ const beforeTime=timeLabel.textContent; data.ts=10000; const later=periodicTick(); queued[9].resolve({ok:true,json:async()=>data}); await later; assert.notStrictEqual(timeLabel.textContent,beforeTime);
  renderDamagedFiles({damaged_files:['/bad'],damaged_backups:{'/bad':'/backup'}}); assert(!damaged.hidden && damaged.textContent.includes('/backup'));
  renderDamagedFiles({damaged_files:[]}); assert(damaged.hidden);
 })().catch(e=>{console.error(e);process.exit(1)});
@@ -1623,6 +1628,26 @@ const classes=new Set(), box={classList:{contains:x=>classes.has(x),add:x=>class
 (async()=>{pausePolling('other'); await showContent('/file',box,null);
 assert(!pollingPauses.has(box) && pollingPauses.has('other')); assert.strictEqual(box.textContent,'failed');
 resumePolling('other'); assert.strictEqual(pollingPauses.size,0);})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def check_action_timeout(js):
+    code = js[js.index('async function fetchTimed('):js.index('async function forgetProject(')]
+    script = r"""
+const assert=require('assert'); let timer, notice;
+const setTimeout=(fn,ms)=>{assert.strictEqual(ms,60000);timer=fn;return 1}, clearTimeout=()=>{};
+const fetch=(url,opt)=>new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>reject(Error('timeout'))));
+const document={activeElement:null,createElement:()=>({setAttribute(k,v){this[k]=v}})};
+const t=()=>({action_failed:'failed',error:'error'}), tick=async()=>{};
+const button={disabled:false,classList:{add(){},remove(){}},after(n){notice=n}};
+""" + code + r"""
+(async()=>{const pending=runAction(button,()=>postJSON('/api/toggle',{})); timer(); assert.strictEqual(await pending,false);
+assert.strictEqual(pollingPauses.size,0); assert(!button.disabled && notice.role==='alert');
+const manifest=fetchTimed('/manifest.json',{},r=>r.ok); timer(); await assert.rejects(manifest);
+const content=fetchTimed('/api/content?path=x',{},r=>r.json()); timer(); await assert.rejects(content);
+})().catch(e=>{console.error(e);process.exit(1)});
 """
     result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -1670,7 +1695,9 @@ const fetch = () => hold ? hold : Promise.resolve({ok:true, json: async () => st
   assert.strictEqual(app.children[0], firstNode, '같은 그룹 응답은 기존 노드를 유지한다');
   hold = new Promise(() => {});  // 서버 응답이 오래 걸리는 상황
   tick();
+  const preview={nodeType:1,isConnected:true,classList:{remove(x){this.removed=x}}}; pausePolling(preview);
   selectTab(TITLES[1]);
+  assert(!pollingPauses.has(preview) && preview.classList.removed==='open');
   assert.strictEqual(app.textContent, TITLES[1], 'tab click must paint its own body at once');
   selectTab(TITLES[2]);
   assert.strictEqual(app.textContent, TITLES[2]);
@@ -1678,13 +1705,29 @@ const fetch = () => hold ? hold : Promise.resolve({ok:true, json: async () => st
   currentProjectDir = '/p'; openSkillSetup('/p', 'g', 'n', {kind: 'share'});
   assert.strictEqual(activeTab, TITLES[1], 'skill setup is drawn on the Skills tab');
   assert.strictEqual(app.textContent, TITLES[1]);
-  selectTab('Settings'); app.children[0].children[1].onclick();
+  selectTab('Settings'); const settingsNode=app.children[0]; state.onboarding={complete:false}; paintBody(state,false);
+  assert.notStrictEqual(app.children[0],settingsNode); app.children[0].children[1].onclick();
   assert.strictEqual(removed, 'agent-hud-onboarding-hidden');
   assert.strictEqual(onboardingOpen, true); assert.deepStrictEqual(shown, [state.onboarding, true]);
 })().catch(e => { console.error(e); process.exit(1); });
 """
     r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"탭 클릭 검사 실패:\n{r.stderr}"
+
+
+def check_project_preview(js):
+    code = js[js.index('function chooseProject('):js.index('function baseName(')]
+    script = r"""
+const assert=require('assert'); let selectedProject='/old', recents={}, refreshed=0;
+const localStorage={setItem(){}}; const clearPreviousOverview=()=>{}, rerender=()=>refreshed++;
+""" + code + r"""
+const box={nodeType:1,isConnected:true,classList:{remove(x){this.closed=x}}};
+pausePolling(box); pausePolling('action'); chooseProject('/new');
+assert(!pollingPauses.has(box) && pollingPauses.has('action') && box.classList.closed==='open');
+assert.strictEqual(selectedProject,'/new'); assert.strictEqual(refreshed,1);
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def check_agy_approval_dialog(js):
@@ -1926,7 +1969,9 @@ def main():
     check_periodic_tick(max(blocks, key=len))
     check_run_action(max(blocks, key=len))
     check_content_pause(max(blocks, key=len))
+    check_action_timeout(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
+    check_project_preview(max(blocks, key=len))
     check_worktree_board(max(blocks, key=len))
     check_type_scale()
     # 그룹 해제는 설정을 되돌린다(#29). 확인창이 예전 동작을 말하면 안 된다.

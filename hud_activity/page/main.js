@@ -129,7 +129,7 @@ function paintBody(d, force = true){
     : activeTab === 'Skills (who can see them)'
     ? JSON.stringify([lang, panel, instructionPanel, groupPanel?.groups, selectedProject, savedSetup])
     : activeTab === 'Settings'
-    ? JSON.stringify([lang, groupPanel?.groups])
+    ? JSON.stringify([lang, groupPanel?.groups, d.onboarding])
     : JSON.stringify([lang, panel]);
   if(!force && activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
@@ -170,9 +170,6 @@ function paintBody(d, force = true){
     inner().forEach((els, i) => els.forEach((e, j) => { if(kept.inner[i][j] != null) e.scrollLeft = kept.inner[i][j]; }));
     page.scrollLeft = kept.x; page.scrollTop = kept.y;
   }
-  const pr = d.proc || {};
-  document.getElementById('tsText').textContent = t().updated + new Date(d.ts*1000).toLocaleTimeString() +
-    (pr.mb ? ` · ${t().usage(pr.mb, pr.cpu)}` : '');
 }
 // 첫 /api/state 응답이 오기 전까지만 보이는 자리표시. paintBody·renderSidebarList가 비우므로 이후엔 다시 나오지 않는다.
 function showLoading(){
@@ -182,6 +179,7 @@ function showLoading(){
 }
 async function tick(){
   const periodic = arguments[0] === true;
+  prunePollingPauses();
   if(pollingPauses.size) return;
   const request = ++stateRequest;
   const url = stateUrl();
@@ -204,6 +202,9 @@ async function tick(){
     renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
     renderTopBar();
     lastState = d; lastStateUrl = url;
+    const pr = d.proc || {};
+    document.getElementById('tsText').textContent = t().updated + new Date(d.ts*1000).toLocaleTimeString() +
+      (pr.mb ? ` · ${t().usage(pr.mb, pr.cpu)}` : '');
     renderDamagedFiles(d);
     renderOnboarding(d.onboarding);
     paintBody(d, !periodic);
