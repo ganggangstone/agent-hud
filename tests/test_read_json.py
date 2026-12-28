@@ -85,6 +85,61 @@ def check_onboarding():
         assert result["sessions"] and next(a for a in result["agents"] if a["id"] == "claude")["enabled"]
 
 
+def check_request_memo():
+    # 한 요청 안에서는 재사용하고, 수정·예외 뒤에는 오래된 값을 남기지 않는다.
+    from unittest.mock import patch
+    hud._request_memo.cache = {}
+    try:
+        with patch.object(hud, '_read_json', return_value={'/one': 1}) as read, \
+             patch.object(hud.os.path, 'isdir', return_value=True):
+            assert hud.known_projects() == ['/one']
+            assert hud.known_projects() == ['/one']
+            assert read.call_count == 1
+            hud._invalidate_request({'known_projects'})
+            hud.known_projects()
+            assert read.call_count == 2
+    finally:
+        hud._request_memo.cache = None
+    with patch.object(hud, '_build_state', side_effect=RuntimeError('fixture')):
+        try:
+            hud.build_state()
+        except RuntimeError:
+            pass
+        else:
+            assert False, '예외를 삼키면 안 된다'
+    assert hud._request_memo.cache is None
+    with tempfile.TemporaryDirectory() as root, patch.object(hud, 'PROJECTS_FILE', os.path.join(root, 'projects.json')):
+        a, b = os.path.join(root, 'a'), os.path.join(root, 'b')
+        os.mkdir(a); os.mkdir(b)
+        hud.write_json(hud.PROJECTS_FILE, {a: 1})
+        hud._request_memo.cache = {}
+        try:
+            assert hud.known_projects() == [a]
+            hud.write_json(hud.PROJECTS_FILE, {b: 2})
+            assert hud.known_projects() == [b]
+        finally:
+            hud._request_memo.cache = None
+
+    # 활동과 워크트리 패널은 같은 스냅샷을 각자 독립적으로 가공한다.
+    from hud_activity import cli
+    sample = {'provider': 'claude', 'recent': [], 'observations': [], 'tool_times': []}
+    calls = []
+    def sessions(home, project):
+        calls.append((home, project))
+        return ['claude'], [sample]
+    with patch.object(cli, '_sessions', sessions):
+        hud._request_memo.cache = {}
+        reader = hud._memoized(cli._sessions)
+        try:
+            panel = cli.read_panel('home', '/project', ['/project'], reader)
+            board = cli.read_board('home', '/project', ['/project'], reader)
+        finally:
+            hud._request_memo.cache = None
+        assert len(calls) == 1
+        assert panel['sessions'][0]['provider'] == board['sessions'][0]['provider'] == 'claude'
+        assert sample == {'provider': 'claude', 'recent': [], 'observations': [], 'tool_times': []}
+
+
 def main():
     tmp = tempfile.mkdtemp()
     try:
@@ -106,6 +161,7 @@ def main():
     finally:
         shutil.rmtree(tmp)
     check_onboarding()
+    check_request_memo()
     # parse_qs가 한 번 해석한 % 표기를 다시 풀면 다른 프로젝트를 선택한다.
     from unittest.mock import patch
     h = object.__new__(hud.Handler); h.path = "/api/state?project=%2FProject%2520A"

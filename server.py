@@ -10,8 +10,35 @@ import json, os, re, shlex, urllib.request, http.server, socketserver, threading
 from collections import deque
 from contextlib import contextmanager, nullcontext
 from typing import Literal
-import copy, difflib, hashlib, stat, tempfile
+import copy, difflib, hashlib, stat, tempfile, inspect
 import fcntl
+from functools import wraps
+
+_request_memo = threading.local()
+
+
+def _memoized(fn):
+    generator = inspect.isgeneratorfunction(fn)
+    @wraps(fn)
+    def run(*args, **kwargs):
+        cache = getattr(_request_memo, 'cache', None)
+        if cache is None:
+            return fn(*args, **kwargs)
+        key = (fn.__name__, args, tuple(sorted(kwargs.items())))
+        if key not in cache:
+            value = fn(*args, **kwargs)
+            cache[key] = copy.deepcopy(list(value) if generator else value)
+        value = copy.deepcopy(cache[key])
+        return iter(value) if generator else value
+    return run
+
+
+def _invalidate_request(names):
+    cache = getattr(_request_memo, 'cache', None)
+    if cache is not None:
+        for key in list(cache):
+            if key[0] in names:
+                del cache[key]
 
 HOME = os.path.expanduser("~")
 CLAUDE_DIR = os.path.join(HOME, ".claude")
@@ -51,6 +78,14 @@ def write_json(path, data, **kw):
     with open(tmp, "w") as f:
         json.dump(data, f, **kw)
     os.replace(tmp, path)
+    if path == os.path.join(CLAUDE_DIR, 'plugins', 'installed_plugins.json'):
+        _invalidate_request({'installed_plugins', '_skill_root_index', 'skill_sources'})
+    elif path == PROJECTS_FILE:
+        _invalidate_request({'known_projects', '_project_skill_sources', 'skill_sources', '_skill_root_index'})
+    elif path == globals().get('LINK_DIRS_FILE'):
+        _invalidate_request({'link_dirs', 'skill_sources', '_skill_root_index'})
+    elif globals().get('SETS_FILE') and path in (SETS_FILE, SETS_FILE + '.restore'):
+        _invalidate_request({'_checkout_identity', '_project_skill_sources', 'skill_sources', '_skill_root_index'})
 
 
 def remember_project(path):
@@ -140,6 +175,17 @@ def default_project_dir(ctx):
 def read_json(path, default=None):
     # 읽는 파일은 전부 JSON 객체다. [] 처럼 형식만 맞는 값을 그대로 넘기면 뒤따르는 .get()에서
     # 화면 전체가 실패하므로, 객체가 아니면 못 읽은 것과 똑같이 취급한다.
+    cache = getattr(_request_memo, 'cache', None)
+    installed = os.path.join(CLAUDE_DIR, 'plugins', 'installed_plugins.json')
+    if cache is not None and path == installed and default is None:
+        key = ('installed_plugins', (), ())
+        if key not in cache:
+            cache[key] = _read_json(path, default)
+        return copy.deepcopy(cache[key])
+    return _read_json(path, default)
+
+
+def _read_json(path, default=None):
     try:
         with open(path) as f:
             data = json.load(f)
@@ -5932,7 +5978,21 @@ def onboarding_state(project, projects, groups, activity):
 _BARE_WORKTREES = {}
 
 
+for _memo_name in ('known_projects', '_project_skill_sources', 'skill_sources', 'link_dirs',
+                   '_codex_config', '_checkout_identity', '_skill_root_index'):
+    globals()[_memo_name] = _memoized(globals()[_memo_name])
+
+
 def build_state(project_dir=None):
+    previous = getattr(_request_memo, 'cache', None)
+    _request_memo.cache = {}
+    try:
+        return _build_state(project_dir)
+    finally:
+        _request_memo.cache = previous
+
+
+def _build_state(project_dir=None):
     ctx = {"project_dir": project_dir}
     panels = [panel(ctx) for panel in PANELS]
     groups = next((p for p in panels if "assigned" in p), {})
@@ -5952,12 +6012,23 @@ def build_state(project_dir=None):
         if "known_projects" in panel:
             panel["project_repos"] = repositories
     project = project_dir or (projects[0] if projects else PROJECT_DIR)
-    activity = activity_module().read_panel(TOOL_DIR, project, projects)
+    session_result = []
+    def sessions_reader(home, project):
+        if not session_result:
+            try:
+                session_result.append((True, activity_module()._sessions(home, project)))
+            except activity_module().FAILURES as error:
+                session_result.append((False, error))
+        ok, value = session_result[0]
+        if not ok:
+            raise value
+        return value
+    activity = activity_module().read_panel(TOOL_DIR, project, projects, sessions_reader)
     if activity["registered"]:
         activity["commands"] = activity_module().connection_commands(activity_launcher(), project)
     panels.append(activity)
     # The worktree tab joins sessions to every worktree of the repository; the Skills panel already listed them.
-    board = activity_module().read_board(TOOL_DIR, project, projects)
+    board = activity_module().read_board(TOOL_DIR, project, projects, sessions_reader)
     listed = skills.get("worktrees") if skills.get("project_dir") == project else None
     rows = (listed or {}).get("rows")
     if not rows:

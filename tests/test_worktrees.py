@@ -43,6 +43,7 @@ def main():
         spec = importlib.util.spec_from_file_location('hud', ROOT / 'server.py')
         hud = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hud)
+        original_known_projects, original_skill_sources = hud.known_projects, hud.skill_sources
         main_repo = repo(base / 'main repo')
         wt = base / 'linked\nworktree'
         git(main_repo, 'worktree', 'add', '-q', '--detach', str(wt))
@@ -139,6 +140,56 @@ def main():
                 assert calls.call_count <= 3, (count, calls.call_count)
         for p in [perf_repo, *perf_paths, other, sub]:
             assert hud._worktree_repository(str(p)) == hud.git_repository(str(p)), str(p)
+        # 90개 등록 경로와 40개 워크트리에서 요청 범위 메모의 효과를 비교한다.
+        nested_project = perf_repo / 'nested-project'
+        nested_project.mkdir()
+        extra = [str(nested_project)]
+        for i in range(88):
+            folder = base / f'registered-{i}'
+            folder.mkdir()
+            extra.append(str(folder))
+        hud.write_json(hud.PROJECTS_FILE, {p: 1000 - i for i, p in enumerate([str(perf_repo), *extra])})
+        from hud_activity import cli
+        db_reads = []
+        def sessions(home, project):
+            db_reads.append(project)
+            return [], []
+        skill_checks = []
+        real_isdir = os.path.isdir
+        def count_isdir(path):
+            if str(path).endswith(('/.claude/skills', '/.agents/skills', '/.agent-hud/skills')):
+                skill_checks.append(path)
+            return real_isdir(path)
+        known_calls = []
+        def count_known(frame, event, arg):
+            if event == 'call' and frame.f_code is original_known_projects.__wrapped__.__code__:
+                known_calls.append(1)
+        with patch.object(hud, 'known_projects', original_known_projects), \
+             patch.object(hud, 'skill_sources', original_skill_sources), \
+             patch.object(cli, '_sessions', sessions):
+            with patch.object(hud.os.path, 'isdir', side_effect=count_isdir) as dirs:
+                baseline = hud._build_state(str(perf_repo))
+                before = dirs.call_count
+                skill_before = len(skill_checks)
+            db_reads.clear()
+            skill_checks.clear()
+            with patch.object(hud.os.path, 'isdir', side_effect=count_isdir) as dirs, \
+                 patch.object(hud.os, 'listdir', wraps=os.listdir) as lists, \
+                 patch.object(hud.subprocess, 'run', wraps=subprocess.run) as runs, \
+                 patch('builtins.open', wraps=open) as opens:
+                sys.setprofile(count_known)
+                try:
+                    after_state = hud.build_state(str(perf_repo))
+                finally:
+                    sys.setprofile(None)
+                assert dirs.call_count * 2 <= before, (before, dirs.call_count)
+                assert len(skill_checks) * 2 <= skill_before, (skill_before, len(skill_checks))
+                assert lists.call_count and runs.call_count and opens.call_count
+            assert len(known_calls) == 1
+            assert len(db_reads) == 1
+            for state in (baseline, after_state):
+                state.pop('ts'); state.pop('proc')
+            assert baseline == after_state
         moved = base / 'moved-worktree'
         git(perf_repo, 'worktree', 'move', str(perf_paths[0]), str(moved))
         assert hud._worktree_repository(str(moved)) == hud.git_repository(str(moved))

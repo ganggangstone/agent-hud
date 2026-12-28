@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import sys
 import time
+import copy
 
 from .adapters import HOOKS, PROVIDERS, find_project, normalize, project_key, stage_error
 from .local import local_path
@@ -36,13 +37,13 @@ def _sessions(home, project):
     return enabled, project_events(events, now, stages, places)
 
 
-def read_board(home, project, roots):
+def read_board(home, project, roots, sessions_reader=None):
     """Every session of the project kept in the store (24 h), with its reads and tool calls, for the worktree view."""
     board = {"title": "Worktrees", "project_dir": project, "registered": project in roots,
              "providers": PROVIDERS, "enabled": [], "sessions": [], "unavailable": False}
     if board["registered"]:
         try:
-            enabled, sessions = _sessions(home, project)
+            enabled, sessions = copy.deepcopy((sessions_reader or _sessions)(home, project))
             for session in sessions:
                 del session["recent"]
             board.update(enabled=enabled, sessions=[s for s in sessions if s["provider"] in PROVIDERS])
@@ -51,12 +52,12 @@ def read_board(home, project, roots):
     return board
 
 
-def read_panel(home, project, roots):
+def read_panel(home, project, roots, sessions_reader=None):
     panel = {"title": "Activity", "project_dir": project, "registered": project in roots,
              "providers": PROVIDERS, "enabled": [], "sessions": [], "unavailable": False}
     if panel["registered"]:
         try:
-            enabled, sessions = _sessions(home, project)
+            enabled, sessions = copy.deepcopy((sessions_reader or _sessions)(home, project))
             providers = {provider: [] for provider in PROVIDERS}
             timeline = []
             for session in sessions:
