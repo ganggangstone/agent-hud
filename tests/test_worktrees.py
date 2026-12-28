@@ -126,6 +126,31 @@ def main():
         assert next(r for r in rows if r['path'] == str(wt))['detached']
         assert hud.collect_worktrees(str(sub))['can_apply'] is False, 'subfolder config escaped to root'
 
+        # 임시 저장소의 행 수가 늘어도 조회에 쓰는 Git 호출은 세 번 이하다.
+        perf_repo = repo(base / 'performance')
+        perf_paths = []
+        for count in (0, 10, 40):
+            while len(perf_paths) < count:
+                p = base / ('perf-wt-' + str(len(perf_paths)))
+                git(perf_repo, 'worktree', 'add', '-q', '--detach', str(p))
+                perf_paths.append(p)
+            with patch.object(hud.subprocess, 'run', wraps=subprocess.run) as calls:
+                hud.collect_worktrees(str(perf_repo))
+                assert calls.call_count <= 3, (count, calls.call_count)
+        for p in [perf_repo, *perf_paths, other, sub]:
+            assert hud._worktree_repository(str(p)) == hud.git_repository(str(p)), str(p)
+        moved = base / 'moved-worktree'
+        git(perf_repo, 'worktree', 'move', str(perf_paths[0]), str(moved))
+        assert hud._worktree_repository(str(moved)) == hud.git_repository(str(moved))
+        missing = base / 'missing-worktree'
+        git(perf_repo, 'worktree', 'add', '-q', '--detach', str(missing))
+        import shutil
+        shutil.rmtree(missing)
+        assert hud._worktree_repository(str(missing)) == hud.git_repository(str(missing)) is None
+        perf_identity = hud.git_repository(str(perf_repo))
+        removed_row = next(r for r in hud.git_worktrees(perf_identity) if r['path'] == str(missing))
+        assert removed_row.get('prunable') and not removed_row['available']
+
         preview = hud.preview_worktree_skills(str(main_repo), [str(wt)], config)
         assert preview['ok'] and all(r['state'] == 'missing' for r in preview['rows']), preview
         # A change after preview is preserved during execution.

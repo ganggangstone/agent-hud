@@ -1906,6 +1906,39 @@ def git_repository(path):
     return {"root": top, "common_dir": common} if top and common else None
 
 
+def _worktree_repository(path):
+    """Read ordinary Git metadata; defer unusual or unreadable layouts to Git."""
+    if not path or not os.path.isdir(path):
+        return None
+    try:
+        dot = os.path.join(path, '.git')
+        from hud_activity.adapters import _small as small
+        if os.path.isdir(dot):
+            gitdir = local_path(dot)
+        else:
+            entry = small(dot)
+            if not entry.startswith('gitdir: '):
+                return git_repository(path)
+            gitdir = local_path(os.path.join(path, entry[8:]))
+        if not gitdir or not os.path.isdir(gitdir):
+            return git_repository(path)
+        small(os.path.join(gitdir, 'HEAD'))
+        common_file = os.path.join(gitdir, 'commondir')
+        common = local_path(os.path.join(gitdir, small(common_file))) if os.path.isfile(common_file) else gitdir
+        if not common or not os.path.isdir(os.path.join(common, 'objects')) or not os.path.isdir(os.path.join(common, 'refs')):
+            return git_repository(path)
+        # Config includes or an explicit worktree can change Git's root resolution.
+        for config in (os.path.join(common, 'config'), os.path.join(gitdir, 'config.worktree')):
+            if os.path.exists(config):
+                with open(config, encoding='utf-8') as f:
+                    text = f.read(65537)
+                if len(text) > 65536 or re.search(r'(?im)^\s*(?:\[include(?:if)?\b|worktree\s*=)', text):
+                    return git_repository(path)
+        return {'root': path, 'common_dir': common}
+    except (OSError, UnicodeError, ValueError):
+        return git_repository(path)
+
+
 def git_worktrees(repo):
     raw = _git_read(repo["root"], "worktree", "list", "--porcelain", "-z")
     if raw is None:
@@ -1915,7 +1948,7 @@ def git_worktrees(repo):
         if not field:
             if row:
                 path = local_path(row["path"])
-                actual = git_repository(path) if path else None
+                actual = _worktree_repository(path) if path and not row.get("prunable") else None
                 row["available"] = bool(actual and actual["root"] == path and
                                         actual["common_dir"] == repo["common_dir"] and not row.get("prunable"))
                 row["path"] = path or row["path"]
