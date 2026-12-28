@@ -2,11 +2,11 @@
 let saveFormRequest = '';
 let saveCurrentSwitchesRequest = '';   // 스킬 탭이 저장 폼을 바로 열 프로젝트
 // 열려 있는 워크트리 메뉴. 갱신으로 카드를 다시 그려도 열린 채 유지하려고 key를 둔다.
-const groupMenu = {key: '', wrap: null, trigger: null, menu: null};
+const groupMenu = {key: '', wrap: null, trigger: null, menu: null, autoError: null, errorNode: null};
 function closeGroupMenu(){
   if(groupMenu.menu) groupMenu.menu.hidden = true;
   if(groupMenu.trigger) groupMenu.trigger.ariaExpanded = 'false';
-  groupMenu.key = ''; groupMenu.wrap = groupMenu.trigger = groupMenu.menu = null;
+  groupMenu.key = ''; groupMenu.wrap = groupMenu.trigger = groupMenu.menu = groupMenu.errorNode = null; groupMenu.autoError = null;
 }
 function bindGroupMenu(){
   document.addEventListener('click', e => { if(groupMenu.wrap && !groupMenu.wrap.contains(e.target)) closeGroupMenu(); });
@@ -71,16 +71,29 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
   const eligible = worktrees.task_group === g.name;
   const auto = gcEl('button', 'gc-mi', (eligible && worktrees.group_auto ? '✓ ' : '') + t().group_auto_label);
   auto.type = 'button'; auto.role = 'menuitemcheckbox'; auto.ariaChecked = String(eligible && !!worktrees.group_auto); auto.disabled = !eligible;
+  const errorLine = gcEl('p', 'gc-miss'); errorLine.role = 'alert'; errorLine.hidden = true;
+  const showError = raw => {
+    const messages = {'no group assigned': 'group_auto_unavailable', 'select a repository checkout root': 'group_auto_root_error', 'could not read worktree list': 'group_auto_list_error'};
+    const code = messages[raw] || 'group_auto_error';
+    const display = node => { if(node){ node.textContent = t()[code]; node.title = raw; node.hidden = false; } };
+    display(errorLine);
+    if(groupMenu.key === key){ groupMenu.autoError = {code, raw}; display(groupMenu.errorNode); }
+  };
   auto.onclick = async () => {
     if(auto.disabled || currentProjectDir !== p.project_dir || (selectedProject && selectedProject !== p.project_dir)) return;
-    auto.disabled = true;
-    try {
-      const result = await worktreeRequest('group_auto', p.project_dir, {enabled: !worktrees.group_auto});
-      if(!result.ok) alert(result.error === 'no group assigned' ? t().group_auto_unavailable : result.error || t().error);
-      closeGroupMenu(); await tick();
-    } catch(e){ alert(t().error + e); auto.disabled = false; }
+    auto.disabled = true; errorLine.hidden = true;
+    if(groupMenu.key === key) groupMenu.autoError = null;
+    let result;
+    try { result = await worktreeRequest('group_auto', p.project_dir, {enabled: !worktrees.group_auto}); }
+    catch(e){ showError(String(e)); auto.disabled = false; return; }
+    if(!result.ok){ showError(result.error || ''); auto.disabled = false; return; }
+    closeGroupMenu();
+    try { await tick(); } catch(e) { /* 다음 갱신에서 다시 확인한다. */ }
   };
-  menu.appendChild(auto);
+  menu.appendChild(auto); menu.appendChild(errorLine);
+  if(groupMenu.key === key && groupMenu.autoError){
+    errorLine.textContent = t()[groupMenu.autoError.code]; errorLine.title = groupMenu.autoError.raw; errorLine.hidden = false;
+  }
   if(!eligible) menu.appendChild(gcEl('p', 'dim', t().group_auto_unavailable));
   menu.appendChild(gcEl('p', 'dim', t().group_auto_reopen));
   if(eligible && worktrees.group_auto){
@@ -89,12 +102,12 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
   trigger.onclick = () => {
     if(groupMenu.key === key){ closeGroupMenu(); return; }
     closeGroupMenu();
-    Object.assign(groupMenu, {key, wrap, trigger, menu});
+    Object.assign(groupMenu, {key, wrap, trigger, menu, errorNode: errorLine});
     menu.hidden = false; trigger.ariaExpanded = 'true';
     menu.children[0]?.focus?.();
   };
   const open = groupMenu.key === key;
-  if(open) Object.assign(groupMenu, {wrap, trigger, menu});
+  if(open) Object.assign(groupMenu, {wrap, trigger, menu, errorNode: errorLine});
   menu.hidden = !open; trigger.ariaExpanded = String(open);
   wrap.append(trigger, menu);
   return wrap;

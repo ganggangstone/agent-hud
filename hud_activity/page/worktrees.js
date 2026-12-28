@@ -135,8 +135,10 @@ function renderWorktreeBoard(c, p, worktrees){
     for(const row of groupResults){
       const line = gcEl('div', '');
       const path = gcEl('span', 'wtb-path', wtbPath(row.path)); path.title = row.path;
-      const status = row.result.ok ? t().group_auto_applied + ' · ' + t().group_auto_approval : t().group_auto_failed + (row.result.error ? ': ' + row.result.error : '');
-      line.appendChild(path); line.appendChild(gcEl('span', '', status)); box.appendChild(line);
+      const status = row.result.ok ? t().group_auto_applied : t().group_auto_failed + (row.result.error ? ': ' + row.result.error : '');
+      line.appendChild(path); line.appendChild(gcEl('span', '', status));
+      if(row.result.ok){ const detail = gcEl('details', ''); detail.appendChild(gcEl('summary', '', t().ob_details)); detail.appendChild(gcEl('span', '', t().group_auto_approval)); line.appendChild(detail); }
+      box.appendChild(line);
     }
     c.appendChild(box);
   }

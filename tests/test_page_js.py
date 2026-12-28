@@ -580,7 +580,7 @@ assert(!conflictResult.find(e => e.tag === 'button' && e.textContent === T.en.di
 
 def check_groups_cards(js):
     """그룹 탭 카드 격자(#54): 격자·적용 카드 테두리·상태 알약·단추 구성·워크트리 메뉴·구성원 행·디스크 줄·점선 저장 카드."""
-    head = WT_HARNESS.split("__T__")[0]
+    head = WT_HARNESS.split("__T__")[0].replace('const alert = () => {}', 'let alerts = []; const alert = x => alerts.push(x)')
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
     fns = (js[js.index("function setupActionButton"):js.index("function panelSub")]
            + js[js.index("function renderGroupOutcome"):js.index("function overviewGroupState")]
@@ -597,7 +597,8 @@ const t = () => T[lang];
 const shortAgent = a => a.replace(' CLI','');
 let selectedProject = '/p', currentProjectDir = '/p', savedSetup = null, tab = '', calls = [], editor = null;
 const selectTab = v => { tab = v; };
-const worktreeRequest = async (...a) => { calls.push(['worktree', ...a]); return {ok:true}; };
+let nextWorktreeResult = {ok:true};
+const worktreeRequest = async (...a) => { calls.push(['worktree', ...a]); if(nextWorktreeResult instanceof Error) throw nextWorktreeResult; return nextWorktreeResult; };
 const tick = async () => {};
 const editGroup = (...a) => calls.push(['edit', ...a]);
 const assignSet = (...a) => { if(!a[4] || confirm(a[4])) calls.push(['assign', ...a.slice(0, 1), a[2], a[3]]); };
@@ -660,7 +661,7 @@ const trigger = byText(card0, T.en.group_worktrees_btn(2));
 const menu = card0.find(e => e.className === 'gc-menu')[0];
 assert.strictEqual(menu.hidden, true);
 trigger.onclick(); assert.strictEqual(menu.hidden, false); assert.strictEqual(trigger.ariaExpanded, 'true');
-assert.deepStrictEqual(menu.children.map(b => b.textContent), [T.en.group_repo_apply(2), T.en.group_repo_clear(2), T.en.group_auto_label, T.en.group_auto_reopen]);
+assert.deepStrictEqual(menu.children.map(b => b.textContent), [T.en.group_repo_apply(2), T.en.group_repo_clear(2), T.en.group_auto_label, '', T.en.group_auto_reopen]);
 assert.strictEqual(menu.children[2].disabled, false);
 assert.strictEqual(menu.children[2].ariaChecked, 'false');
 listeners.click({target: menu.children[0]}); assert.strictEqual(menu.hidden, false);
@@ -815,6 +816,21 @@ assert(byText(c, '지금 스위치를 그룹으로 저장') && byText(c, '워크
   const on = boxOn.find(e => e.role === 'menuitemcheckbox')[0]; assert.strictEqual(on.ariaChecked, 'true');
   assert(boxOn.textContent.includes(T.en.group_auto_help)); await on.onclick();
   assert.deepStrictEqual(calls.pop(), ['worktree', 'group_auto', '/p', {enabled:false}]);
+  for(const [raw, expected] of [['no group assigned',T.en.group_auto_unavailable], ['select a repository checkout root',T.en.group_auto_root_error], ['could not read worktree list',T.en.group_auto_list_error], ['other internal error',T.en.group_auto_error]]){
+    const failureBox = groupWorktreeMenu(mkP([]), cur, 2, {...sp.worktrees, group_auto:false});
+    failureBox.find(e=>e.className==='gc-b')[0].onclick();
+    nextWorktreeResult = {ok:false,error:raw};
+    const button = failureBox.find(e=>e.role==='menuitemcheckbox')[0]; await button.onclick(); calls.pop();
+    const line = failureBox.find(e=>e.role==='alert')[0];
+    assert.strictEqual(line.textContent, expected); assert.strictEqual(line.title,raw);
+    assert(!line.hidden && !button.disabled && !failureBox.find(e=>e.className==='gc-menu')[0].hidden);
+    assert.deepStrictEqual(alerts, []); closeGroupMenu();
+  }
+  const thrownBox = groupWorktreeMenu(mkP([]), cur, 2, {...sp.worktrees, group_auto:false});
+  thrownBox.find(e=>e.className==='gc-b')[0].onclick(); nextWorktreeResult = new Error('network');
+  const thrownButton = thrownBox.find(e=>e.role==='menuitemcheckbox')[0]; await thrownButton.onclick(); calls.pop();
+  assert.strictEqual(thrownBox.find(e=>e.role==='alert')[0].textContent,T.en.group_auto_error);
+  assert(!thrownButton.disabled && !thrownBox.find(e=>e.className==='gc-menu')[0].hidden && !alerts.length);
 })().catch(e => { console.error(e); process.exit(1); });
 """
     result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
@@ -1001,7 +1017,9 @@ const board = {title: 'Worktrees', registered: true, project_dir: '/repo', provi
 const draw = () => { const c = new El('div'); renderWorktreeBoard(c, board); return c; };
 const groupResultBoard = new El('div');
 renderWorktreeBoard(groupResultBoard, board, {rows:[{path:'/repo/new',result:{kind:'group',ok:true}}, {path:'/repo/bad',result:{kind:'group',ok:false,error:'failure reason'}}, {path:'/repo/unknown',result:{ok:true,rows:[]}}]});
-assert(groupResultBoard.textContent.includes(T.en.group_auto_applied) && groupResultBoard.textContent.includes(T.en.group_auto_approval));
+assert(groupResultBoard.textContent.includes(T.en.group_auto_applied));
+const approvalDetails = groupResultBoard.find(e=>e.tag==='details' && e.textContent.includes(T.en.group_auto_approval));
+assert.strictEqual(approvalDetails.length,1); assert(!approvalDetails[0].open);
 assert(groupResultBoard.textContent.includes(T.en.group_auto_failed) && groupResultBoard.textContent.includes('failure reason'));
 assert(!groupResultBoard.textContent.includes('/repo/unknown'));
 const unavailableBoard = new El('div');
@@ -1503,6 +1521,34 @@ renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item')); item
     assert result.returncode == 0, f"폴더 이름 표시 검사 실패:\n{result.stderr}"
 
 
+def check_periodic_tick(js):
+    tick = js[js.index("async function tick(){"):js.index("// 갱신 주기는")]
+    periodic = js[js.index("async function periodicTick(){"):js.index("function applyPeriod(){")]
+    assert "setInterval(periodicTick, period * 1000)" in js
+    script = r"""
+const assert = require('assert');
+let polling=true, stateRequest=0, lastStateResponse=0, lastState=null, lastStateUrl='', current='/one';
+let lastTokens,lastLoad,lastInstructions; const stateInFlight=new Map(); const stateUrl=()=>current;
+const queued=[]; const fetch=url=>new Promise((resolve,reject)=>queued.push({url,resolve,reject}));
+const renderUpdate=()=>{},renderOldService=()=>{},renderHeadline=()=>{},renderFeedback=()=>{},renderSidebar=()=>{},renderTopBar=()=>{},renderOnboarding=()=>{},paintBody=()=>{},wtbToastApprovals=()=>{};
+const selectedProject=''; const data={panels:[]};
+""" + tick + periodic + r"""
+(async()=>{
+ const first=periodicTick(); const skipped=periodicTick(); assert.strictEqual(queued.length,1); await skipped;
+ const direct=tick(); assert.strictEqual(queued.length,2);
+ current='/two'; const other=periodicTick(); assert.strictEqual(queued.length,3);
+ queued[2].resolve({json:async()=>data}); await other;
+ queued[0].resolve({json:async()=>data}); queued[1].resolve({json:async()=>data}); await Promise.all([first,direct]);
+ assert.strictEqual(lastStateUrl,'/two'); assert.strictEqual(stateInFlight.size,0);
+ const failed=periodicTick(); assert.strictEqual(queued.length,4); queued[3].reject(new Error('network')); await failed;
+ assert.strictEqual(stateInFlight.size,0); const retry=periodicTick(); assert.strictEqual(queued.length,5);
+ queued[4].resolve({json:async()=>data}); await retry; assert.strictEqual(stateInFlight.size,0);
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    assert result.returncode == 0, f"주기 갱신 검사 실패:\n{result.stderr}"
+
+
 def check_tab_click(js):
     """탭을 누르면 서버 응답을 기다리지 않고 그 탭 본문이 바로 그려진다(#49).
     그룹 -> 스킬 -> 지침 순서로 누르고, 응답이 안 온 상태에서 본문을 본다."""
@@ -1794,6 +1840,7 @@ def main():
     check_onboarding(max(blocks, key=len))
     check_onboarding_save(max(blocks, key=len))
     check_sidebar_labels(max(blocks, key=len))
+    check_periodic_tick(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
     check_worktree_board(max(blocks, key=len))
     check_type_scale()

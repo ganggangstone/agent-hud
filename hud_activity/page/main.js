@@ -96,6 +96,7 @@ function renderOnboarding(data, forceOpen = false){
 let stateRequest = 0;
 let lastStateResponse = 0;
 let lastState = null, lastStateUrl = '';
+const stateInFlight = new Map();
 // 탭을 누르면 서버 응답을 기다리지 않고 마지막으로 받은 상태로 본문을 바로 그린다.
 function paintBody(d){
   const sp = d.panels.find(p => p.tokens) || {};
@@ -163,22 +164,28 @@ async function tick(){
   if(!polling) return;
   const request = ++stateRequest;
   const url = stateUrl();
-  const r = await fetch(url); const d = await r.json();
-  if(url !== stateUrl() || request < lastStateResponse) return;
-  lastStateResponse = request;
-  const upd = d.panels.find(p => p.panel === 'update');
-  renderUpdate(upd); renderOldService(upd);
-  const sp = d.panels.find(p => p.tokens) || {};
-  lastTokens = sp.tokens || null; lastLoad = sp.load || null;
-  lastInstructions = d.panels.find(p => p.title === 'Instructions & agents (read-only)') || null;
-  renderHeadline();
-  if(upd) renderFeedback(upd);
-  renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
-  renderTopBar();
-  lastState = d; lastStateUrl = url;
-  renderOnboarding(d.onboarding);
-  paintBody(d);
-  wtbToastApprovals(d);
+  stateInFlight.set(url, (stateInFlight.get(url) || 0) + 1);
+  try {
+    const r = await fetch(url); const d = await r.json();
+    if(url !== stateUrl() || request < lastStateResponse) return;
+    lastStateResponse = request;
+    const upd = d.panels.find(p => p.panel === 'update');
+    renderUpdate(upd); renderOldService(upd);
+    const sp = d.panels.find(p => p.tokens) || {};
+    lastTokens = sp.tokens || null; lastLoad = sp.load || null;
+    lastInstructions = d.panels.find(p => p.title === 'Instructions & agents (read-only)') || null;
+    renderHeadline();
+    if(upd) renderFeedback(upd);
+    renderSidebar(d.panels.find(p => p.known_projects) || {known_projects: [], project_dir: selectedProject});
+    renderTopBar();
+    lastState = d; lastStateUrl = url;
+    renderOnboarding(d.onboarding);
+    paintBody(d);
+    wtbToastApprovals(d);
+  } finally {
+    const remaining = stateInFlight.get(url) - 1;
+    if(remaining) stateInFlight.set(url, remaining); else stateInFlight.delete(url);
+  }
 }
 
 // 갱신 주기는 사용자가 정한다. 3초는 켜두고 보는 화면에는 과할 수 있고,
@@ -186,9 +193,13 @@ async function tick(){
 const PERIODS = [1, 3, 10, 30, 60, 0];
 let period = +(localStorage.getItem('agent-hud-period') ?? 3);
 let timer = null;
+async function periodicTick(){
+  if(stateInFlight.has(stateUrl())) return;
+  try { await tick(); } catch(e) { /* 다음 주기에 다시 시도한다. */ }
+}
 function applyPeriod(){
   if(timer) clearInterval(timer);
-  timer = period > 0 ? setInterval(tick, period * 1000) : null;
+  timer = period > 0 ? setInterval(periodicTick, period * 1000) : null;
 }
 function renderPeriod(){
   const sel = document.getElementById('period');
