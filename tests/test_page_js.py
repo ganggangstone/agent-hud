@@ -1950,7 +1950,7 @@ const runAction=async (button, fn, done)=>{const r=await fn();if(r.ok)done();};
 """ + table + '\n' + groups + r"""
 const trigger=new El('button'); document.body.appendChild(trigger);
 const p={project_dir:'/test',recent_skills:['alpha'],add_candidates:[
- {kind:'skill',name:'alpha',description:'first',origin:'personal',source:null,groups:[]},
+ {kind:'skill',name:'alpha',description:'first and a searchable ending',origin:'personal',source:null,groups:[]},
  {kind:'skill',name:'beta',description:'second',origin:'project',source:null,groups:['Other']},
  {kind:'plugin',name:'plug@market',description:'plugin',origin:'plugin',source:null,groups:[]}]};
 trigger.onclick=()=>openGroupAdd(p,{name:'Demo',members:[]},trigger);trigger.onclick();
@@ -1958,6 +1958,10 @@ const overlay=document.body.children[1], dialog=overlay.children[0], search=dial
 assert.strictEqual(dialog.role,'dialog');assert.strictEqual(dialog['aria-modal'],'true');assert.strictEqual(document.activeElement,search);
 dialog.onkeydown({key:'Tab',shiftKey:true,preventDefault(){}});assert.strictEqual(document.activeElement,footer.children[2]);
 let inputs=list.querySelectorAll('input'); assert.strictEqual(inputs.length,3);
+const descriptions=list.children.filter(x=>x.tag==='label').flatMap(row=>row.children[1].children).filter(x=>x.className==='ga-description');
+assert(descriptions.some(x=>x.textContent==='first and a searchable ending' && x.title===x.textContent));
+search.value='searchable ending'; search.oninput(); assert.deepStrictEqual(list.querySelectorAll('input').map(x=>x.dataset.key), ['skill:alpha']);
+search.value=''; search.oninput(); inputs=list.querySelectorAll('input');
 inputs.find(x=>x.dataset.key==='skill:alpha').onchange();
 search.value='beta'; search.oninput(); assert.strictEqual(dialog.children[3].hidden,false);
 dialog.children[3].onclick(); assert.strictEqual(list.querySelectorAll('input').length,1);
@@ -1969,6 +1973,8 @@ footer.children[1].children[1].onclick();
 """
     result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+    css = re.search(r'\.ga-description\s*\{([^}]+)\}', hud.PAGE).group(1)
+    assert 'text-overflow:ellipsis' in css and 'white-space:nowrap' in css and 'overflow:hidden' in css
 
 
 def check_type_scale():

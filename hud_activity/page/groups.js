@@ -280,7 +280,8 @@ function openGroupAdd(p, g, trigger){
         if(others.length) top.appendChild(gcEl('span', 'ga-badge', t().ga_other(others.join(', '))));
         if(here(item)) top.appendChild(gcEl('span', 'ga-badge', t().ga_here));
         text.append(top); if(item.label && candidates.filter(x => x.kind === item.kind && x.name === item.name).length > 1) text.appendChild(gcEl('small', '', item.label));
-        if(item.description) text.appendChild(gcEl('small', '', item.description)); row.append(cb, text); list.appendChild(row);
+        if(item.description){ const description = gcEl('small', 'ga-description', item.description); description.title = item.description; text.appendChild(description); }
+        row.append(cb, text); list.appendChild(row);
       }
     }
     if(!total) list.appendChild(gcEl('p', 'ga-hint', t().ga_none));
