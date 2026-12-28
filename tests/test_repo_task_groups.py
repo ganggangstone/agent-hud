@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import urllib.request
+from unittest.mock import patch
 
 from test_worktrees import git, repo, skill
 
@@ -40,6 +41,62 @@ def main():
         plugins = home / ".claude/plugins"
         plugins.mkdir()
         hud.write_json(str(plugins / "installed_plugins.json"), {"plugins": {"sample@m": []}})
+
+        # 그룹 저장 중에도 상태를 읽고, 다음 요청에서 미룬 정리를 다시 시도한다.
+        locked, release, finished = threading.Event(), threading.Event(), threading.Event()
+        errors = []
+        def hold_group():
+            with hud._group_transaction():
+                locked.set()
+                release.wait(10)
+        def read_state():
+            try:
+                hud.build_state(str(main_repo))
+            except Exception as e:
+                errors.append(e)
+            finally:
+                finished.set()
+        holder = threading.Thread(target=hold_group)
+        holder.start(); assert locked.wait(5)
+        with patch.object(hud, '_sync_worktree_records', wraps=hud._sync_worktree_records) as sync:
+            reader = threading.Thread(target=read_state)
+            reader.start()
+            try:
+                prompt = finished.wait(2)
+            finally:
+                release.set(); holder.join(5); reader.join(10)
+            assert prompt, '상태 읽기가 그룹 잠금을 기다렸다'
+            assert not errors, errors
+            assert sync.call_count == 0
+            hud.build_state(str(main_repo))
+            assert sync.call_count == 1
+
+        # 같은 스레드가 이미 잠금을 보유해도 두 번째 flock에서 기다리지 않는다.
+        finished.clear(); errors.clear()
+        def nested_read():
+            with hud._group_transaction():
+                read_state()
+        nested = threading.Thread(target=nested_read, daemon=True)
+        nested.start(); assert finished.wait(5), '같은 스레드에서 잠금 재진입이 멈췄다'
+        nested.join(5); assert not errors, errors
+
+        # 별도 프로세스가 파일 잠금을 잡은 경우에도 읽기는 기다리지 않는다.
+        lock_code = "import fcntl,sys; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('ready',flush=True); sys.stdin.readline()"
+        other_lock = subprocess.Popen([sys.executable, '-c', lock_code, hud.SETS_FILE + '.lock'],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            assert other_lock.stdout.readline().strip() == 'ready'
+            finished.clear(); errors.clear()
+            with patch.object(hud, '_sync_worktree_records', wraps=hud._sync_worktree_records) as sync:
+                reader = threading.Thread(target=read_state, daemon=True); reader.start()
+                prompt = finished.wait(2)
+                other_lock.stdin.write('\n'); other_lock.stdin.flush(); reader.join(10)
+                assert prompt and not errors, errors
+                assert sync.call_count == 0
+        finally:
+            other_lock.stdin.close()
+            other_lock.stdout.close()
+            other_lock.wait(timeout=5)
 
         def request(payload):
             req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST")

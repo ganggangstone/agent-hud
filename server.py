@@ -346,8 +346,9 @@ def collect_update(ctx):
 def collect_groups(ctx):
     project_dir = default_project_dir(ctx)
     try:
-        with _group_transaction():
-            _sync_worktree_records(project_dir)
+        with _try_group_transaction() as acquired:
+            if acquired:
+                _sync_worktree_records(project_dir)
     except (OSError, ValueError):
         pass
     enabled, has_local = plugin_state(project_dir)
@@ -3040,6 +3041,27 @@ def _group_transaction():
     with _group_lock, open(SETS_FILE + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+@contextmanager
+def _try_group_transaction():
+    """Skip read-side cleanup when a writer owns either lock."""
+    if not _group_lock.acquire(blocking=False):
+        yield False
+        return
+    try:
+        with open(SETS_FILE + '.lock', 'a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+            try:
+                yield True
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+    finally:
+        _group_lock.release()
 
 
 
