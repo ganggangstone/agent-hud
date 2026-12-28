@@ -2,6 +2,7 @@
    그리고 가지치기·상한이 실제로 걸리는지도 본다.
    python3 tests/test_instructions.py"""
 import importlib.util, os, shutil, tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("hud", os.path.join(ROOT, "server.py"))
@@ -52,6 +53,14 @@ def main():
         assert not [n for n in names if n.endswith(".png")], "확장자 필터가 안 걸린다"
         assert "CLAUDE.md" not in names, "루트 CLAUDE.md는 위쪽 고정 행이 따로 보여준다"
         assert all(r["exists"] and r["tool"] for r in rows), "exists/tool 누락"
+        # 동시에 같은 목록을 읽어도 각 응답은 완전하고 만료 조건은 그대로다.
+        hud._scan_cache.clear()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(hud._instruction_rows, [root] * 8))
+        assert all(result == results[0] for result in results)
+        assert hud._cache_fresh(100, 20, 119, stamp=3, expected=3)
+        assert not hud._cache_fresh(100, 20, 120, stamp=3, expected=3)
+        assert not hud._cache_fresh(100, 20, 119, stamp=3, expected=4)
 
         # 상한이 실제로 멈추는지 (그리고 멈춘 사실을 알려주는지)
         budget = hud.SCAN_DIR_BUDGET

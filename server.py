@@ -227,13 +227,18 @@ def unregister_project(path):
 
 _project_repos_cache = {"paths": None, "at": 0, "value": {}}
 _project_repos_lock = threading.Lock()
+_cache_lock = threading.Lock()
+
+
+def _cache_fresh(when, ttl, now, *, stamp=None, expected=None):
+    return (stamp is None or stamp == expected) and now - when < ttl
 
 
 def project_repos(projects):
     paths = tuple(projects)
     with _project_repos_lock:
         now = time.monotonic()
-        if _project_repos_cache["paths"] == paths and now - _project_repos_cache["at"] < 30:
+        if _project_repos_cache["paths"] == paths and _cache_fresh(_project_repos_cache["at"], 30, now):
             return dict(_project_repos_cache["value"])
         activity_module()
         from hud_activity.adapters import git_place
@@ -1426,8 +1431,9 @@ def _related_docs(path, project_dir):
         mtime = os.stat(path).st_mtime
     except OSError:
         return []
-    hit = _related_cache.get((path, project_dir))
-    if hit and hit[1] == mtime and time.time() - hit[0] < SCAN_TTL:
+    with _cache_lock:
+        hit = _related_cache.get((path, project_dir))
+    if hit and _cache_fresh(hit[0], SCAN_TTL, time.time(), stamp=mtime, expected=hit[1]):
         return hit[2]
     real = os.path.realpath(path)
     roots = (os.path.dirname(real) + os.sep, os.path.realpath(project_dir) + os.sep)
@@ -1457,7 +1463,8 @@ def _related_docs(path, project_dir):
                         found.append(t)
     except OSError:
         return []
-    _related_cache[(path, project_dir)] = (time.time(), mtime, found)
+    with _cache_lock:
+        _related_cache[(path, project_dir)] = (time.time(), mtime, found)
     return found
 
 
@@ -1541,14 +1548,16 @@ def _scan_tree(project_dir):
 def _instruction_rows(project_dir):
     """전체 트리를 훑되 결과는 잠깐 재사용한다 (폴링이 3초라 매번 훑을 이유가 없다)."""
     now = time.time()
-    hit = _scan_cache.get(project_dir)
-    if hit and now - hit[0] < SCAN_TTL:
+    with _cache_lock:
+        hit = _scan_cache.get(project_dir)
+    if hit and _cache_fresh(hit[0], SCAN_TTL, now):
         return hit[1]
     rows, truncated, subprojects = _scan_tree(project_dir)
     rows = [r for r in rows if r["name"] != "CLAUDE.md"]  # 루트 것은 위쪽 고정 행이 보여준다
     for sub in subprojects:
         remember_project(sub)                   # 목록에 올려두면 골라서 볼 수 있다
-    _scan_cache[project_dir] = (now, (rows, truncated))
+    with _cache_lock:
+        _scan_cache[project_dir] = (now, (rows, truncated))
     return rows, truncated
 
 
@@ -2657,7 +2666,7 @@ def count_tokens(texts):
         missing = [t for t in texts if t not in got]
         if missing:
             when, state = _token_failed
-            if state and time.time() - when < TOKEN_FAIL_SECONDS:
+            if state and _cache_fresh(when, TOKEN_FAIL_SECONDS, time.time()):
                 return state, {}
             out, state = _run_tokenizer("count", missing)
             if out is None or len(out.get("counts", [])) != len(missing):
@@ -6196,12 +6205,14 @@ def _build_state(project_dir=None):
         common = _git_read(project, "rev-parse", "--path-format=absolute", "--git-common-dir")
         common = local_path(common.removesuffix("\n")) if common else None
         # ponytail: per-process cache; listing ~50 worktrees costs about a second of git calls.
-        hit = _BARE_WORKTREES.get(project)
-        if hit and time.time() - hit[0] < WORKTREE_POLL_SECONDS:
+        with _cache_lock:
+            hit = _BARE_WORKTREES.get(project)
+        if hit and _cache_fresh(hit[0], WORKTREE_POLL_SECONDS, time.time()):
             rows = hit[1]
         else:
             rows = git_worktrees({"root": project, "common_dir": common}) if common else None
-            _BARE_WORKTREES[project] = (time.time(), rows)
+            with _cache_lock:
+                _BARE_WORKTREES[project] = (time.time(), rows)
     board["worktrees"] = [{"path": row["path"], "branch": row["branch"]}
                           for row in rows or [] if row.get("available")]
     panels.append(board)
