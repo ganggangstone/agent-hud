@@ -52,7 +52,7 @@ function renderInstructionsTab(c, p){
   }
   head.appendChild(chips);
   c.appendChild(head);
-  const redraw = () => { polling = true; if(lastState) paintBody(lastState); };
+  const redraw = () => { if(lastState) paintBody(lastState); };
 
   const tip = document.createElement('div'); tip.className = 'ins-tip';
   const label = document.createElement('b'); label.textContent = t().ins_order_label;

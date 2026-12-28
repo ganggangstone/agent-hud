@@ -70,7 +70,7 @@ function skillSubLine(tbody, text, full){
       e.stopPropagation();
       const opening = !dbox.classList.contains('open');
       dbox.classList.toggle('open'); dtr.hidden = !opening;
-      polling = !opening;
+      if(opening) pausePolling(dbox); else resumePolling(dbox);
       if(!opening) tick();
     };
     sub.appendChild(more);

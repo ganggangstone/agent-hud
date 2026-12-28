@@ -1,4 +1,10 @@
-let lastTokens = null, lastLoad = null;
+let lastLoad = null;
+const detailOpen = new Set();
+function rememberDetails(details, key){
+  details.open = detailOpen.has(key);
+  details.ontoggle = () => { if(details.open) detailOpen.add(key); else detailOpen.delete(key); };
+  return details;
+}
 // 사이드바 아래 카드: 에이전트마다 세션 시작 때 읽히는 토큰, 맨 아래 줄은 첫 에이전트의 지침·스킬 수.
 // 읽는 것이 하나도 없는 에이전트는 줄을 빼고, 토큰을 못 셌으면 그 칸만 비운다. 모든 탭에서 보인다.
 function renderHeadline(){
@@ -97,6 +103,7 @@ function renderTokens(c, tk, agents){
     box.className += ' loadline-off';
     line.textContent = t().skills_count(tk.skills) + (tk.state === 'setup' ? '' : ' · ' + (t().tok_hint[tk.state] || t().tok_hint.error));
     const details = document.createElement('details');
+    rememberDetails(details, 'token-setup');
     const summary = document.createElement('summary'); summary.textContent = t().tok_setup_details;
     const cmd = document.createElement('code'); cmd.textContent = tk.setup; cmd.style.userSelect = 'all';
     const copy = document.createElement('button'); copy.className = 'gc-b'; copy.type = 'button'; copy.textContent = t().tok_copy;
@@ -144,11 +151,10 @@ function renderTabs(){
 let wtbView = 'list';
 try{ if(localStorage.getItem('agent-hud-wt-view') === 'diagram') wtbView = 'diagram'; } catch(e){}
 renderTabs();
-let polling = true;
-// tick()은 polling=false면 즉시 반환한다(파일 내용을 펼쳐두면 그렇게 된다).
-// 사용자가 직접 일으킨 재렌더는 그 가드를 넘어가야 한다 -- 재렌더가 열린 박스를
-// 어차피 지우므로 여기서 polling도 같이 되살린다.
-function rerender(){ polling = true; return tick(); }
+const pollingPauses = new Set();
+function pausePolling(reason){ pollingPauses.add(reason); }
+function resumePolling(reason){ pollingPauses.delete(reason); }
+function rerender(){ const app = document.getElementById('app'); if(app) app.dataset.activity = ''; return tick(); }
 let selectedProject = localStorage.getItem('agent-hud-project') || '';
 let currentProjectDir = '';
 const contentCache = {};
@@ -170,19 +176,45 @@ function toggleFavorite(path){
 }
 async function postJSON(path, body){
   const response = await fetch(path, {method: 'POST', body: JSON.stringify(body)});
+  if(!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
 }
-async function forgetProject(path){
-  if(!confirm(t().forget_confirm(path))) return;
-  try{ await postJSON('/api/unregister', {path}); }
-  catch(e){ alert(t().error + e); return; }
-  favorites = favorites.filter(p => p !== path); saveFavorites();
-  delete recents[path]; localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
-  if(selectedProject === path){
-    selectedProject = ''; localStorage.removeItem('agent-hud-project');
-    clearPreviousOverview();
+function showActionError(anchor, error){
+  const notice = document.createElement('div'); notice.className = 'gc-miss';
+  notice.setAttribute('role', 'alert'); notice.textContent = t().action_failed; notice.title = String(error);
+  if(anchor?.after){ anchor.after(notice); anchor._actionError = notice; } else document.getElementById('app').prepend(notice);
+}
+async function runAction(button, fn, onSuccess, options = {}){
+  const anchor = button || document.activeElement?.closest?.('button, select, input') || null;
+  const pause = Symbol('action'); pausePolling(pause);
+  const wasDisabled = !!anchor?.disabled;
+  if(anchor){ anchor._actionError?.remove(); anchor._actionError = null; anchor.disabled = true; anchor.classList?.add('busy'); }
+  let succeeded = false;
+  try {
+    const result = await fn();
+    if(!result?.ok){ if(result && options.onFailure) options.onFailure(result); throw new Error(result?.error || t().error); }
+    if(onSuccess) onSuccess(result);
+    succeeded = true;
+    return true;
+  } catch(error){
+    showActionError(anchor, error);
+    return false;
+  } finally {
+    if(anchor){ anchor.disabled = options.keepDisabled ? true : wasDisabled; anchor.classList?.remove('busy'); }
+    resumePolling(pause);
+    if(succeeded && options.refresh !== false) await tick();
   }
-  await tick();
+}
+async function forgetProject(path, button){
+  if(!confirm(t().forget_confirm(path))) return;
+  return runAction(button, () => postJSON('/api/unregister', {path}), () => {
+    favorites = favorites.filter(p => p !== path); saveFavorites();
+    delete recents[path]; localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
+    if(selectedProject === path){
+      selectedProject = ''; localStorage.removeItem('agent-hud-project');
+      clearPreviousOverview();
+    }
+  });
 }
 function clearPreviousOverview(){
   renderOnboarding(null);
@@ -249,23 +281,24 @@ function renderSidebarList(){
   for(const path of new Set([...groups.map(g => g.root), ...list])) counts.set(baseName(path), (counts.get(baseName(path)) || 0) + 1);
   const matches = path => path.toLowerCase().includes(q);
   const visible = g => !q || matches(g.root) || g.members.some(matches);
-  const forgetGroup = async g => {
-    if(g.members.length === 1){ await forgetProject(g.members[0]); return; }
+  const forgetGroup = async (g, button) => {
+    if(g.members.length === 1){ await forgetProject(g.members[0], button); return; }
     if(!confirm(t().sidebar_forget_group(g.members.length))) return;
     const removed = [];
-    try {
+    const ok = await runAction(button, async () => {
       for(const path of g.members){
         const result = await postJSON('/api/unregister', {path});
         if(!result.ok) throw new Error(result.error || t().error);
         removed.push(path);
       }
-    } catch(e){ alert(t().error + e); }
+      return {ok:true};
+    }, null, {refresh:false});
     const remaining = g.members.some(path => !removed.includes(path));
     favorites = favorites.filter(path => path === g.root ? remaining : !removed.includes(path)); saveFavorites();
     for(const path of removed) delete recents[path];
     localStorage.setItem('agent-hud-recents', JSON.stringify(recents));
     if(removed.includes(selectedProject)){ selectedProject = ''; localStorage.removeItem('agent-hud-project'); clearPreviousOverview(); }
-    await tick();
+    if(ok) await tick();
   };
   function entry(g, path, child){
     const it = document.createElement('div');
@@ -310,7 +343,7 @@ function renderSidebarList(){
       it.appendChild(pin);
     }
     const rm = document.createElement('button'); rm.className = 'sb-pin sb-rm'; rm.title = t().forget_tip; rm.textContent = '×';
-    rm.onclick = e => { e.stopPropagation(); return child ? forgetProject(path) : forgetGroup(g); }; it.appendChild(rm);
+    rm.onclick = e => { e.stopPropagation(); return child ? forgetProject(path, rm) : forgetGroup(g, rm); }; it.appendChild(rm);
     it.onclick = () => chooseProject(child ? path : g.selected);
     return it;
   }
@@ -342,20 +375,16 @@ function renderSidebarList(){
   const add = document.createElement('div'); add.className = 'sb-add'; add.textContent = t().add_project;
   add.title = t().add_project_tip;
   add.onclick = async () => {
-    polling = false;
-    let path = '';
+    const pause = Symbol('project-picker'); pausePolling(pause);
+    let changed = false;
     try{
-      const p = await postJSON('/api/pick-folder');
-      path = p.ok ? p.path : (prompt(t().add_project_prompt) || '').trim();
-    } catch(e){ path = (prompt(t().add_project_prompt) || '').trim(); }
-    if(!path){ polling = true; return; }
-    try{
-      const d = await postJSON('/api/register', {path});
-      if(!d.ok){ alert(t().add_project_failed + (d.error || t().error)); }
-      else chooseProject(path);
-    } catch(e){ alert(t().add_project_failed + e); }
-    polling = true;
-    await tick();
+      let path = '';
+      try{
+        const p = await postJSON('/api/pick-folder');
+        path = p.ok ? p.path : (prompt(t().add_project_prompt) || '').trim();
+      } catch(e){ path = (prompt(t().add_project_prompt) || '').trim(); }
+      if(path) changed = await runAction(add, () => postJSON('/api/register', {path}), () => chooseProject(path));
+    } finally { resumePolling(pause); if(changed) await tick(); }
   };
   listWrap.appendChild(add);
 }
@@ -368,26 +397,26 @@ function stateUrl(){
 }
 async function showContent(path, box, caretEl){
   const open = box.classList.contains('open');
-  if(open){ box.classList.remove('open'); polling = true; if(caretEl) caretEl.textContent = '▸ '; return; }
-  polling = false;
+  if(open){ box._contentRequest = (box._contentRequest || 0) + 1; box.classList.remove('open'); resumePolling(box); if(caretEl) caretEl.textContent = '▸ '; return; }
+  const request = box._contentRequest = (box._contentRequest || 0) + 1;
+  pausePolling(box);
   if(caretEl) caretEl.textContent = '▾ ';
-  if(!contentCache[path]){
-    box.classList.add('open'); box.textContent = t().loading;
-    const r = await fetch('/api/content?path=' + encodeURIComponent(path));
-    const d = await r.json();
-    contentCache[path] = d.ok ? d.text : (t().error + d.error);
-  }
-  box.textContent = contentCache[path];
-  box.classList.add('open');
+  let success = false;
+  try {
+    if(!contentCache[path]){
+      box.classList.add('open'); box.textContent = t().loading;
+      const r = await fetch('/api/content?path=' + encodeURIComponent(path));
+      const d = await r.json();
+      if(!r.ok || !d.ok) throw new Error(d.error || t().error);
+      contentCache[path] = d.text;
+    }
+    if(box._contentRequest !== request) return;
+    box.textContent = contentCache[path]; box.classList.add('open'); success = true;
+  } catch(e){ if(box._contentRequest === request){ box.textContent = t().error; box.title = String(e); box.classList.add('open'); } }
+  finally { if(!success && box._contentRequest === request) resumePolling(box); }
 }
 async function toggle(name, enable, dotEl){
-  polling = false; dotEl.classList.add('busy');
-  try{
-    const d = await postJSON('/api/toggle', {name, enable, project: currentProjectDir});
-    if(!d.ok) alert(t().toggle_failed + (d.error || t().error));
-  } catch(e){ alert(t().toggle_failed + e); }
-  polling = true;
-  await tick();
+  return runAction(dotEl, () => postJSON('/api/toggle', {name, enable, project: currentProjectDir}));
 }
 // off가 먼저다. 머리말이 수동 전용이어도 off면 목록과 / 메뉴 어디에도 나오지 않는다(공식 문서).
 function fixedSkillHelp(row, skill){
@@ -421,13 +450,7 @@ function skillSwitch(s){
 }
 
 async function toggleSkill(name, value, el){
-  polling = false; el.classList.add('busy');
-  try{
-    const d = await postJSON('/api/skilltoggle', {name, value, project: currentProjectDir});
-    if(!d.ok) alert(t().skill_toggle_failed + (d.error || t().error));
-  } catch(e){ alert(t().skill_toggle_failed + e); }
-  polling = true;
-  await tick();
+  return runAction(el, () => postJSON('/api/skilltoggle', {name, value, project: currentProjectDir}));
 }
 function appendInstructionEditor(container, name, body){
   const row = document.createElement('div'); row.className = 'sub';
@@ -451,42 +474,19 @@ function appendInstructionEditor(container, name, body){
   field.focus();
 }
 async function editGroup(action, group, member, kind, source, editor, plugin){
-  polling = false;
-  try{
-    const d = await postJSON('/api/group', {action, group, member, kind: kind || 'plugin', source, plugin, project: currentProjectDir});
-    if(!d.ok) alert(t().group_update_failed + (d.error || t().error));
-    else if(editor) editor.remove();
+  return runAction(null, () => postJSON('/api/group', {action, group, member, kind: kind || 'plugin', source, plugin, project: currentProjectDir}), () => {
+    if(editor) editor.remove();
     else if(action === 'snapshot') selectTab('Groups');
-  } catch(e){ alert(t().group_update_failed + e); }
-  polling = true;
-  await tick();
+  });
 }
 async function connectClaude(keep){
-  polling = false;
-  try{
-    const d = await postJSON('/api/claudeconnect', {keep, project: currentProjectDir});
-    if(!d.ok) alert(t().link_failed + (d.error || t().error));
-  } catch(e){ alert(t().link_failed + e); }
-  polling = true;
-  await tick();
+  return runAction(null, () => postJSON('/api/claudeconnect', {keep, project: currentProjectDir}));
 }
 async function setLinkDirs(dirs){
-  polling = false;
-  try{
-    const d = await postJSON('/api/linkdirs', {dirs, project: currentProjectDir});
-    if(!d.ok) alert(t().link_failed + (d.error || t().error));
-  } catch(e){ alert(t().link_failed + e); }
-  polling = true;
-  await tick();
+  return runAction(null, () => postJSON('/api/linkdirs', {dirs, project: currentProjectDir}));
 }
 async function linkSkill(names, on, el, source){
-  polling = false; el.classList.add('busy');
-  try{
-    const d = await postJSON('/api/linkskill', {names: [].concat(names), on, project: currentProjectDir, source});
-    if(!d.ok) alert(t().link_failed + (d.error || t().error));
-  } catch(e){ alert(t().link_failed + e); }
-  polling = true;
-  await tick();
+  return runAction(el, () => postJSON('/api/linkskill', {names: [].concat(names), on, project: currentProjectDir, source}));
 }
 function agyReason(reason){
   const suffixes = [[': excluded by user', 'agy_user_excluded'], [': disabled globally', 'agy_global_off'],
@@ -625,14 +625,16 @@ function agyApprovalDialog(result, scope, stopping = false){
   });
 }
 async function assignSet(name, btn, scope, fromGroup, confirmation){
-  polling = false; btn.classList.add('busy'); btn.textContent = t().agy_loading;
+  const pause = Symbol('action'); pausePolling(pause); const beforeLabel = btn.textContent;
+  btn._actionError?.remove(); btn._actionError = null; btn.disabled = true; btn.classList.add('busy'); btn.textContent = t().agy_loading;
+  let changed = false;
   const project = currentProjectDir;
   try{
     const codexEnables = {}; let approved;
     while(true){
       btn.textContent = t().agy_loading;
       const preview = await postJSON('/api/agy-preview', {group: name, project, scope: scope || 'project', from_group: fromGroup, codex_enables:codexEnables});
-      if(!preview.ok && scope !== 'repo' && !preview.recovery){ alert(t().assign_failed + (preview.error || t().error)); return; }
+      if(!preview.ok && scope !== 'repo' && !preview.recovery){ showActionError(btn, preview.error || t().error); return; }
       if(confirmation){
         const summaries = scope === 'repo' ? Object.entries(preview.previews || {}).filter(([, entry]) => entry.preview).map(([path, entry]) => `${path}\n${agentPreviewSummary(entry.preview)}`) : [agentPreviewSummary(preview.preview)];
         if(!confirm(confirmation + '\n\n' + summaries.filter(Boolean).join('\n\n'))) return;
@@ -650,11 +652,12 @@ async function assignSet(name, btn, scope, fromGroup, confirmation){
       const skipped = rows.filter(([, result]) => result.skipped);
       const warnings = rows.filter(([, result]) => result.ok && result.error);
       if(d.ok) alert([t().group_repo_done(rows.length - skipped.length), ...skipped.map(([path, result]) => t().group_repo_skipped(path, result.skipped)), ...warnings.map(([path, result]) => `${path} — ${agyReason(result.error)}`)].join('\n'));
-      else alert([d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error);
-    } else if(!d.ok) alert(t().assign_failed + (d.error || t().error));
+      else { showActionError(btn, [d.error, ...failed.map(([path, result]) => `${path} — ${result.error}`)].filter(Boolean).join('\n') || t().error); return; }
+    } else if(!d.ok){ showActionError(btn, d.error || t().error); return; }
     else if(d.error) alert(agyReason(d.error));
-  } catch(e){ alert(t().assign_failed + e); }
-  finally { polling = true; btn.classList.remove('busy'); await tick(); }
+    changed = true;
+  } catch(e){ showActionError(btn, e); }
+  finally { resumePolling(pause); btn.disabled = false; btn.textContent = beforeLabel; btn.classList.remove('busy'); if(changed) await tick(); }
 }
 // 피드백은 GitHub Issues로 받는다. 코딩 에이전트를 쓰는 사람이 대상이라 GitHub 계정이
 // 걸림돌이 될 가능성이 낮고, 별도 수신 서버를 두는 것보다 이슈 폼 하나가 낫다. 버전은 링크가 미리 채워 보낸다.

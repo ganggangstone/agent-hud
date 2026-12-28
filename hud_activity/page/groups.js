@@ -97,7 +97,7 @@ function groupWorktreeMenu(p, g, repoCount, worktrees){
   if(!eligible) menu.appendChild(gcEl('p', 'dim', t().group_auto_unavailable));
   menu.appendChild(gcEl('p', 'dim', t().group_auto_reopen));
   if(eligible && worktrees.group_auto){
-    const help = gcEl('details', ''); help.append(gcEl('summary', '', t().group_auto_help_title), gcEl('p', 'dim', t().group_auto_help)); menu.appendChild(help);
+    const help = rememberDetails(gcEl('details', ''), 'group-auto:' + key); help.append(gcEl('summary', '', t().group_auto_help_title), gcEl('p', 'dim', t().group_auto_help)); menu.appendChild(help);
   }
   trigger.onclick = () => {
     if(groupMenu.key === key){ closeGroupMenu(); return; }
@@ -261,9 +261,7 @@ async function editCodexPlugins(group){
 }
 async function editAgentPlugins(group, agent){
   let result;
-  try { result = await postJSON('/api/agy-preview', {project: currentProjectDir, group: group.name}); }
-  catch(error){ alert(t().group_update_failed + error); return; }
-  if(!result.ok){ alert(t().group_update_failed + (result.error || t().error)); return; }
+  if(!await runAction(null, async () => { result = await postJSON('/api/agy-preview', {project: currentProjectDir, group: group.name}); return result; }, null, {refresh:false})) return;
   const el = (tag, cls, text) => { const x = document.createElement(tag); if(cls) x.className = cls; if(text !== undefined) x.textContent = text; return x; };
   const overlay = el('div', 'agy-overlay'), dialog = el('div', 'agy-dialog');
   dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
@@ -289,11 +287,7 @@ async function editAgentPlugins(group, agent){
   cancel.type = save.type = 'button'; cancel.onclick = () => overlay.remove();
   save.onclick = async () => {
     const selection = unmanaged.checked ? null : choices.filter(x => x.cb.checked).map(x => x.name);
-    try {
-      const response = await postJSON('/api/group', {action: field, group: group.name, [field]: selection, project: currentProjectDir});
-      if(!response.ok){ alert(t().group_update_failed + (response.error || t().error)); return; }
-      overlay.remove(); await tick();
-    } catch(error){ alert(t().group_update_failed + error); }
+    await runAction(save, () => postJSON('/api/group', {action: field, group: group.name, [field]: selection, project: currentProjectDir}), () => overlay.remove());
   };
   actions.append(cancel, save); dialog.appendChild(actions); overlay.appendChild(dialog); document.body.appendChild(overlay); cancel.focus();
 }
@@ -460,7 +454,7 @@ function renderGroupsTab(c, p, d, sp){
   ctl.appendChild(newBtn);
   head.appendChild(ctl);
   c.append(head, gcEl('p', 'gc-lead', t().groups_guide));
-  const guide = gcEl('details', ''); guide.append(gcEl('summary', '', t().ob_details), gcEl('p', '', t().groups_guide_detail)); c.appendChild(guide);
+  const guide = rememberDetails(gcEl('details', ''), 'groups-guide:' + p.project_dir); guide.append(gcEl('summary', '', t().ob_details), gcEl('p', '', t().groups_guide_detail)); c.appendChild(guide);
   if(!p.groups.length) c.appendChild(Object.assign(gcEl('div', 'empty'), {innerHTML: `<span>🗂</span><span>${t().no_groups}</span>`}));
   const grid = gcEl('div', 'gc-grid');
   const newGroup = savedSetup?.project === p.project_dir ? savedSetup.group : null;

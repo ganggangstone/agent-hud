@@ -138,7 +138,7 @@ function renderWorktreeBoard(c, p, worktrees){
       const status = gcEl('span', '', row.result.ok ? t().group_auto_applied : t().group_auto_apply_failed);
       if(!row.result.ok && row.result.error) status.title = row.result.error;
       line.appendChild(path); line.appendChild(status);
-      if(row.result.ok){ const detail = gcEl('details', ''); detail.appendChild(gcEl('summary', '', t().ob_details)); detail.appendChild(gcEl('span', '', t().group_auto_approval)); line.appendChild(detail); }
+      if(row.result.ok){ const detail = rememberDetails(gcEl('details', ''), 'group-result:' + row.path); detail.appendChild(gcEl('summary', '', t().ob_details)); detail.appendChild(gcEl('span', '', t().group_auto_approval)); line.appendChild(detail); }
       box.appendChild(line);
     }
     c.appendChild(box);
@@ -162,7 +162,7 @@ function wtbPick(s, redraw, at){
   row.className = row.className.replace(/ flash/g, ''); void row.offsetWidth; row.className += ' flash';
   row.scrollIntoView({block: 'center', behavior: 'smooth'});
 }
-function wtbRedraw(){ polling = true; if(lastState) paintBody(lastState); }
+function wtbRedraw(){ if(lastState) paintBody(lastState); }
 // 세션을 고르고 그 줄(목록의 tr·도식의 g)을 화면 가운데로 스크롤한다. 필터가 그 세션을 가리면 「전체」로 돌린다.
 function wtbReveal(s){
   if(!wtbMatch[wtbFilter](s)) wtbFilter = 'all';

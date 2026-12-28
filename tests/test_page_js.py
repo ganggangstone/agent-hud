@@ -10,6 +10,20 @@ hud = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hud)
 
 
+def with_page_helpers(script):
+    # 개별 함수를 떼어 검사할 때 실제 공용 상태 함수를 함께 싣는다.
+    core = open(os.path.join(ROOT, 'hud_activity/page/core.js')).read()
+    prefix = ''
+    if 'function rememberDetails(' not in script:
+        prefix += core[core.index('const detailOpen'):core.index('\n}', core.index('function rememberDetails')) + 2] + '\n'
+    if 'const pollingPauses = ' not in script:
+        start = core.index('const pollingPauses = ')
+        prefix += core[start:core.index('function rerender()', start)]
+    if 'runAction(' in script and 'async function runAction(' not in script:
+        prefix += core[core.index('function showActionError('):core.index('async function forgetProject(')]
+    return prefix + '\n' + script
+
+
 WT_HARNESS = r"""
 class El {
   constructor(tag){ this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.className = ''; this._text = ''; this.open = false; this.disabled = false; }
@@ -22,7 +36,7 @@ class El {
 const document = { createElement: tag => new El(tag), createTextNode: s => { const e = new El('#text'); e._text = s; return e; },
   addEventListener: (type, fn) => { (globalThis.__listeners ||= {})[type] = fn; } };
 const assert = require('assert');
-const alert = () => {}, confirm = () => globalThis.__confirm !== false, fetch = async () => ({json: async () => ({})});
+const alert = () => {}, confirm = () => globalThis.__confirm !== false, fetch = async () => ({ok: true, json: async () => ({})});
 async function rerender(){}
 __T__
 let lang = 'en'; function t(){ return T[lang]; }
@@ -117,7 +131,7 @@ def check_worktrees(js):
     state = js[js.index("const worktreeDrafts"):js.index("let worktreeOpen = false;")] + "let worktreeOpen = false;"
     table = re.search(r"const T = \{.*?\n\};", js, re.S).group(0)
     script = WT_HARNESS.replace("__T__", table).replace("__STATE__", state).replace("__FNS__", fns)
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"renderWorktrees 실행 검사 실패:\n{r.stderr}"
 
 
@@ -173,7 +187,7 @@ def check_tokens(js):
     head = WT_HARNESS.split("__T__")[0]
     script = (head + table + "\nlet lang = 'en'; function t(){ return T[lang]; }\n"
               "const shortAgent = a => a.replace(' CLI','');\n" + fns + TOK_CHECKS)
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"renderTokens 실행 검사 실패:\n{r.stderr}"
 
 
@@ -193,7 +207,7 @@ def check_skill_switch(js):
     ]
     script = m.group(0) + "\nconst cases = " + json.dumps(cases) + \
         "\nfor(const [s, want] of cases){ const g = skillSwitch(s); if(g.st !== want[0] || g.next !== want[1]) throw new Error(JSON.stringify([s, g])); }"
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 
@@ -204,7 +218,7 @@ const assert = require('assert');
 const requests = [];
 const fetch = async (...args) => {
   requests.push(args);
-  return {json: async () => ({ok: true})};
+  return {ok: true, json: async () => ({ok: true})};
 };
 (async () => {
   assert.deepStrictEqual(await postJSON('/api/pick-folder'), {ok: true});
@@ -215,7 +229,7 @@ const fetch = async (...args) => {
   ]);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -247,7 +261,7 @@ help.children[1].onclick({preventDefault(){}});
 assert.strictEqual(activeTab, 'Groups');
 """
     assert "if(!fixedHelp && !isPlugin && s.enabled !== undefined)" in js
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -343,7 +357,7 @@ def check_skills_table(js):
            + re.search(r"function skillSwitch\(s\)\{.*?\n\}", js, re.S).group(0)
            + js[js.index("let skillFilter"):js.index("function drawPanel")])
     script = head + table + "\nlet lang = 'en';\n" + fns + SKILLS_TABLE_CHECKS
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"스킬 표 실행 검사 실패:\n{r.stderr}"
 
 
@@ -456,7 +470,7 @@ def check_instructions_table(js):
            + re.search(r"function sktRow.*?\n}\nfunction sktCell.*?\n}\n", js, re.S).group(0)
            + js[js.index("// ---- 지침 탭"):js.index("let stateRequest")])
     script = head + table + "\nlet lang = 'en'; const t = () => T[lang];\n" + fns + INSTRUCTIONS_TABLE_CHECKS
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"지침 표 실행 검사 실패:\n{r.stderr}"
 
 
@@ -494,7 +508,7 @@ const window = {prompt: (label, value) => { displayed = {label, value}; }};
 """
     # 본문에는 복사 단추를 두지 않는다. 상단 막대가 같은 함수를 부른다(#53).
     assert "renderInstructionSync(actions, p);" not in js and "renderInstructionSync(slot, lastInstructions)" in js
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -574,7 +588,7 @@ assert(!conflictResult.find(e => e.tag === 'button' && e.textContent === T.en.di
   assert(copied.includes('new Codex and Claude Code sessions'));
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -833,7 +847,7 @@ assert(byText(c, '지금 스위치를 그룹으로 저장') && byText(c, '워크
   assert(!thrownButton.disabled && !thrownBox.find(e=>e.className==='gc-menu')[0].hidden && !alerts.length);
 })().catch(e => { console.error(e); process.exit(1); });
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"그룹 카드 검사 실패:\n{result.stderr}"
 
 
@@ -996,7 +1010,7 @@ for(const text of ['워크트리 2곳에 「Dev」 적용', '지금 이 폴더�
 // 등록 안 된 폴더는 안내만
 assert.strictEqual(draw({registered: false}).textContent, '프로젝트 선택');
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -1299,7 +1313,7 @@ const localStorage = {getItem: k => __store[k] ?? null, setItem: (k, v) => { __s
 const paintBody = () => {}, baseName = p => p.split('/').pop();
 document.createElementNS = (ns, tag) => { const e = new El(tag); e.setAttribute = (k, v) => { e[k] = v; }; return e; };
 """ + fns + BOARD_CHECKS
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"워크트리 탭 실행 검사 실패:\n{r.stderr}"
     # 프로젝트를 바꾸는 두 길(chooseProject·forgetProject)이 모두 거치는 곳에서 이전 프로젝트의 토스트를 지운다.
     clear = js[js.index("function clearPreviousOverview"):js.index("function chooseProject")]
@@ -1329,7 +1343,7 @@ assert(box.innerHTML.includes('Claude Code, Gemini') && box.innerHTML.includes('
 lastLoad['Gemini CLI'].truncated = true; renderHeadline();
 assert(box.innerHTML.includes(T.ko.hl_truncated));
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"시작 양 요약 검사 실패:\n{result.stderr}"
 
 
@@ -1426,7 +1440,7 @@ lang = 'en'; renderOnboarding(d);
 assert(host.find(e => e.tag === 'a').some(e => e.href.endsWith('docs/GUIDE.md#connect-an-agent-with-mcp')));
 })().catch(e => { console.error(e); process.exit(1); });
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"처음 시작 DOM 검사 실패:\n{result.stderr}"
 
 
@@ -1457,7 +1471,7 @@ const setTimeout=fn=>fn(),selectTab=()=>{},tick=async()=>{},postJSON=async (url,
  assert.strictEqual(request.project_only,false); assert.strictEqual(request.require_members,true); assert.strictEqual(request.project,'/p');
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"처음 시작 그룹 저장 검사 실패:\n{result.stderr}"
 
 
@@ -1525,7 +1539,7 @@ renderSidebarList(); items=list.find(e=>e.className.startsWith('sb-item')); item
  allowRemove=true; await remove.onclick({stopPropagation(){}}); assert.deepStrictEqual(removeCalls,['/wt-one','/wt-two']);
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"폴더 이름 표시 검사 실패:\n{result.stderr}"
 
 
@@ -1548,6 +1562,10 @@ const renderUpdate=()=>{},renderOldService=()=>{},renderHeadline=()=>{},renderFe
 const selectedProject=''; const data={panels:[]};
 """ + status + tick + periodic + r"""
 (async()=>{
+ // 두 가지 이유 중 하나만 풀려도 주기 갱신은 계속 멈춘다.
+ pausePolling('content'); pausePolling('action'); await periodicTick(); assert.strictEqual(queued.length,0);
+ resumePolling('action'); await periodicTick(); assert.strictEqual(queued.length,0);
+ resumePolling('content');
  const first=periodicTick(); const skipped=periodicTick(); assert.strictEqual(queued.length,1); await skipped;
  const direct=tick(); assert.strictEqual(queued.length,2);
  current='/two'; const other=periodicTick(); assert.strictEqual(queued.length,3);
@@ -1566,8 +1584,46 @@ const selectedProject=''; const data={panels:[]};
  const recovered=periodicTick(); queued[8].resolve({ok:true,json:async()=>data}); await recovered; assert(banner.hidden);
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"주기 갱신 검사 실패:\n{result.stderr}"
+
+
+def check_run_action(js):
+    code = js[js.index('function showActionError('):js.index('async function forgetProject(')]
+    script = r"""
+const assert = require('assert'); let notice, ticks=0;
+const document={activeElement:null,createElement:()=>({setAttribute(k,v){this[k]=v},remove(){}})};
+const t=()=>({action_failed:'다시 시도',error:'오류'}),tick=async()=>{ticks++};
+const button={disabled:false,classList:{add(){},remove(){}},after(node){notice=node}};
+const alert=()=>{throw Error('unexpected alert')};
+""" + code + r"""
+(async()=>{
+  const first={}; rememberDetails(first,'group:/p'); first.open=true; first.ontoggle();
+  const redrawn={}; rememberDetails(redrawn,'group:/p'); assert(redrawn.open);
+  pausePolling('open-content');
+  assert.strictEqual(await runAction(button,async()=>({ok:false,error:'server detail'})),false);
+  assert.strictEqual(notice.role,'alert'); assert.strictEqual(notice.textContent,'다시 시도'); assert(notice.title.includes('server detail'));
+  assert(!button.disabled && ticks===0 && pollingPauses.has('open-content')); resumePolling('open-content');
+  assert.strictEqual(await runAction(button,async()=>({ok:true})),true); assert.strictEqual(ticks,1);
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def check_content_pause(js):
+    code = js[js.index('async function showContent('):js.index('async function toggle(')]
+    script = r"""
+const assert=require('assert'), contentCache={}, t=()=>({loading:'loading',error:'failed'});
+const fetch=async()=>{throw Error('offline')};
+const classes=new Set(), box={classList:{contains:x=>classes.has(x),add:x=>classes.add(x),remove:x=>classes.delete(x)}};
+""" + code + r"""
+(async()=>{pausePolling('other'); await showContent('/file',box,null);
+assert(!pollingPauses.has(box) && pollingPauses.has('other')); assert.strictEqual(box.textContent,'failed');
+resumePolling('other'); assert.strictEqual(pollingPauses.size,0);})().catch(e=>{console.error(e);process.exit(1)});
+"""
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def check_tab_click(js):
@@ -1590,7 +1646,7 @@ const localStorage = {setItem(){}, removeItem(k){ removed = k; }};
 let removed, onboardingOpen, shown;
 const gcEl = (tag, cls, value) => { const e = new El(); e.tag = tag; e.className = cls; if(value) e.textContent = value; return e; };
 const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again'}}; let lang = 'en'; const t = () => T.en;
-let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '', ovEventsOpen = false, openActivityConnection = null;
+let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '', ovEventsOpen = false, openActivityConnection = null, savedSetup = null;
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
 const renderTopBar = () => {}, renderTabs = () => {}, renderHeadline = () => {}, renderUpdate = () => {}, renderOldService = () => {};
@@ -1608,6 +1664,8 @@ const fetch = () => hold ? hold : Promise.resolve({ok:true, json: async () => st
   assert.strictEqual(sbList.textContent, 'Loading…');
   await tick();
   assert.strictEqual(app.textContent, 'Groups', 'placeholder is gone once the body is painted');
+  const firstNode = app.children[0]; paintBody(state, false);
+  assert.strictEqual(app.children[0], firstNode, '같은 그룹 응답은 기존 노드를 유지한다');
   hold = new Promise(() => {});  // 서버 응답이 오래 걸리는 상황
   tick();
   selectTab(TITLES[1]);
@@ -1623,7 +1681,7 @@ const fetch = () => hold ? hold : Promise.resolve({ok:true, json: async () => st
   assert.strictEqual(onboardingOpen, true); assert.deepStrictEqual(shown, [state.onboarding, true]);
 })().catch(e => { console.error(e); process.exit(1); });
 """
-    r = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    r = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert r.returncode == 0, f"탭 클릭 검사 실패:\n{r.stderr}"
 
 
@@ -1712,7 +1770,7 @@ const t = () => text;
   assert.deepStrictEqual(await stop,{agy_approval:{project:'/p',fingerprint:'off',files:[]}});
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"agy 승인 창 검사 실패:\n{result.stderr}"
 
 
@@ -1736,7 +1794,7 @@ assert.strictEqual(btn.textContent,'Loading'); assert.strictEqual(messages.lengt
 assert.deepStrictEqual(requests,['/api/agy-preview','/api/activate']); assert(messages[0].includes('1/2') && messages[0].includes('Expected') && messages[0].includes('other') && messages[0].includes('needs a launch command'));
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -1755,7 +1813,7 @@ assert(ko.includes(T.ko.group_state_auto) && ko.includes('팀이 커밋하는 �
 p.summary.stopping=true; let stopKo=agentPreviewSummary(p); assert(stopKo.includes('해제하면') && !stopKo.includes('실행 명령 필요'));
 lang='en'; let stopEn=agentPreviewSummary(p); assert(stopEn.includes('Expected results if you stop') && !stopEn.includes('needs a launch command'));
 """
-    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -1789,7 +1847,7 @@ const postJSON=async(path,data)=>{if(path==='/api/agy-preview')return {ok:true,p
   assert.deepStrictEqual(sent.codex_plugins,['plug@m']);
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which("node"), "-"], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("node"), "-"], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, f"agy 플러그인 선택 검사 실패:\n{result.stderr}"
 
 
@@ -1815,7 +1873,7 @@ const t=()=>({new_group_first_prompt:'Choose or type',new_group_type:'Name',new_
   assert.strictEqual(await second,'typed');
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    result = subprocess.run([shutil.which('node'), '-'], input=script, capture_output=True, text=True)
+    result = subprocess.run([shutil.which('node'), '-'], input=with_page_helpers(script), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -1864,6 +1922,8 @@ def main():
     check_onboarding_save(max(blocks, key=len))
     check_sidebar_labels(max(blocks, key=len))
     check_periodic_tick(max(blocks, key=len))
+    check_run_action(max(blocks, key=len))
+    check_content_pause(max(blocks, key=len))
     check_tab_click(max(blocks, key=len))
     check_worktree_board(max(blocks, key=len))
     check_type_scale()

@@ -1,4 +1,4 @@
-let onboardingOpen = null, onboardingWasComplete = false;
+let onboardingOpen = null;
 const onboardingCopiedUntil = {};
 let onboardingSignature = '';
 function renderOnboarding(data, forceOpen = false){
@@ -9,7 +9,6 @@ function renderOnboarding(data, forceOpen = false){
   const all = done.every(Boolean), next = done.indexOf(false);
   const completedBefore = localStorage.getItem('agent-hud-onboarding-complete') === '1';
   if(all && !completedBefore){ localStorage.setItem('agent-hud-onboarding-complete', '1'); if(!forceOpen) onboardingOpen = false; }
-  onboardingWasComplete = all;
   const hidden = localStorage.getItem('agent-hud-onboarding-hidden') === '1';
   const signature = JSON.stringify([data, lang, selectedProject, hidden, lastState?.panels.find(p => p.files)?.sync_project]);
   if(!forceOpen && signature === onboardingSignature) return;
@@ -104,7 +103,7 @@ function renderRefreshStatus(){
 let lastState = null, lastStateUrl = '';
 const stateInFlight = new Map();
 // 탭을 누르면 서버 응답을 기다리지 않고 마지막으로 받은 상태로 본문을 바로 그린다.
-function paintBody(d){
+function paintBody(d, force = true){
   const sp = d.panels.find(p => p.tokens) || {};
   const app = document.getElementById('app');
   // 탭 안의 드롭다운이나 입력 칸을 쓰는 중이면 이번 갱신은 건너뛴다. 다시 그리면 그 요소가
@@ -114,15 +113,23 @@ function paintBody(d){
   const project = panel?.project_dir || '';
   const overviewGroups = activeTab === 'Activity'
     ? d.panels.find(p => p.title === 'Groups' && p.project_dir === project) : null;
+  const instructionPanel = d.panels.find(p => p.files), groupPanel = d.panels.find(p => p.groups);
   const activityState = activeTab === 'Activity'
     ? JSON.stringify([lang, panel, panel && overviewModel(d, panel, overviewGroups, sp), d.onboarding, ovEventsOpen, openActivityConnection])
     : activeTab === 'Worktrees'
-    ? JSON.stringify([lang, panel, sp.worktrees, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)]) : '';
-  if(activityState && app.dataset.activity === activityState
+    ? JSON.stringify([lang, panel, sp.worktrees, wtbView, wtbRange, wtbFilter, wtbSelected, wtbEndedOpen, wtbIdleOpen, wtbGapsOpen, [...wtbSubOpen], Math.floor(Date.now() / 60000)])
+    : activeTab === 'Groups'
+    ? JSON.stringify([lang, panel, sp.worktrees, instructionPanel?.sync_project, selectedProject, savedSetup])
+    : activeTab === 'Skills (who can see them)'
+    ? JSON.stringify([lang, panel, instructionPanel, groupPanel?.groups, selectedProject, savedSetup])
+    : activeTab === 'Settings'
+    ? JSON.stringify([lang, groupPanel?.groups])
+    : JSON.stringify([lang, panel]);
+  if(!force && activityState && app.dataset.activity === activityState
       && app.dataset.tab === activeTab && app.dataset.project === project) return;
-  app.dataset.activity = activityState;
   if(app.dataset.tab === activeTab && app.dataset.project === project
       && (app.querySelector('textarea') || (busy && app.contains(busy) && ['SELECT', 'INPUT'].includes(busy.tagName)))) return;
+  app.dataset.activity = activityState;
   // 본문을 비우는 순간 문서 높이가 줄어 화면이 맨 위로 튄다. 같은 탭·프로젝트를 다시 그릴 때만
   // 페이지와 안쪽 가로 스크롤(도식·표) 위치를 기억해 두었다가 되돌린다. 탭·프로젝트가 바뀌면 맨 위에서 시작한다.
   const page = document.scrollingElement, scrollers = ['.wtb-dia', '.skt-wrap'];
@@ -132,6 +139,7 @@ function paintBody(d){
   app.dataset.tab = activeTab;
   app.dataset.project = project;
   currentProjectDir = project;
+  for(const reason of pollingPauses) if(reason?.nodeType && app.contains(reason)) resumePolling(reason);
   app.innerHTML='';
   if(activeTab === 'Settings'){
     const c = gcEl('div', 'card wide');
@@ -167,7 +175,8 @@ function showLoading(){
   document.getElementById('sidebar').querySelector('.sb-list')?.appendChild(mk());
 }
 async function tick(){
-  if(!polling) return;
+  const periodic = arguments[0] === true;
+  if(pollingPauses.size) return;
   const request = ++stateRequest;
   const url = stateUrl();
   stateInFlight.set(url, (stateInFlight.get(url) || 0) + 1);
@@ -182,7 +191,7 @@ async function tick(){
     const upd = d.panels.find(p => p.panel === 'update');
     renderUpdate(upd); renderOldService(upd);
     const sp = d.panels.find(p => p.tokens) || {};
-    lastTokens = sp.tokens || null; lastLoad = sp.load || null;
+    lastLoad = sp.load || null;
     lastInstructions = d.panels.find(p => p.title === 'Instructions & agents (read-only)') || null;
     renderHeadline();
     if(upd) renderFeedback(upd);
@@ -190,7 +199,7 @@ async function tick(){
     renderTopBar();
     lastState = d; lastStateUrl = url;
     renderOnboarding(d.onboarding);
-    paintBody(d);
+    paintBody(d, !periodic);
     wtbToastApprovals(d);
     refreshFailures = 0; renderRefreshStatus();
   } catch(e) {
@@ -212,7 +221,7 @@ let period = +(localStorage.getItem('agent-hud-period') ?? 3);
 let timer = null;
 async function periodicTick(){
   if(stateInFlight.has(stateUrl())) return;
-  try { await tick(); } catch(e) { /* 다음 주기에 다시 시도한다. */ }
+  try { await tick(true); } catch(e) { /* 다음 주기에 다시 시도한다. */ }
 }
 function applyPeriod(){
   if(timer) clearInterval(timer);

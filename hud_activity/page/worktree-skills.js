@@ -118,11 +118,7 @@ function renderWorktrees(container, w, project){
     mode.onchange = async () => {
       const selected = mode.value;
       if(!confirm(t().wt_override_confirm + (selected === 'custom' ? claudeImpact() : ''))){ mode.value = row.mode; return; }
-      try{
-        const r = await worktreeRequest('override', project, {target:row.path,mode:selected,config:config()});
-        if(!r.ok) alert(r.error || t().error);
-        await rerender();
-      } catch(e){ alert(t().error+e); mode.value=row.mode; }
+      if(!await runAction(mode, () => worktreeRequest('override', project, {target:row.path,mode:selected,config:config()}))) mode.value=row.mode;
     };
     line.appendChild(mode);
     const state = document.createElement('div'); state.className = 'dim';
@@ -150,37 +146,28 @@ function renderWorktrees(container, w, project){
   const output = document.createElement('pre'); output.style.cssText = 'white-space:pre-wrap;font:12px/1.5 inherit;overflow-wrap:anywhere'; wrap.appendChild(output);
   function showResult(result){
     const lines = (result.rows||[]).map(r=>r.project+'/'+r.dir+'/'+r.name+' → '+r.source+' · '+wtState(r.state));
-    if(result.error) lines.unshift(result.error);
+    if(result.error) lines.unshift(t().action_failed);
     output.textContent = lines.join('\n') || t().wt_saved;
   }
   if(draft.preview) showResult(draft.preview); else output.textContent = t().wt_preview_needed;
   preview.onclick = async () => {
-    try{
-      if(!draft.skills.length || !draft.dirs.length || !draft.targets.length){ alert(t().wt_choose); return; }
-      draft.preview = await worktreeRequest('preview', project, {targets:draft.targets,config:config()});
-      showResult(draft.preview); apply.disabled = !draft.preview.ok;
-    } catch(e){ invalidate(); alert(t().error+e); }
+    if(!draft.skills.length || !draft.dirs.length || !draft.targets.length){ alert(t().wt_choose); return; }
+    let received = false;
+    const record = result => { received = true; draft.preview = result; showResult(result); apply.disabled = !result.ok; };
+    if(!await runAction(preview, () => worktreeRequest('preview', project, {targets:draft.targets,config:config()}), record, {refresh:false, onFailure:record}) && !received) invalidate();
   };
   apply.onclick = async () => {
     if(!draft.preview || !confirm(t().wt_confirm + claudeImpact())) return;
-    apply.disabled = true;
-    try{
-      draft.preview = await worktreeRequest('apply', project, {targets:draft.targets,config:config()});
-      showResult(draft.preview);
-    } catch(e){ invalidate(); alert(t().error+e); }
+    let received = false;
+    const record = result => { received = true; draft.preview = result; showResult(result); };
+    if(!await runAction(apply, () => worktreeRequest('apply', project, {targets:draft.targets,config:config()}), record, {refresh:false, onFailure:record, keepDisabled:true}) && !received) invalidate();
   };
   save.onclick = async () => {
     if(!confirm(t().wt_auto_confirm + claudeImpact())) return;
-    try{
-      const r = await worktreeRequest('policy', project, {enabled:true,config:config()});
-      if(!r.ok) alert(r.error || t().error); else await rerender();
-    } catch(e){ alert(t().error+e); }
+    await runAction(save, () => worktreeRequest('policy', project, {enabled:true,config:config()}));
   };
   off.onclick = async () => {
-    try{
-      const r = await worktreeRequest('policy', project, {enabled:false});
-      if(!r.ok) alert(r.error || t().error); else await rerender();
-    } catch(e){ alert(t().error+e); }
+    await runAction(off, () => worktreeRequest('policy', project, {enabled:false}));
   };
   container.appendChild(wrap);
 }

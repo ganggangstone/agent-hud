@@ -208,23 +208,16 @@ function renderSetupSave(container, panel, instructions){
       e.preventDefault();
       const group = name.value.trim();
       if(!group || (selectedProject && selectedProject !== panel.project_dir)) return;
-      save.disabled = true;
-      polling = false;
-      try {
+      await runAction(save, () => {
         const request = {action: 'snapshot', group, project: panel.project_dir, instructions: body.value,
           project_only: !include.checked, ...(onboardingSnapshot ? {require_members: true} : {})};
         if(request.project_only) request.selected_skills = Object.fromEntries(choices.filter(({pick}) => pick.checked).map(({pick, source}) => [pick.value, source]));
-        const result = await postJSON('/api/group', request);
-        if(!result.ok) alert(t().group_update_failed + (result.error || t().error));
-        else {
-          savedSetup = {project: panel.project_dir, group};
-          form.remove();
-          selectTab('Groups');
-        }
-      } catch(error){ alert(t().group_update_failed + error); }
-      save.disabled = false;
-      polling = true;
-      await tick();
+        return postJSON('/api/group', request);
+      }, () => {
+        savedSetup = {project: panel.project_dir, group};
+        form.remove();
+        selectTab('Groups');
+      });
     };
     actions.after(form);
     form.scrollIntoView?.({block: 'start'});
