@@ -42,6 +42,28 @@ def main():
         plugins.mkdir()
         hud.write_json(str(plugins / "installed_plugins.json"), {"plugins": {"sample@m": []}})
 
+        # 두 기록 중 배정 파일이 손상돼 있으면 복원 기록과 프로젝트를 바꾸지 않는다.
+        restore_path = Path(hud.SETS_FILE + '.restore')
+        restore_path.write_text('{}'); Path(hud.SETS_FILE).write_text('{broken')
+        result = hud.assign_set('Work', str(main_repo))
+        assert not result[0] and restore_path.read_text() == '{}'
+        assert not (main_repo / '.agents/skills/sample').exists()
+        identity = hud._checkout_identity(str(main_repo))
+        old_path = str(root / 'removed-checkout')
+        restore_path.write_text(json.dumps({old_path: identity}))
+        original_restore = restore_path.read_bytes()
+        with patch.object(hud, '_write_git_excludes') as write_excludes:
+            try: hud._sync_worktree_records(str(main_repo))
+            except OSError: pass
+            assert restore_path.read_bytes() == original_restore
+            write_excludes.assert_not_called()
+        Path(hud.SETS_FILE).unlink(); restore_path.unlink()
+        Path(hud.SETS_FILE).write_text('{}'); restore_path.write_text('{broken')
+        result = hud.assign_set('Work', str(main_repo))
+        assert not result[0] and Path(hud.SETS_FILE).read_text() == '{}'
+        assert not (main_repo / '.agents/skills/sample').exists()
+        Path(hud.SETS_FILE).unlink(); restore_path.unlink()
+
         # 그룹 저장 중에도 상태를 읽고, 다음 요청에서 미룬 정리를 다시 시도한다.
         locked, release, finished = threading.Event(), threading.Event(), threading.Event()
         errors = []

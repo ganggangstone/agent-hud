@@ -55,6 +55,12 @@ def main():
         hud.skill_sources = lambda project: {'sample': src}
         hud.known_projects = lambda: [str(main_repo), str(wt)]
 
+        # 기록이 손상되면 링크를 만들기 전에 전체 적용을 거절한다.
+        Path(hud.WORKTREE_FILE).write_text('{broken')
+        failed = hud.apply_worktree_skills(str(main_repo), [str(wt)], config)
+        assert not failed['ok'] and not (wt / '.agents/skills/sample').exists()
+        Path(hud.WORKTREE_FILE).unlink()
+
         # Existing status predicate must reject dead and wrong links.
         for rel in hud.GROUP_LINK_DIRS:
             p = wt / rel / 'sample'; p.parent.mkdir(parents=True); p.symlink_to(base / 'missing')
@@ -119,6 +125,17 @@ def main():
             hud.project_repos([str(plain), str(plain_child)])
             assert lookup.call_count == 4
         identity = hud.git_repository(str(main_repo))
+        # 손상된 HEAD는 메타데이터만으로 정상이라고 판단하지 않는다.
+        gitdir = Path((wt / '.git').read_text().strip()[8:])
+        head = gitdir / 'HEAD'; old_head = head.read_text()
+        try:
+            for bad_head in ('', 'ref: ', 'broken'):
+                head.write_text(bad_head)
+                with patch.object(hud, 'git_repository', return_value=None) as fallback:
+                    assert hud._worktree_repository(str(wt)) is None
+                    fallback.assert_called_once_with(str(wt))
+        finally:
+            head.write_text(old_head)
         assert identity['common_dir'] == hud.git_repository(str(wt))['common_dir']
         assert identity['common_dir'] != hud.git_repository(str(other))['common_dir']
         assert identity['common_dir'] != hud.git_repository(str(nested))['common_dir']

@@ -198,6 +198,17 @@ def check_handler_errors():
     assert not sent
     with redirect_stderr(log), patch.object(hud, 'build_state', side_effect=BrokenPipeError()):
         before = log.getvalue(); h.do_GET(); assert log.getvalue() == before
+    # 먼저 손상 거절이 있었더라도 뒤따른 내부 오류는 HTTP 500을 유지한다.
+    def fail_after_reject(*args):
+        hud._request_memo.damaged_rejected = True
+        raise RuntimeError('later failure')
+    body = json.dumps({'project': '/fixture', 'name': 'x', 'enable': True}).encode()
+    h = object.__new__(hud.Handler); captured = []
+    h._send_body = lambda raw, kind, code=200: captured.append((json.loads(raw), code))
+    h.path = '/api/toggle'; h.headers = {'Content-Length': str(len(body))}; h.rfile = io.BytesIO(body)
+    with redirect_stderr(log), patch.object(hud, 'known_projects', return_value=['/fixture']), \
+         patch.object(hud, 'set_plugins', side_effect=fail_after_reject): h.do_POST()
+    assert captured == [({'ok': False, 'error': 'internal error'}, 500)]
 
     # 프로젝트 목록 저장 오류는 기존처럼 진행하되 진단할 수 있게 로그를 남긴다.
     for op, initial in ((hud.remember_project, {}), (hud.register_project, {}),
@@ -258,7 +269,7 @@ def check_damaged_files():
             except hud.DamagedDataError: pass
             else: assert False, name
             assert damaged.read_text() == '[]' and len(list(Path(root).glob(name + '.corrupt-*'))) == 1
-        # 호출자가 저장 오류를 잡아 다른 문구로 돌려줘도 POST 응답은 공통 오류다.
+        # 호출자가 명시한 실패 응답은 손상 플래그로 덮어쓰지 않는다.
         def rejected(*args):
             try: hud.write_json(str(Path(root) / 'modes.json'), {})
             except OSError: return False, 'other message'
@@ -266,7 +277,7 @@ def check_damaged_files():
         h.path = '/api/toggle'; h.headers = {'Content-Length': str(len(payload2))}; h.rfile = io.BytesIO(payload2)
         with patch.object(hud, 'known_projects', return_value=[str(project)]), patch.object(hud, 'set_plugins', rejected):
             h.do_POST()
-        assert sent[-1][0] == {'ok': False, 'error': 'data file damaged'}
+        assert sent[-1][0] == {'ok': False, 'error': 'other message'}
         unreadable = str(Path(root) / 'unreadable.json')
         real_open = open
         def deny(path, *args, **kwargs):
@@ -282,6 +293,19 @@ def check_damaged_files():
             except OSError: pass
             else: assert False
         assert not list(Path(root).glob('*.tmp'))
+
+
+def check_damaged_start():
+    # 시작 등록을 거절해도 서버 준비의 다음 단계에 도달한다.
+    import io, sys
+    from contextlib import redirect_stderr
+    from unittest.mock import patch
+    with patch.object(sys, 'argv', ['server.py']), patch.object(hud, 'hud_alive', return_value=False), \
+         patch.object(hud, 'register_project', side_effect=hud.DamagedDataError()), \
+         patch.object(hud, 'cleanup_known_projects', side_effect=StopIteration), redirect_stderr(io.StringIO()):
+        try: hud.main()
+        except StopIteration: pass
+        else: assert False, '서버 준비에 도달하지 못했다'
 
 
 def main():
@@ -308,6 +332,7 @@ def main():
     check_request_memo()
     check_handler_errors()
     check_damaged_files()
+    check_damaged_start()
     # parse_qs가 한 번 해석한 % 표기를 다시 풀면 다른 프로젝트를 선택한다.
     from unittest.mock import patch
     h = object.__new__(hud.Handler); h.path = "/api/state?project=%2FProject%2520A"

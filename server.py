@@ -140,6 +140,13 @@ def _data_file_valid(path):
     return valid
 
 
+def _require_data_files(*paths):
+    for path in paths:
+        if not _data_file_valid(path):
+            _request_memo.damaged_rejected = True
+            raise DamagedDataError()
+
+
 def write_json(path, data, **kw):
     """다 쓴 뒤에 바꿔 끼운다. 쓰는 도중에 읽는 쪽이 반쯤 쓴 파일을 보지 않는다."""
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
@@ -2064,7 +2071,9 @@ def _worktree_repository(path):
             gitdir = local_path(os.path.join(path, entry[8:]))
         if not gitdir or not os.path.isdir(gitdir):
             return git_repository(path)
-        small(os.path.join(gitdir, 'HEAD'))
+        head = small(os.path.join(gitdir, 'HEAD'))
+        if not (re.fullmatch(r'ref: refs/[^\s]+', head) or re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', head)):
+            return git_repository(path)
         common_file = os.path.join(gitdir, 'commondir')
         common = local_path(os.path.join(gitdir, small(common_file))) if os.path.isfile(common_file) else gitdir
         if not common or not os.path.isdir(os.path.join(common, 'objects')) or not os.path.isdir(os.path.join(common, 'refs')):
@@ -2189,7 +2198,7 @@ def _validated_worktree_config(project, config, trusted=False):
     return {"skills": out, "dirs": list(dict.fromkeys(dirs))}
 
 
-def _worktree_plan(project, targets, config, trusted=False, repo=None, worktrees=None):
+def _worktree_plan(project, targets, config, trusted=False, repo=None, worktrees=None, available=None):
     project = local_path(project)
     if repo is None:
         repo = git_repository(project)
@@ -2200,7 +2209,8 @@ def _worktree_plan(project, targets, config, trusted=False, repo=None, worktrees
         worktrees = git_worktrees(repo)
     if worktrees is None:
         raise ValueError("could not read worktree list")
-    available = {r["path"] for r in worktrees if r["available"]}
+    if available is None:
+        available = {r["path"] for r in worktrees if r["available"]}
     if not isinstance(targets, list) or not targets:
         raise ValueError("choose a worktree")
     targets = [local_path(t) for t in targets]
@@ -2267,9 +2277,10 @@ def _create_skill_link(target, rel, name, source):
             os.close(fd)
 
 
-def _apply_worktree_skills(project, targets, config, data, trusted=False, repo=None, worktrees=None):
+def _apply_worktree_skills(project, targets, config, data, trusted=False, repo=None, worktrees=None, available=None):
     try:
-        repo, _, rows = _worktree_plan(project, targets, config, trusted, repo, worktrees)
+        _require_data_files(WORKTREE_FILE)
+        repo, _, rows = _worktree_plan(project, targets, config, trusted, repo, worktrees, available)
         for row in rows:
             row["state"] = _fill_skill_link(row, repo)
             if row["state"] == "created":
@@ -2423,6 +2434,7 @@ def auto_apply_worktrees_once():
     checkout_pending = False
     with _worktree_transaction():
         data = read_json(WORKTREE_FILE)
+        _require_data_files(WORKTREE_FILE)
         before = json.dumps(data, sort_keys=True)
         for common, policy in data.get("repos", {}).items():
             group_auto = bool(policy.get("group_auto"))
@@ -2434,6 +2446,7 @@ def auto_apply_worktrees_once():
             rows = git_worktrees(repo)
             if rows is None:
                 continue
+            available = {r['path'] for r in rows if r['available']}
             seen = set(policy.get("seen", []))
             if group_auto:
                 _prune_group_seen(policy, rows, time.time())
@@ -2462,7 +2475,7 @@ def auto_apply_worktrees_once():
                     continue
                 config = override.get("config", policy.get("config"))
                 result = _apply_worktree_skills(repo["root"], [path], config, data, trusted=True,
-                                                repo=repo, worktrees=rows)
+                                                repo=repo, worktrees=rows, available=available)
                 results = policy.setdefault("results", {})
                 previous = results.get(path, {})
                 # Keep the last application time stable when a poll changes nothing.
@@ -2474,6 +2487,8 @@ def auto_apply_worktrees_once():
             policy.update(seen=sorted(seen), targets=sorted(targets))
         if json.dumps(data, sort_keys=True) != before:
             write_json(WORKTREE_FILE, data, ensure_ascii=False, indent=2)
+    if pending:
+        _require_data_files(WORKTREE_FILE, SETS_FILE, SETS_FILE + '.restore')
     results = [(common, path, group, assign_set(group, path)) for common, path, group in pending]
     if results:
         with _worktree_transaction():
@@ -3538,6 +3553,7 @@ def _sync_worktree_records(project_dir):
             continue
         changed = True
     if changed:
+        _require_data_files(restore_file, SETS_FILE)
         # 줄을 먼저 고친다. 뒤의 기록 쓰기가 실패해도 다음 조회가 같은 정리를 다시 시도한다
         _write_git_excludes(project_dir, restore, before_restore)
         write_json(restore_file, restore, ensure_ascii=False, indent=2)
@@ -4823,6 +4839,7 @@ def _agy_exclude_recover_locked(project_dir, *, finalize_committed=True):
     pending = record.get("agy_pending")
     if not pending:
         return True, ""
+    _require_data_files(SETS_FILE + '.restore', SETS_FILE)
     if pending.get("identity") != _checkout_identity(project_dir):
         return False, "checkout identity changed; recovery required"
     if finalize_committed and "target_group" in pending and _agy_pending_group_complete(project_dir, pending, record):
@@ -4916,6 +4933,7 @@ def _agy_exclude_apply(plan, approved=False, approved_paths=(), *, partial_relea
     """Apply an unchanged plan only after overall and tracked-file approval."""
     try:
         with (nullcontext() if locked else _group_transaction()):
+            _require_data_files(SETS_FILE + '.restore', SETS_FILE)
             project = plan["project"]
             if not approved:
                 return False, "approval required"
@@ -4989,6 +5007,7 @@ def _group_apply_agent_plans(plans, approved_paths, fingerprint, target_group, *
     transaction and all disk checks succeed.
     """
     try:
+        _require_data_files(SETS_FILE + '.restore', SETS_FILE)
         if not plans:
             return False, "no settings plans"
         project = plans[0]["project"]
@@ -5062,6 +5081,7 @@ def _assign_set(name, project_dir, *, agy_inflight=False, atomic=False, verify=N
     name이 빈 문자열이면 이 프로젝트의 배정을 풀고 플러그인과 스킬 스위치를 적용 전 값으로 되돌린다."""
     if not project_dir or not os.path.isdir(project_dir):
         return False, "project not found"
+    _require_data_files(SETS_FILE + '.restore', SETS_FILE)
     sets = read_sets()
     if name and name not in sets:
         return False, "unknown set"
@@ -5413,6 +5433,7 @@ def _agy_verify_group(project_dir, name):
 def _agy_group_assign_locked(name, project_dir, fingerprint, approved_paths, codex_enable=()):
     """Apply an explicitly approved preview within the existing group lock."""
     try:
+        _require_data_files(SETS_FILE + '.restore', SETS_FILE)
         project_dir = os.path.abspath(project_dir)
         pending = _agy_restore_read().get(project_dir, {}).get("agy_pending")
         identity_recovery = _agy_identity_recovery_plan(project_dir)
@@ -5524,6 +5545,7 @@ def assign_set_repo(name, project_dir, only_group=None, agy_approvals=None):
     results = {}
     try:
         with _group_transaction():
+            _require_data_files(SETS_FILE + '.restore', SETS_FILE)
             repo = git_repository(project_dir)
             if not repo or local_path(project_dir) != repo["root"]:
                 return {"ok": False, "error": "Select a repository checkout root.", "results": results}
@@ -6330,7 +6352,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_json(self, obj, code=200):
-        if getattr(self, '_is_post', False) and getattr(_request_memo, 'damaged_rejected', False):
+        if code == 200 and isinstance(obj, dict) and obj.get('ok', True) and getattr(self, '_is_post', False) and getattr(_request_memo, 'damaged_rejected', False):
             obj, code = {'ok': False, 'error': 'data file damaged'}, 200
         self._send_body(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", code)
 
@@ -7083,7 +7105,10 @@ def main():
         print(f"agent-hud: the dashboard did not start. Is another program using port {port}?", file=sys.stderr)
         sys.exit(1)
 
-    register_project(PROJECT_DIR)
+    try:
+        register_project(PROJECT_DIR)
+    except DamagedDataError as e:
+        print(f'agent-hud: could not register project: {e}', file=sys.stderr)
     cleanup_known_projects()
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     # 다른 프로그램이 이 포트를 쓰고 있으면 옆 번호로 가지 않는다(위 PORT 설명).
