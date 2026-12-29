@@ -456,7 +456,11 @@ What works and what does not for each agent, and the rules for agents operating 
 
 - **macOS only.** The installer and app are built for macOS. On Linux, run `server.py`
   directly and configure a service manager such as `systemd --user` separately.
-  macOS features such as the Finder folder picker are unavailable. Windows is not
+  macOS features such as the Finder folder picker are unavailable. On Linux, if a
+  project's `.git` folder is deleted and re-created at the same path, Agent HUD may not
+  notice it is a new checkout (Linux does not report folder creation time and often
+  reuses the same inode), so it will not offer the recovery prompt for that project;
+  files are not changed. Windows is not
   supported yet ([#1](../../issues/1)).
 - **Plugin changes take effect from the next session.** Claude Code reads plugin state
   when a session starts.
