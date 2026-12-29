@@ -566,8 +566,12 @@ class CodexTomlPatchTest(unittest.TestCase):
         key = json.dumps(['skills', 'bundled', 'enabled'])
         self.assertTrue(self.hud._agy_exclude_apply(self.hud._codex_toml_plan(str(self.project), {key: False}), approved=True)[0])
         before = self.config.read_bytes()
+        old_id = self.hud._gitdir_id(str(self.project / '.git'))
         shutil.rmtree(self.project / '.git')
         subprocess.run(['git', '-C', str(self.project), 'init', '-q'], check=True)
+        if self.hud._gitdir_id(str(self.project / '.git')) == old_id:
+            # 생성 시각이 없는 파일 시스템(Linux 등)에서 같은 inode 를 다시 받으면 새 체크아웃을 가려낼 수 없다
+            self.skipTest('SKIP: 이 파일 시스템에서는 다시 만든 .git 을 가려낼 수 없음 (생성 시각 없음, 같은 inode)')
         self.hud.collect_groups({'project_dir': str(self.project)})
         self.assertEqual(self.config.read_bytes(), before)
         self.assertIn('.codex/config.toml', self.hud._agy_recovery_public(str(self.project))['paths'])
