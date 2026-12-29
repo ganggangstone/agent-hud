@@ -69,6 +69,14 @@ function renderOnboarding(data, forceOpen = false){
       agents.appendChild(line);
     }
   }
+  for(const agent of data.agents){
+    if(agent.stage_requests?.reason !== 'command') continue;
+    const line = gcEl('div', 'ob-agent');
+    line.appendChild(gcEl('span', '', agent.name || agent.id));
+    line.appendChild(gcEl('span', 'tooltag', t().ob_stage_off));
+    line.appendChild(gcEl('span', '', t().ob_stage_command));
+    agents.appendChild(line);
+  }
   for(const help of connectionHelp) more.appendChild(gcEl('p', '', help));
   if(needsGuide){
     const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
