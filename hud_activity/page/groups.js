@@ -520,7 +520,7 @@ function renderGroupsTab(c, p, d, sp){
   ctl.appendChild(newBtn);
   head.appendChild(ctl);
   c.append(head, gcEl('p', 'gc-lead', t().groups_guide));
-  const guide = rememberDetails(gcEl('details', ''), 'groups-guide:' + p.project_dir); guide.append(gcEl('summary', '', t().ob_details), gcEl('p', '', t().groups_guide_detail)); c.appendChild(guide);
+  const guide = rememberDetails(gcEl('details', ''), 'groups-guide:' + p.project_dir); guide.append(gcEl('summary', '', t().ob_details), gcEl('p', 'gc-note', t().groups_guide_detail)); c.appendChild(guide);
   if(!p.groups.length) c.appendChild(Object.assign(gcEl('div', 'empty'), {innerHTML: `<span>🗂</span><span>${t().no_groups}</span>`}));
   const grid = gcEl('div', 'gc-grid');
   const newGroup = savedSetup?.project === p.project_dir ? savedSetup.group : null;

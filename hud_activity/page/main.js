@@ -31,7 +31,7 @@ function renderOnboarding(data, forceOpen = false){
     const section = gcEl('section', 'ob-step');
     section.appendChild(gcEl('strong', '', (done[index] ? '✓ ' : '') + title));
     if(!done[index] && index !== next) section.appendChild(gcEl('span', 'tooltag', t().ob_pending));
-    if(index === next && help) section.appendChild(gcEl('p', '', help));
+    if(index === next && help) section.appendChild(gcEl('p', 'gc-note', help));
     details.appendChild(section); return section;
   };
   const copy = (label, value, key, primary = false) => {
@@ -44,12 +44,12 @@ function renderOnboarding(data, forceOpen = false){
   const agents = row(0, t().ob_agents);
   const more = gcEl('details', 'ob-more');
   more.appendChild(gcEl('summary', '', t().ob_details));
-  more.appendChild(gcEl('p', '', t().ob_terms));
+  more.appendChild(gcEl('p', 'gc-note', t().ob_terms));
   let firstCommand = true, needsGuide = false;
   const connectionHelp = new Set();
   if(next === 0){
-    if(data.agents.length) agents.appendChild(gcEl('p', '', t().ob_agent_help));
-    if(!data.agents.length) agents.appendChild(gcEl('p', '', t().ob_no_agents));
+    if(data.agents.length) agents.appendChild(gcEl('p', 'gc-note', t().ob_agent_help));
+    if(!data.agents.length) agents.appendChild(gcEl('p', 'gc-note', t().ob_no_agents));
     for(const agent of data.agents){
       if(agent.hook === 'installed' && agent.enabled === true) continue;
       const line = gcEl('div', 'ob-agent');
@@ -74,10 +74,10 @@ function renderOnboarding(data, forceOpen = false){
     const line = gcEl('div', 'ob-agent');
     line.appendChild(gcEl('span', '', agent.name || agent.id));
     line.appendChild(gcEl('span', 'tooltag', t().ob_stage_off));
-    line.appendChild(gcEl('span', '', t().ob_stage_command));
+    line.appendChild(gcEl('span', 'gc-note', t().ob_stage_command));
     agents.appendChild(line);
   }
-  for(const help of connectionHelp) more.appendChild(gcEl('p', '', help));
+  for(const help of connectionHelp) more.appendChild(gcEl('p', 'gc-note', help));
   if(needsGuide){
     const guide = gcEl('a', '', t().activity_guide); guide.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/specs/2026-11-30-live-activity.md#connection';
     guide.target = '_blank'; guide.rel = 'noopener noreferrer'; more.appendChild(guide);
@@ -91,11 +91,11 @@ function renderOnboarding(data, forceOpen = false){
     save.dataset.obKey = 'save';
     save.onclick = () => { if(save.disabled) return; saveCurrentSwitchesRequest = data.project; saveFormRequest = data.project; selectTab('Skills (who can see them)'); rerender(); };
     group.appendChild(save);
-    if(!data.enabled_skills) group.appendChild(gcEl('p', '', t().ob_no_skills));
+    if(!data.enabled_skills) group.appendChild(gcEl('p', 'gc-note', t().ob_no_skills));
   }
   const aiSetup = copy(t().ob_ai, t().ob_prompt, 'ai'); aiSetup.id = 'agent-hud-ai-setup'; more.appendChild(aiSetup);
-  more.appendChild(gcEl('p', '', t().ob_ai_help));
-  const mcp = gcEl('p', '', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
+  more.appendChild(gcEl('p', 'gc-note', t().ob_ai_help));
+  const mcp = gcEl('p', 'gc-note', t().ob_mcp + ' · ' + t().ob_mcp_help + ' ');
   const link = gcEl('a', '', t().ob_guide); link.href = 'https://github.com/ganggangstone/agent-hud/blob/main/docs/' + (lang === 'ko' ? 'GUIDE.ko.md#mcp로-에이전트-연결' : 'GUIDE.md#connect-an-agent-with-mcp'); link.target = '_blank'; link.rel = 'noopener noreferrer';
   link.dataset.obKey = 'mcp'; mcp.appendChild(link); more.appendChild(mcp); details.appendChild(more); wrapper.appendChild(details); host.appendChild(wrapper);
   if(focused) host.querySelector(`[data-ob-key="${focused}"]`)?.focus();
@@ -161,16 +161,24 @@ function paintBody(d, force = true){
     const b = gcEl('button', 'gc-b', t().ob_show); b.type = 'button';
     b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; selectTab('Activity'); renderOnboarding(d.onboarding, true); };
     c.appendChild(b);
+    const tableWrap = gcEl('div', 'skt-wrap');
+    const table = gcEl('table', 'skt settings-table');
+    const head = gcEl('thead', ''), header = gcEl('tr', '');
+    for(const label of [t().settings_agent, t().ob_hook, t().settings_activity, t().settings_stage]) header.appendChild(gcEl('th', '', label));
+    head.appendChild(header); table.appendChild(head);
+    const body = gcEl('tbody', '');
     for(const agent of d.onboarding?.agents || []){
-      const line = gcEl('div', 'ob-agent'); line.appendChild(gcEl('span', '', agent.name || agent.id));
-      line.appendChild(gcEl('span', 'tooltag', t()[agent.hook === 'installed' ? 'ob_installed' : agent.hook === 'unknown' ? 'ob_unknown' : 'ob_missing']));
-      line.appendChild(gcEl('span', 'tooltag', t()[agent.enabled === true ? 'ob_observe_on' : agent.enabled === false ? 'ob_observe_off' : 'ob_observe_unknown']));
+      const line = gcEl('tr', ''); line.appendChild(gcEl('td', '', agent.name || agent.id));
+      line.appendChild(gcEl('td', '', t()[agent.hook === 'installed' ? 'ob_installed' : agent.hook === 'unknown' ? 'ob_unknown' : 'ob_missing']));
+      line.appendChild(gcEl('td', '', t()[agent.enabled === true ? 'ob_observe_on' : agent.enabled === false ? 'ob_observe_off' : 'ob_observe_unknown']));
+      const stage = gcEl('td', '');
       if(agent.stage_requests){
-        line.appendChild(gcEl('span', 'tooltag', t()[agent.stage_requests.enabled ? 'ob_stage_on' : 'ob_stage_off']));
-        if(agent.stage_requests.reason) line.appendChild(gcEl('span', '', t()['ob_stage_' + agent.stage_requests.reason]));
+        stage.appendChild(gcEl('span', 'tooltag', t()[agent.stage_requests.enabled ? 'ob_stage_on' : 'ob_stage_off']));
+        if(agent.stage_requests.reason) stage.appendChild(gcEl('div', 'gc-note', t()['ob_stage_' + agent.stage_requests.reason]));
       }
-      c.appendChild(line);
+      line.appendChild(stage); body.appendChild(line);
     }
+    table.appendChild(body); tableWrap.appendChild(table); c.appendChild(gcEl('h2', '', t().settings_agents)); c.appendChild(tableWrap);
     const group = d.panels.find(panel => panel.groups)?.groups?.find(item => item.assigned);
     if(group && typeof groupAgentLines === 'function'){
       const comparison = groupAgentLines(group);

@@ -433,3 +433,11 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 .ga-row-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ga-badge{font-size:11px;background:var(--off-tint);border-radius:4px;padding:2px 5px}
 .ga-hint{font-size:12px;margin:0}.ga-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ga-footer .skt-seg{margin-right:auto}
 .ga-dialog :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.setup-actions{justify-content:flex-end;margin-top:8px}
+.setup-skill-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--line)}
+.setup-skill-row>span:first-child,.setup-skill-row>details:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+
+table.skt.settings-table{min-width:0;table-layout:fixed}
+table.skt.settings-table th{white-space:normal;width:25%}
+.settings-table td{overflow-wrap:anywhere}.settings-table .tooltag{white-space:normal;margin-left:0}

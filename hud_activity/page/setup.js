@@ -46,7 +46,7 @@ function renderSharingSetup(container, panel, instructions, groups){
   const summary = document.createElement('summary'); summary.textContent = t().setup_share;
   panelSub(summary, t().setup_share_sub);
   details.appendChild(summary);
-  const toolbar = document.createElement('div'); toolbar.className = 'panel-actions';
+  const toolbar = document.createElement('div'); toolbar.className = 'panel-actions setup-actions';
   const rules = document.createElement('button'); rules.className = 'btn'; rules.textContent = t().setup_rules;
   rules.onclick = () => { selectTab('Instructions & agents (read-only)'); rerender(); };
   toolbar.appendChild(rules);
@@ -84,7 +84,7 @@ function renderSharingSetup(container, panel, instructions, groups){
   for(const [folder, variants] of byFolder){
     const entries = [...variants.values()];
     if(entries.length < 2 && !entries[0].linkable && !(folder in projectSkills)) continue;
-    const line = document.createElement('div'); line.className = 'row';
+    const line = document.createElement('div'); line.className = 'row setup-skill-row';
     let focus = line;
     const skill = entries[0];
     if(entries.length > 1){
