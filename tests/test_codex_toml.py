@@ -916,6 +916,7 @@ class CodexTomlPatchTest(unittest.TestCase):
         self.assertEqual(agy_file.read_bytes(), before_file)
         self.assertEqual(self.hud._agy_restore_read()[str(self.project)]["agy"], before_owner)
 
+    @unittest.skipUnless(shutil.which("codex"), "SKIP: 실제 Codex 측정 (codex 없음)")
     def test_actual_codex_plugin_and_builtin_disappear_then_return(self):
         # remeasure-A3 and design-A §7: local Codex prompt input changes after approved apply and OFF.
         codex = Path(os.environ["CODEX_HOME"])

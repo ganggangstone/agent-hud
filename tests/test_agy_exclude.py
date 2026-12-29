@@ -5,6 +5,7 @@ from contextlib import redirect_stdout
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import socketserver
 import threading
@@ -14,6 +15,10 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+# 실제 agy 의 모델 입력을 재는 검사는 측정 스크립트 경로를 이 변수로 받는다. 없으면 건너뛴다.
+AGY_PROBE = os.environ.get("AGENT_HUD_TEST_AGY_PROBE")
+needs_agy_probe = unittest.skipUnless(AGY_PROBE and shutil.which("agy"),
+                                      "SKIP: 실제 agy 측정 (AGENT_HUD_TEST_AGY_PROBE 없음 또는 agy 없음)")
 
 
 class AgyExcludeTest(unittest.TestCase):
@@ -345,13 +350,14 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertEqual(json.loads(Path(self.hud.SETS_FILE).read_text())[str(self.project)], "old")
         self.assertNotIn("agy_pending", self.hud._agy_restore_read().get(str(self.project), {}))
 
+    @needs_agy_probe
     def test_approved_group_changes_agy_acp_model_list_and_restores(self):
         # design-A §§1,7 and remeasure-A12: approved project name exclusions
         # remove the outside skill from ACP model input until group OFF.
         skill = self.home / ".agents/skills/zz-test-outside/SKILL.md"
         self.make(skill, "---\nname: zz-test-outside\ndescription: test outside\n---\nbody\n")
         Path(self.hud.MODES_FILE).write_text(json.dumps({"work": {"skills": [], "plugins": []}}))
-        probe = "/Users/isol/rnd/agent-hud-parity/2026-12-17-research/scripts/agy_probe.py"
+        probe = AGY_PROBE
         def model_names():
             result = subprocess.run(["python3", probe, "--home", str(self.home), "--cwd", str(self.project)],
                                     check=True, capture_output=True, text=True, timeout=90)
@@ -646,6 +652,7 @@ class AgyExcludeTest(unittest.TestCase):
         self.assertTrue(self.hud.assign_set_approved("unmanaged", str(self.project), second["fingerprint"], [])[0])
         self.assertEqual(json.loads(self.plugins.read_text())["exclude"], ["user-plugin"])
 
+    @needs_agy_probe
     def test_agy_plugin_acp_exclusion_restore_and_global_disabled(self):
         # design-A §§1,7: explicit [] disables plugin skill and rule until OFF;
         # globally disabled remains disabled even when the group selects it.
@@ -657,7 +664,7 @@ class AgyExcludeTest(unittest.TestCase):
         modes.write_text(json.dumps({"work": {"skills": [], "plugins": [], "agy_plugins": []},
                                      "unmanaged": {"skills": [], "plugins": []},
                                      "selected": {"skills": [], "plugins": [], "agy_plugins": ["zzplug"]}}))
-        probe = "/Users/isol/rnd/agent-hud-parity/2026-12-17-research/scripts/agy_probe.py"
+        probe = AGY_PROBE
         def probe_model():
             proc = subprocess.run(["python3", probe, "--home", str(self.home), "--cwd", str(self.project)],
                                   check=True, capture_output=True, text=True, timeout=90)

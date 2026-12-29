@@ -103,6 +103,7 @@ def test_agy_cli_skill_paths():
         base = os.path.join(hud.HOME, ".gemini", "antigravity-cli")
         w(os.path.join(base, "skills", "cli-skill", "SKILL.md"), "---\nname: cli-skill\ndescription: x\n---\n")
         w(os.path.join(base, "plugins", "pg", "skills", "pl-skill", "SKILL.md"), "---\nname: pl-skill\ndescription: x\n---\n")
+        w(os.path.join(base, "plugins", "pg", "plugin.json"), '{"name":"pg"}')  # agy는 매니페스트 있는 폴더만 플러그인으로 읽는다
         idx = hud._skill_root_index(tmp)
         assert idx["cli-skill"]["agents"] == ["Antigravity"], idx
         assert idx["pl-skill"]["agents"] == ["Antigravity"], idx
