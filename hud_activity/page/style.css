@@ -441,3 +441,5 @@ table.wtb{width:100%;border-collapse:collapse;min-width:420px}
 table.skt.settings-table{min-width:0;table-layout:fixed}
 table.skt.settings-table th{white-space:normal;width:25%}
 .settings-table td{overflow-wrap:anywhere}.settings-table .tooltag{white-space:normal;margin-left:0}
+
+.card h2.settings-heading{margin-top:16px}.settings-unknown{opacity:.6}.settings-table .gc-pill{white-space:normal;display:inline-block}

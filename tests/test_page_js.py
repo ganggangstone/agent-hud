@@ -1681,7 +1681,7 @@ const document = { activeElement: null, createElement: () => new El(), getElemen
 const localStorage = {setItem(){}, removeItem(k){ removed = k; }};
 let removed, onboardingOpen, shown;
 const gcEl = (tag, cls, value) => { const e = new El(); e.tag = tag; e.className = cls; if(value) e.textContent = value; return e; };
-const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again', ob_installed:'Connected', ob_observe_on:'Recording on', ob_stage_off:'Stage off', ob_stage_command:'Command missing', settings_agents:'Agent status', settings_agent:'Agent', ob_hook:'Connection', settings_activity:'Activity recording', settings_stage:'Stage reminders'}}; let lang = 'en'; const t = () => T.en;
+const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again', ob_installed:'Connected', ob_observe_on:'Recording on', ob_stage_off:'Stage off', ob_stage_command:'Command missing', settings_agents:'Agent status', settings_agent:'Agent', ob_hook:'Connection', settings_activity:'Activity recording', settings_stage:'Stage reminders', settings_stage_na:'Stage recording not supported'}}; let lang = 'en'; const t = () => T.en;
 let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '', ovEventsOpen = false, openActivityConnection = null, savedSetup = null;
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
@@ -1718,6 +1718,14 @@ const fetch = () => hold ? hold : Promise.resolve({ok:true, json: async () => st
   assert(app.textContent.includes('Agent statusAgentConnectionActivity recordingStage reminders'));
   assert(app.textContent.includes('ClaudeConnectedRecording onStage offCommand missing'));
   assert.strictEqual(app.children[0].children[3].children[0].tag, 'table');
+  const row = app.children[0].children[3].children[0].children[1].children[0];
+  assert.strictEqual(row.children[1].children[0].className, 'gc-pill ok');
+  assert.strictEqual(row.children[2].children[0].className, 'gc-pill ok');
+  assert.strictEqual(row.children[3].children[0].className, 'gc-pill off');
+  state.onboarding.agents.push({id:'agy',name:'Antigravity',hook:'unknown',enabled:null}); paintBody(state,false);
+  const other = app.children[0].children[3].children[0].children[1].children[1];
+  assert.strictEqual(other.children[3].children[0].textContent, '—');
+  assert.strictEqual(other.children[3].children[0].title, 'Stage recording not supported');
   assert.notStrictEqual(app.children[0],settingsNode); app.children[0].children[1].onclick();
   assert.strictEqual(removed, 'agent-hud-onboarding-hidden');
   assert.strictEqual(onboardingOpen, true); assert.deepStrictEqual(shown, [state.onboarding, true]);

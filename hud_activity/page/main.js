@@ -167,18 +167,20 @@ function paintBody(d, force = true){
     for(const label of [t().settings_agent, t().ob_hook, t().settings_activity, t().settings_stage]) header.appendChild(gcEl('th', '', label));
     head.appendChild(header); table.appendChild(head);
     const body = gcEl('tbody', '');
+    const status = (label, value) => gcEl('span', 'gc-pill ' + (value === true ? 'ok' : 'off') + (value == null ? ' settings-unknown' : ''), label);
     for(const agent of d.onboarding?.agents || []){
       const line = gcEl('tr', ''); line.appendChild(gcEl('td', '', agent.name || agent.id));
-      line.appendChild(gcEl('td', '', t()[agent.hook === 'installed' ? 'ob_installed' : agent.hook === 'unknown' ? 'ob_unknown' : 'ob_missing']));
-      line.appendChild(gcEl('td', '', t()[agent.enabled === true ? 'ob_observe_on' : agent.enabled === false ? 'ob_observe_off' : 'ob_observe_unknown']));
+      const connection = gcEl('td', ''); connection.appendChild(status(t()[agent.hook === 'installed' ? 'ob_installed' : agent.hook === 'unknown' ? 'ob_unknown' : 'ob_missing'], agent.hook === 'unknown' ? null : agent.hook === 'installed')); line.appendChild(connection);
+      const activity = gcEl('td', ''); activity.appendChild(status(t()[agent.enabled === true ? 'ob_observe_on' : agent.enabled === false ? 'ob_observe_off' : 'ob_observe_unknown'], agent.enabled)); line.appendChild(activity);
       const stage = gcEl('td', '');
       if(agent.stage_requests){
-        stage.appendChild(gcEl('span', 'tooltag', t()[agent.stage_requests.enabled ? 'ob_stage_on' : 'ob_stage_off']));
+        stage.appendChild(status(t()[agent.stage_requests.enabled ? 'ob_stage_on' : 'ob_stage_off'], agent.stage_requests.enabled));
         if(agent.stage_requests.reason) stage.appendChild(gcEl('div', 'gc-note', t()['ob_stage_' + agent.stage_requests.reason]));
       }
+      else { const na = gcEl('span', 'settings-unknown', '—'); na.title = t().settings_stage_na; stage.appendChild(na); }
       line.appendChild(stage); body.appendChild(line);
     }
-    table.appendChild(body); tableWrap.appendChild(table); c.appendChild(gcEl('h2', '', t().settings_agents)); c.appendChild(tableWrap);
+    table.appendChild(body); tableWrap.appendChild(table); c.appendChild(gcEl('h2', 'settings-heading', t().settings_agents)); c.appendChild(tableWrap);
     const group = d.panels.find(panel => panel.groups)?.groups?.find(item => item.assigned);
     if(group && typeof groupAgentLines === 'function'){
       const comparison = groupAgentLines(group);
