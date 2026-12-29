@@ -2,6 +2,38 @@
 
 각 항목은 한국어 먼저, 영어 다음. Each entry is Korean first, then English.
 
+## v0.9.0
+
+- 작업 그룹에 플러그인과 스킬을 검색해 여러 개 함께 추가한다. 같은 이름의 다른 파일을 고르고, 다른 그룹에 들어 있는 항목과 이미 추가한 항목을 확인할 수 있다.
+- 추가 창에 이 프로젝트에서 최근 24시간 동안 Claude Code가 사용한 스킬을 최대 5개 추천한다. 선택한 항목이 검색 결과에서 가려져도 다시 볼 수 있다.
+- 저장소의 새 워크트리에 작업 그룹을 자동 적용하도록 설정하고, 워크트리별 적용 결과와 오류를 확인한다.
+- 사이드바에서 같은 저장소의 프로젝트와 워크트리를 묶고, 이름이 같은 폴더에는 상위 폴더를 함께 표시한다.
+- 처음 시작 안내를 개요 탭에 간결하게 표시하고, 지금 필요한 단계와 연결 명령을 보여 준다.
+- 설정 탭에 에이전트의 연결, 활동 기록, 단계 알림 상태와 필요한 조치를 표시한다.
+- `install.sh`로 설치할 때 `~/.local/bin/agent-hud` 명령을 만들고, PATH 설정이 필요하면 안내한다. 기존의 다른 파일은 덮어쓰지 않는다.
+- Antigravity의 전역 연결 설정도 인식한다. Codex 연결은 승인 상태를 `/hooks`에서 확인하도록 안내한다.
+- 상태 조회의 반복 계산과 워크트리 Git 호출을 줄이고, 그룹을 저장하는 동안에도 화면 상태를 읽을 수 있게 한다.
+- 화면 갱신이 반복해서 실패하면 연결 상태를 알리고, 요청이 오래 걸리거나 실패한 경우 안내를 표시한다.
+- 손상된 데이터 파일을 발견하면 변경 전에 알리고 덮어쓰기를 막는다. 형식이 잘못된 Claude 설정도 보호한다.
+- 작업 그룹과 에이전트 연결 설명을 정리하고, 한국어 화면과 문서에서 작업 그룹이라는 이름을 일관되게 쓴다.
+- 스킬 공유 설정의 목록과 설정 탭을 정돈하고, 긴 스킬 설명은 한 줄로 줄여 전체 설명을 확인할 수 있게 한다.
+- 링크의 색과 키보드 초점 표시를 테마에 맞추고, 세션 시작 시 읽는 양에서 같은 상태의 반복을 줄인다.
+
+- Search for and add multiple plugins and skills to a Task Group. Choose between different files with the same name and see items already in this or another group.
+- The add dialog recommends up to five skills used by Claude Code in this project in the past 24 hours. Selected items remain accessible when a search hides them.
+- Enable automatic Task Group application for new worktrees in a repository and inspect results and errors for each worktree.
+- The sidebar groups projects and worktrees by repository and shows the parent folder when names collide.
+- A compact Getting started guide appears on Overview with the current step and connection commands.
+- Settings shows each agent's connection, activity recording, and stage reminder status with any needed action.
+- Installing with `install.sh` creates the `~/.local/bin/agent-hud` command and explains PATH setup when needed. It does not overwrite another existing file.
+- Antigravity global connection settings are recognized. Codex users are directed to `/hooks` to check approval status.
+- State requests reuse repeated calculations and make fewer worktree Git calls; the dashboard can read state while a group is being saved.
+- A banner reports repeated refresh failures, and the page reports requests that time out or fail.
+- Damaged data files are reported before changes and protected from overwriting. Malformed Claude settings are protected too.
+- Task Group and agent connection explanations are streamlined, with consistent Task Group terminology in Korean.
+- Skill sharing and Settings are organized for easier scanning; long skill descriptions are shortened to one line with the full text available.
+- Link colors and keyboard focus match the theme, and identical session-start reading statuses are grouped together.
+
 ## v0.8.0
 
 - 상단 탭 줄을 키운다(높이 38px, 글자 15px, 좌우 여백 20px, 선택 안 된 탭 글자는 더 진하게). 스킬 표의 「공유」 열 제목을 「다른 에이전트도 쓰기」로 바꾸고, 열 제목과 「Codex 플러그인 스킬」 묶음 행에 마우스·키보드로 여는 ? 말풍선을 둔다. 읽는 에이전트 열은 줄바꿈 없이 한 줄로 두고 열 너비를 다듬으며, 지침 탭의 「읽는 순서」 띠는 글자 중간에서 끊기지 않게 한다.
