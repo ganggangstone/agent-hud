@@ -153,6 +153,16 @@ function paintBody(d, force = true){
     const b = gcEl('button', 'gc-b', t().ob_show); b.type = 'button';
     b.onclick = () => { localStorage.removeItem('agent-hud-onboarding-hidden'); onboardingOpen = true; selectTab('Activity'); renderOnboarding(d.onboarding, true); };
     c.appendChild(b);
+    for(const agent of d.onboarding?.agents || []){
+      const line = gcEl('div', 'ob-agent'); line.appendChild(gcEl('span', '', agent.name || agent.id));
+      line.appendChild(gcEl('span', 'tooltag', t()[agent.hook === 'installed' ? 'ob_installed' : agent.hook === 'unknown' ? 'ob_unknown' : 'ob_missing']));
+      line.appendChild(gcEl('span', 'tooltag', t()[agent.enabled === true ? 'ob_observe_on' : agent.enabled === false ? 'ob_observe_off' : 'ob_observe_unknown']));
+      if(agent.stage_requests){
+        line.appendChild(gcEl('span', 'tooltag', t()[agent.stage_requests.enabled ? 'ob_stage_on' : 'ob_stage_off']));
+        if(agent.stage_requests.reason) line.appendChild(gcEl('span', '', t()['ob_stage_' + agent.stage_requests.reason]));
+      }
+      c.appendChild(line);
+    }
     const group = d.panels.find(panel => panel.groups)?.groups?.find(item => item.assigned);
     if(group && typeof groupAgentLines === 'function'){
       const comparison = groupAgentLines(group);

@@ -1672,7 +1672,7 @@ const document = { activeElement: null, createElement: () => new El(), getElemen
 const localStorage = {setItem(){}, removeItem(k){ removed = k; }};
 let removed, onboardingOpen, shown;
 const gcEl = (tag, cls, value) => { const e = new El(); e.tag = tag; e.className = cls; if(value) e.textContent = value; return e; };
-const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again'}}; let lang = 'en'; const t = () => T.en;
+const T = {en: {updated: '', usage: () => '', loading: 'Loading…', ob_settings: 'Settings', ob_show:'Show again', ob_installed:'Connected', ob_observe_on:'Recording on', ob_stage_off:'Stage off', ob_stage_command:'Command missing'}}; let lang = 'en'; const t = () => T.en;
 let activeTab = 'Groups', polling = true, lastTokens, lastLoad, lastInstructions, currentProjectDir = '', selectedProject = '', ovEventsOpen = false, openActivityConnection = null, savedSetup = null;
 const setupSharingOpen = new Set(); let setupTarget = null;
 const stateUrl = () => '/s', overviewGroupState = () => '', drawPanel = (c, p) => { c.textContent = p.title; };
@@ -1705,7 +1705,8 @@ const fetch = () => hold ? hold : Promise.resolve({ok:true, json: async () => st
   currentProjectDir = '/p'; openSkillSetup('/p', 'g', 'n', {kind: 'share'});
   assert.strictEqual(activeTab, TITLES[1], 'skill setup is drawn on the Skills tab');
   assert.strictEqual(app.textContent, TITLES[1]);
-  selectTab('Settings'); const settingsNode=app.children[0]; state.onboarding={complete:false}; paintBody(state,false);
+  selectTab('Settings'); const settingsNode=app.children[0]; state.onboarding={complete:false,agents:[{id:'claude',name:'Claude',hook:'installed',enabled:true,stage_requests:{enabled:false,reason:'command'}}]}; paintBody(state,false);
+  assert(app.textContent.includes('ClaudeConnectedRecording onStage offCommand missing'));
   assert.notStrictEqual(app.children[0],settingsNode); app.children[0].children[1].onclick();
   assert.strictEqual(removed, 'agent-hud-onboarding-hidden');
   assert.strictEqual(onboardingOpen, true); assert.deepStrictEqual(shown, [state.onboarding, true]);

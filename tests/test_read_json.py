@@ -80,6 +80,24 @@ def check_onboarding():
         path.write_text('{}')
         path.unlink()
         # 설정을 변경하지 않고 관측 켜짐과 세션 유무를 기존 응답으로 나눈다.
+        paths['claude'].write_text(json.dumps(cli.hook_plan('claude', ['agent-hud'])))
+        activity['enabled'] = ['claude']
+        with patch.object(hud.os.path, 'isfile', return_value=False):
+            agent = next(a for a in state()['agents'] if a['id'] == 'claude')
+            assert agent['stage_requests'] == {'enabled': False, 'reason': 'command'}
+        with patch.object(hud.shutil, 'which', side_effect=lambda name: '/bin/agent-hud' if name == 'agent-hud' else None):
+            agent = next(a for a in state()['agents'] if a['id'] == 'claude')
+            assert agent['stage_requests'] == {'enabled': True, 'reason': None}
+            activity['enabled'] = []
+            assert next(a for a in state()['agents'] if a['id'] == 'claude')['stage_requests']['reason'] == 'activity'
+        local_command = home / '.local/bin/agent-hud'
+        local_command.parent.mkdir(parents=True)
+        local_command.write_text('#!/bin/sh\n')
+        local_command.chmod(0o755)
+        activity['enabled'] = ['claude']
+        assert next(a for a in state()['agents'] if a['id'] == 'claude')['stage_requests']['enabled']
+        paths['claude'].unlink()
+        assert next(a for a in state()['agents'] if a['id'] == 'claude')['stage_requests']['reason'] == 'connection'
         activity.update(enabled=["claude"], sessions=[{"provider": "claude"}])
         result = state()
         assert result["sessions"] and next(a for a in result["agents"] if a["id"] == "claude")["enabled"]

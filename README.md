@@ -87,7 +87,7 @@ Steps for an agent asked to install, open, or update Agent HUD on the user's Mac
 
 1. **Install.** If `brew` is available, run
    `brew install --cask ganggangstone/tap/agent-hud-app && brew services start agent-hud`.
-   The first command installs the dashboard, its command line tool and an app icon. The second keeps it running from login and opens it in the browser. Otherwise clone this repository (for example to `~/agent-hud`) and run `./install.sh` in it.
+   The first command installs the dashboard, its command line tool and an app icon. The second keeps it running from login and opens it in the browser. Otherwise clone this repository (for example to `~/agent-hud`) and run `./install.sh` in it; it creates `~/.local/bin/agent-hud` and explains how to add that directory to PATH if needed.
 2. **Register sessions (Claude Code only).** Add a `SessionStart` hook to
    `~/.claude/settings.json`. Merge it into any hooks already there; do not replace them.
    The command is `nohup agent-hud --register "$PWD" >/dev/null 2>&1 & disown` for a Homebrew
@@ -100,7 +100,7 @@ Steps for an agent asked to install, open, or update Agent HUD on the user's Mac
    if you did not install it yourself, ask the user where it is. Tell the user which version
    was installed before and after.
 
-Register the project first in the dashboard. For Homebrew use `agent-hud`; for `install.sh` use `python3 "$HOME/.claude/tools/agent-hud/server.py"` in its place. Inspect `activity hooks PROVIDER`, merge the hook after approval, and run `activity enable PROVIDER PROJECT`; `groups save main PROJECT` saves the current Claude Code switches.
+Register the project first in the dashboard. Use `agent-hud` after installing with Homebrew or `install.sh`. Inspect `activity hooks PROVIDER`, merge the hook after approval, and run `activity enable PROVIDER PROJECT`; `groups save main PROJECT` saves the current Claude Code switches.
 
 For settings the dashboard leaves to the agent, see [Ask the agent instead](docs/GUIDE.md#ask-the-agent-instead).
 

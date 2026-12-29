@@ -6191,9 +6191,14 @@ def onboarding_state(project, projects, groups, activity):
             except (OSError, UnicodeError, ValueError):
                 unreadable = True
         hook = "installed" if provider == "agy" and found else "missing" if disabled else "unknown" if unreadable else "installed" if found else "missing"
-        agents.append({"id": provider, "name": activity_module().PROVIDERS[provider], "hook": hook,
-                       "enabled": None if activity.get("unavailable") or not activity.get("registered")
-                       else provider in activity.get("enabled", [])})
+        enabled = None if activity.get("unavailable") or not activity.get("registered") else provider in activity.get("enabled", [])
+        agent = {"id": provider, "name": activity_module().PROVIDERS[provider], "hook": hook, "enabled": enabled}
+        if provider in ("claude", "codex"):
+            command = bool(shutil.which("agent-hud")) or any(os.path.isfile(p) and os.access(p, os.X_OK) for p in
+                (os.path.join(HOME, ".local/bin/agent-hud"), "/opt/homebrew/bin/agent-hud", "/usr/local/bin/agent-hud"))
+            reason = "connection" if hook != "installed" else "activity" if enabled is not True else "command" if not command else None
+            agent["stage_requests"] = {"enabled": reason is None, "reason": reason}
+        agents.append(agent)
     return {"agents": agents, "project_count": len(projects),
             "sessions": bool(activity.get("sessions")),
             "group_count": sum(any(m.get("mode") != "exclude" for m in g.get("members", [])) for g in groups.get("groups", [])),

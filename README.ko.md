@@ -37,7 +37,7 @@ AI 코딩 에이전트를 쓰고 있다면 설치를 통째로 맡길 수 있다
 
 > https://github.com/ganggangstone/agent-hud 에서 Agent HUD를 설치해줘. README의 ["For AI agents" 절](README.md#for-ai-agents)을 따라줘.
 
-대시보드에서 프로젝트를 먼저 등록한다. Homebrew는 `agent-hud`, `install.sh`는 `python3 "$HOME/.claude/tools/agent-hud/server.py"`를 쓴다. `activity hooks PROVIDER`의 훅을 승인받아 합친 뒤 `activity enable PROVIDER PROJECT`로 켜며, `groups save main PROJECT`는 현재 Claude Code 스위치를 저장한다.
+대시보드에서 프로젝트를 먼저 등록한다. Homebrew 또는 `install.sh`로 설치한 뒤 `agent-hud`를 쓴다. `activity hooks PROVIDER`의 훅을 승인받아 합친 뒤 `activity enable PROVIDER PROJECT`로 켜며, `groups save main PROJECT`는 현재 Claude Code 스위치를 저장한다.
 
 직접 설치하려면:
 
@@ -73,7 +73,7 @@ git clone https://github.com/ganggangstone/agent-hud.git agent-hud && cd agent-h
 ./install.sh
 ```
 
-설치 스크립트는 Agent HUD를 `~/.claude/tools/agent-hud/`에 복사하고, `launchd` 서비스로 등록한다. 터미널을 닫아도 대시보드는
+설치 스크립트는 Agent HUD를 `~/.claude/tools/agent-hud/`에 복사하고, `launchd` 서비스로 등록한다. `~/.local/bin/agent-hud` 명령을 만들고 필요하면 PATH 추가 방법을 안내한다. 터미널을 닫아도 대시보드는
 계속 실행되며, 프로세스가 종료되면 다시 시작된다. Homebrew로 설치하면 `agent-hud` 명령이 생기고,
 같은 서버를 `brew services`가 띄운다.
 

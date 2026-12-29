@@ -7,11 +7,27 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON3="$(command -v python3)"
 PLIST="$HOME/Library/LaunchAgents/com.agent-hud.plist"
 
+install_command() {
+  local bin_dir="$HOME/.local/bin" wrapper="$HOME/.local/bin/agent-hud"
+  local marker='# Created by Agent HUD install.sh'
+  mkdir -p "$bin_dir"
+  if [[ -e "$wrapper" || -L "$wrapper" ]]; then
+    if [[ -L "$wrapper" || ! -f "$wrapper" ]] || [[ "$(sed -n '2p' "$wrapper")" != "$marker" ]]; then
+      echo "Not replacing existing $wrapper; install agent-hud on PATH manually."
+      return
+    fi
+  fi
+  { printf '#!/bin/sh\n%s\nexec ' "$marker"; printf '%q ' "$PYTHON3" "$TOOL_DIR/server.py"; printf '"$@"\n'; } > "$wrapper"
+  chmod +x "$wrapper"
+  case ":$PATH:" in *":$bin_dir:"*) ;; *) echo "Add $bin_dir to PATH, for example: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;; esac
+}
+
 mkdir -p "$TOOL_DIR"
 cp "$SRC_DIR/server.py" "$TOOL_DIR/server.py"
 mkdir -p "$TOOL_DIR/hud_activity"
 cp "$SRC_DIR/hud_activity/"*.py "$SRC_DIR/hud_activity/pi.ts" "$TOOL_DIR/hud_activity/"
 cp -R "$SRC_DIR/hud_activity/page" "$TOOL_DIR/hud_activity/"
+install_command
 
 # Token counting is optional: if this fails, the dashboard still works and shows "not measured".
 # It installs tiktoken into a private venv inside $TOOL_DIR (nothing global) and downloads the public
