@@ -226,6 +226,7 @@ td.skt-tok{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;whi
 .gc-menu-wrap{position:relative;display:inline-block}
 .gc-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:10;min-width:240px;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:4px}
 .gc-menu[hidden]{display:none}
+.gc-menu p{text-wrap:pretty;word-break:keep-all}
 .gc-mi{border:0;background:transparent;color:var(--text);text-align:left;font-size:12px;font-weight:600;font-family:inherit;padding:7px 10px;border-radius:6px;cursor:pointer}
 .gc-mi:hover:not(:disabled),.gc-mi:focus-visible{background:var(--off-tint)}
 .gc-disk{padding:8px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--dim);display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center}
