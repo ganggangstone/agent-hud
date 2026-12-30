@@ -2,6 +2,14 @@
 
 각 항목은 한국어 먼저, 영어 다음. Each entry is Korean first, then English.
 
+## v0.9.1
+
+- 작업 그룹 메뉴의 안내 문구가 한 단어만 따로 남은 채 줄바꿈되지 않게 한다.
+- Linux에서 프로젝트의 `.git` 폴더를 지우고 같은 경로에 다시 만들면 복구 안내가 나오지 않을 수 있음을 README에 적는다.
+
+- The Task Group menu hint no longer wraps with a single word left on its own line.
+- The README notes that on Linux, re-creating a project's `.git` folder at the same path may not show the recovery prompt.
+
 ## v0.9.0
 
 - 작업 그룹에 플러그인과 스킬을 검색해 여러 개 함께 추가한다. 같은 이름의 다른 파일을 고르고, 다른 그룹에 들어 있는 항목과 이미 추가한 항목을 확인할 수 있다.
