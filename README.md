@@ -9,7 +9,7 @@
   <img src="docs/images/banner.svg" alt="Agent HUD" width="100%">
 </p>
 
-<p align="center">A local dashboard for your coding agents' skills, instructions, and plugin state.</p>
+<p align="center">A local dashboard that shows what each of your coding agent sessions is doing, and which skills each project loads.</p>
 
 <p align="center">
   <a href="https://ganggangstone.github.io/agent-hud/">Website</a> ·
@@ -18,17 +18,28 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="Example: applying the app group reduces the project’s loaded skill count from 60 to 6" width="880">
+  <img src="docs/images/demo.gif" alt="Worktrees tab listing 20 sessions with their stages (All 20, Working 15, Awaiting approval 2), then sharing a skill with other agents and applying the frontend group, which cuts the skills read at session start from 60 to 6" width="880">
 </p>
+
+Videos: [monitoring agent sessions](https://youtu.be/CHid70kNNX0) · [skills and groups](https://youtu.be/SPbSJZsirQc)
+
+When many agent sessions run across worktrees, it is hard to tell which one is working,
+which one is waiting for your approval, and what each is working on. The **Worktrees** tab
+lists every observed session in the project, grouped by worktree, with its state (working, awaiting
+approval, idle), its current task, and the stages it has gone through (for example plan,
+implement, test, review). Connect Codex, Claude Code, Antigravity CLI or Pi from **Overview**;
+stages are recorded for Claude Code and Codex sessions.
+
+Agent HUD also manages skills per project. One switch shares a skill with Codex and the
+other agents. Save the plugins and skills a kind of work needs as a group and apply it to a
+project; Claude Code then loads only those skills there.
 
 Coding agents load the names and descriptions of available skills into the context at
 the start of a session. Descriptions of skills the session never uses waste input tokens. On the developer's
 machine, the names and descriptions of 60 skills totaled 18,938 characters, an estimated
 5,000–9,000 tokens. `claude plugin disable <plugin> -s local` turns a plugin off for one
 project, but only one plugin at a time, and nothing shows how many skills are still loaded.
-
-Agent HUD shows how many skills each project loads, and lets you save the plugins and
-skills you use together as a group and apply a different group to each project.
+Agent HUD shows how many skills each project loads.
 
 ## Quickstart (macOS)
 

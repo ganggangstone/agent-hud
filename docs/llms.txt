@@ -1,7 +1,8 @@
 # Agent HUD
 
-A local dashboard for coding agent skills, instruction files and Claude Code
-plugins. Free, macOS only for now, MIT license, no account.
+A local dashboard that shows what each coding agent session is working on and
+which stage it is in, and manages skills, instruction files and Claude Code
+plugins per project. Free, macOS only for now, MIT license, no account.
 
 ## What it does
 

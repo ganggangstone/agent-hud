@@ -7,20 +7,20 @@
 <link rel="icon" href="images/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <meta name="google-site-verification" content="yGmYmrjmriGeLdfNYpnygEONXYzJY-v47kT8BOJidQM" />
-<title>Agent HUD - manage skills and plugins per project</title>
-<meta name="description" content="A local dashboard for project skills and instruction files. Enable or disable Claude Code plugins and skills per project.">
+<title>Agent HUD - see what your coding agents are doing, manage skills per project</title>
+<meta name="description" content="A local dashboard that shows what each coding agent session is working on and which stage it is in, and manages skills and plugins per project with groups.">
 <link rel="canonical" href="https://ganggangstone.github.io/agent-hud/">
 <link rel="alternate" hreflang="en" href="https://ganggangstone.github.io/agent-hud/">
 <link rel="alternate" hreflang="ko" href="https://ganggangstone.github.io/agent-hud/ko/">
 <link rel="alternate" hreflang="x-default" href="https://ganggangstone.github.io/agent-hud/">
 <meta property="og:title" content="Agent HUD">
-<meta property="og:description" content="View project skills and instruction files, and enable or disable Claude Code plugins and skills in a local dashboard.">
+<meta property="og:description" content="See what each coding agent session is doing and which stage it is in, and load only the skills each project needs, in a local dashboard.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ganggangstone.github.io/agent-hud/">
 <meta property="og:image" content="https://ganggangstone.github.io/agent-hud/images/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Agent HUD">
-<meta name="twitter:description" content="View project skills and instruction files, and enable or disable Claude Code plugins and skills in a local dashboard.">
+<meta name="twitter:description" content="See what each coding agent session is doing and which stage it is in, and load only the skills each project needs, in a local dashboard.">
 <meta name="twitter:image" content="https://ganggangstone.github.io/agent-hud/images/og.png">
 <meta property="og:site_name" content="Agent HUD">
 <meta property="og:locale" content="en_US">
@@ -178,7 +178,7 @@ footer a:hover{color:var(--text)}
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Agent HUD",
-  "description": "A local dashboard for project skills and instruction files. Enable or disable Claude Code plugins and skills per project.",
+  "description": "A local dashboard that shows what each coding agent session is working on and which stage it is in, and manages skills and plugins per project with groups.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS",
   "url": "https://ganggangstone.github.io/agent-hud/",
@@ -209,7 +209,7 @@ footer a:hover{color:var(--text)}
     <line x1="15" y1="52" x2="81" y2="52" stroke="var(--text)" stroke-width="5" stroke-linecap="round"/>
   </svg>
   <h1 class="wm">Agent HUD</h1>
-  <p class="say">Manage skills and plugins<br>for each project.<br><span class="soft">ON/OFF switches update Claude Code settings.</span></p>
+  <p class="say">See which stage each<br>agent session is in.<br>Load only the skills each project needs.<br><span class="soft">ON/OFF switches update Claude Code settings.</span></p>
   <p class="sub">The dashboard runs on your computer without an account.</p>
   <div class="cmdwrap">
     <div class="cmd" id="cmd">brew install --cask ganggangstone/tap/agent-hud-app
@@ -226,7 +226,7 @@ footer a:hover{color:var(--text)}
 
 <div class="w">
   <figure>
-    <div class="shot"><img src="images/demo.gif" alt="Example: applying the app group reduces the project’s loaded skill count from 60 to 6" width="1000" height="679"></div>
+    <div class="shot"><img src="images/demo.gif" alt="Worktrees tab listing 20 sessions with their stages (All 20, Working 15, Awaiting approval 2), then sharing a skill with other agents and applying the frontend group, which cuts the skills read at session start from 60 to 6" width="1000" height="600"></div>
   </figure>
 </div>
 

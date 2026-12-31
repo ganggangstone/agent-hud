@@ -6,20 +6,20 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../images/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-<title>Agent HUD - 프로젝트별 스킬과 플러그인 관리</title>
-<meta name="description" content="프로젝트별 스킬과 지침 파일을 확인하는 로컬 대시보드. Claude Code의 플러그인과 스킬을 프로젝트마다 켜고 끌 수 있습니다.">
+<title>Agent HUD - 에이전트 세션 현황과 프로젝트별 스킬 관리</title>
+<meta name="description" content="코딩 에이전트 세션마다 하는 작업과 단계를 보여주고, 프로젝트별 스킬과 플러그인을 작업 그룹으로 관리하는 로컬 대시보드.">
 <link rel="canonical" href="https://ganggangstone.github.io/agent-hud/ko/">
 <link rel="alternate" hreflang="en" href="https://ganggangstone.github.io/agent-hud/">
 <link rel="alternate" hreflang="ko" href="https://ganggangstone.github.io/agent-hud/ko/">
 <link rel="alternate" hreflang="x-default" href="https://ganggangstone.github.io/agent-hud/">
 <meta property="og:title" content="Agent HUD">
-<meta property="og:description" content="프로젝트별 스킬과 지침 파일을 확인하고, Claude Code의 플러그인과 스킬을 켜고 끄는 로컬 대시보드입니다.">
+<meta property="og:description" content="코딩 에이전트 세션마다 무엇을 하고 있는지, 어느 단계인지 보고, 프로젝트에 필요한 스킬만 읽게 하는 로컬 대시보드입니다.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ganggangstone.github.io/agent-hud/ko/">
 <meta property="og:image" content="https://ganggangstone.github.io/agent-hud/images/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Agent HUD">
-<meta name="twitter:description" content="프로젝트별 스킬과 지침 파일을 확인하고, Claude Code의 플러그인과 스킬을 켜고 끄는 로컬 대시보드입니다.">
+<meta name="twitter:description" content="코딩 에이전트 세션마다 무엇을 하고 있는지, 어느 단계인지 보고, 프로젝트에 필요한 스킬만 읽게 하는 로컬 대시보드입니다.">
 <meta name="twitter:image" content="https://ganggangstone.github.io/agent-hud/images/og.png">
 <meta property="og:site_name" content="Agent HUD">
 <meta property="og:locale" content="ko_KR">
@@ -178,7 +178,7 @@ footer a:hover{color:var(--text)}
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Agent HUD",
-  "description": "프로젝트별 스킬과 지침 파일을 확인하는 로컬 대시보드. Claude Code의 플러그인과 스킬을 프로젝트마다 켜고 끌 수 있습니다.",
+  "description": "코딩 에이전트 세션마다 하는 작업과 단계를 보여주고, 프로젝트별 스킬과 플러그인을 작업 그룹으로 관리하는 로컬 대시보드.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS",
   "url": "https://ganggangstone.github.io/agent-hud/ko/",
@@ -209,7 +209,7 @@ footer a:hover{color:var(--text)}
     <line x1="15" y1="52" x2="81" y2="52" stroke="var(--text)" stroke-width="5" stroke-linecap="round"/>
   </svg>
   <h1 class="wm">Agent HUD</h1>
-  <p class="say">프로젝트별로 스킬과<br>플러그인을 관리합니다.<br><span class="soft">ON/OFF 스위치는 Claude Code 설정을 바꿉니다.</span></p>
+  <p class="say">에이전트 세션마다<br>어느 단계인지 보여줍니다.<br>프로젝트에 필요한 스킬만 읽게 합니다.<br><span class="soft">ON/OFF 스위치는 Claude Code 설정을 바꿉니다.</span></p>
   <div class="cmdwrap">
     <div class="cmd" id="cmd">brew install --cask ganggangstone/tap/agent-hud-app
 <b>또는 AI 에이전트에게: github.com/ganggangstone/agent-hud 에서 Agent HUD를 설치해줘</b></div>
@@ -225,7 +225,7 @@ footer a:hover{color:var(--text)}
 
 <div class="w">
   <figure>
-    <div class="shot"><img src="../images/demo-ko.gif" alt="예시: app 그룹을 적용해 프로젝트가 불러오는 스킬 수를 60개에서 6개로 줄인다" width="1000" height="679"></div>
+    <div class="shot"><img src="../images/demo-ko.gif" alt="워크트리 탭에 세션 20개와 단계가 보이고(전체 20, 작업 중 15, 승인 대기 2), 이어서 스킬 하나를 다른 에이전트와 공유하고 frontend 작업 그룹을 적용해 세션 시작 때 읽는 스킬이 60개에서 6개로 줄어든다" width="1000" height="600"></div>
   </figure>
 </div>
 
