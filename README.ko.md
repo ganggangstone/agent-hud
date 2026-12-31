@@ -88,7 +88,7 @@ git clone https://github.com/ganggangstone/agent-hud.git agent-hud && cd agent-h
 
 대시보드에서 다루지 않는 설정은 [에이전트에게 붙여 넣는 문장](docs/GUIDE.ko.md#에이전트에게-붙여-넣는-문장)을 참고한다.
 
-프로젝트의 **라이브 현황**에서 Codex, Claude Code, Antigravity CLI, Pi 세션을 관측할 수 있다. 카드의 **연결**을 열면 선택한 프로젝트용 명령을 확인할 수 있다. [연결 안내](docs/specs/2026-11-30-live-activity.md#connection)
+프로젝트를 고른 뒤 **개요** 탭에서 Codex, Claude Code, Antigravity CLI, Pi 세션을 관측할 수 있다. 카드의 **연결**을 열면 선택한 프로젝트용 명령을 확인할 수 있다. [연결 안내](docs/specs/2026-11-30-live-activity.md#connection)
 
 ## 화면 구성
 
