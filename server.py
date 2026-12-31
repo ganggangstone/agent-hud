@@ -7103,7 +7103,7 @@ agent-hud mcp                  선택 설치한 로컬 MCP 서버 실행
 agent-hud worktrees [폴더]      같은 저장소의 worktree와 스킬 파일 상태
 agent-hud worktrees apply [폴더] 저장된 스킬 구성 추가 (세션 시작 전 선택 사항)
 agent-hud tokens setup         스킬 토큰 수를 세는 도구(tiktoken)를 이 도구 폴더 안에 설치
-agent-hud activity              프로젝트별 라이브 현황 연결 설정
+agent-hud activity              프로젝트별 에이전트 활동 연결 설정 (개요 탭)
 agent-hud --version            버전 출력"""
 
 
