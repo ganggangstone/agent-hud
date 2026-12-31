@@ -2,6 +2,16 @@
 
 각 항목은 한국어 먼저, 영어 다음. Each entry is Korean first, then English.
 
+## v0.9.2
+
+- 데모 GIF를 세션 20개의 단계를 보는 워크트리 화면과 스킬 공유·작업 그룹 적용 장면으로 바꾼다. README와 웹사이트 첫머리는 세션 단계 보기를 먼저 소개하고 소개 영상 링크를 단다.
+- 처음 시작 안내와 `agent-hud` 명령 도움말에 남아 있던 옛 탭 이름 「라이브 현황」을 지금 이름 「개요」로 고친다.
+- 웹사이트 첫 화면이 좁은 화면과 넓은 화면 모두에서 아래 내용과 같은 좌우 여백을 쓴다.
+
+- The demo GIF now shows the Worktrees tab with 20 sessions and their stages, then sharing a skill and applying a Task Group. The README and website intro lead with session stages and link the introduction videos.
+- The getting-started steps and the Korean `agent-hud` command help now use the current tab name, Overview, instead of the old "live activity" wording.
+- The website hero uses the same side padding as the rest of the page on narrow and wide screens.
+
 ## v0.9.1
 
 - 작업 그룹 메뉴의 안내 문구가 한 단어만 따로 남은 채 줄바꿈되지 않게 한다.
